@@ -1,0 +1,38 @@
+DROP LAB — KRYTERIA JAKOŚCI PRZED PIERWSZYMI KLIENTAMI
+===================================================
+
+Obecny pakiet NIE generuje jeszcze pełnego biznesplanu. Etapy 2–8 to demo.
+Testujemy najpierw generowanie inteligentnych pytań w etapie 1.
+
+Dla każdego pomysłu sprawdź:
+[ ] Pytania są SPECYFICZNE dla opisanego biznesu, a nie ogólnikowe.
+[ ] Nie powtarzają tego, co klient już powiedział.
+[ ] Można odpowiedzieć bez doświadczenia w prowadzeniu firmy.
+[ ] Nie zakładają faktów, kosztów lub zasobów, których klient nie podał.
+[ ] Liczba pytań jest proporcjonalna do niejasności pomysłu.
+[ ] Mapa poprawnie reaguje na zmianę odpowiedzi.
+[ ] System potrafi zakończyć etap, nie pytając w nieskończoność.
+[ ] Klient widzi, co pozostaje nieustalone.
+
+Proponowane pomysły testowe:
+1. Marka odzieżowa ze sprzedażą w Polsce.
+2. Lokalna restauracja z daniami na wynos.
+3. Aplikacja do zarządzania pracą zespołu.
+4. Usługa sprzątania w małym mieście.
+5. Ręcznie wytwarzane produkty z lokalnymi odbiorcami.
+6. Kursy online z języka obcego.
+7. Sklep z produktami cyfrowymi.
+8. Mobilna usługa naprawy rowerów.
+9. Studio fotograficzne.
+10. Niejasny pomysł: „chcę coś robić z technologią”.
+
+Każdy raport końcowy (gdy później powstanie generator) będzie wymagał dodatkowo:
+- wskazania źródeł dla danych rynkowych,
+- odróżnienia założeń i kwot oszacowanych od zweryfikowanych,
+- identycznych danych wejściowych we wszystkich etapach,
+- sprawdzenia arytmetyki kodem, nie przez model językowy,
+- usunięcia pustych i ogólnikowych porad,
+- kontroli ręcznej w fazie beta przed udostępnieniem klientom.
+
+Nie wysyłaj do darmowego API danych prawdziwych klientów przed sprawdzeniem
+warunków usługi, zasad prywatności, wymagań wiekowych i umów o danych.

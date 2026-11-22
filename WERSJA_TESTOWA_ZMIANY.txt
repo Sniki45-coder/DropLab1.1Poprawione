@@ -1,0 +1,17 @@
+DROP LAB — WERSJA TESTOWA ONLINE
+
+Zmiany w porównaniu do v8.0:
+- usunięto wypełnianie przykładowymi danymi (także z 1. etapu)
+- usunięto generowanie zdjęć/galerię 05; marka obejmuje nazwę, logo, hasło,
+  wartości i paletę kolorów; po zatwierdzeniu idzie prosto do marketingu
+- dodano na koniec „Utwórz nowy projekt” z potwierdzeniem i informacją o kopii JSON
+- render.yaml i instrukcja hostingu Render Free
+- dostęp do strony chroniony wspólnym hasłem testowym (Basic Auth)
+- globalny limit Gemini i ograniczenie liczby zapytań API na godzinę
+- na Render darmowy PDF A4 przez drukowanie przeglądarki; lokalnie bezpośredni PDF
+- projekt zapisany lokalnie w przeglądarce każdego testera, bez kont użytkowników
+
+Nie udostępniaj pliku .env ani kluczy API. Projekt jest wersją testową,
+nie pełną usługą SaaS z bazą danych i kontami.
+
+TEST v1.1: poprawiono konfigurację Tavily dla hostingu Render; klucz tylko w Environment.

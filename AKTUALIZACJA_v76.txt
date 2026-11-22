@@ -1,0 +1,11 @@
+DROP LAB v7.6 — AI FINANCIAL PLANNING
+
+1. Zamknij poprzedni serwer.
+2. Skopiuj .env i opcjonalnie generated do nowego folderu.
+3. Uruchom URUCHOM_DROP_LAB_WINDOWS.cmd.
+4. Przejdź z MARKETING STRATEGY do FINANCIAL PLANNING.
+5. Przejrzyj trzy scenariusze, koszty, prognozę 12 miesięcy i Cash flow.
+
+Jeśli w v7.5 etap finansowy był oglądany jako demo, nowa wersja przy aktywnym Gemini opracuje go jednorazowo na podstawie aktualnego projektu. Nie kasuje poprzednich danych bez powodzenia analizy.
+
+Wersja demonstracyjna bez Gemini nadal działa, lecz jej liczby nie pochodzą z AI.

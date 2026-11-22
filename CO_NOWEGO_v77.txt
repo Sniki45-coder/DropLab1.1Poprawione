@@ -1,0 +1,17 @@
+DROP LAB v7.7 — poprawka przejścia z MARKETING STRATEGY do FINANCIAL PLANNING
+
+Gdy plan marketingowy jest nieaktualny (np. zapis z v7.4 albo zmiana danych),
+kliknięcie etapu 07 automatycznie otworzy etap 06 i przygotuje aktualny plan.
+Po udanym zapisaniu przejdzie od razu do etapu 07 i rozpocznie obliczenia.
+Nie trzeba zaczynać projektu od nowa. Jeśli Gemini zwróci błąd, pozostanie
+wyraźny komunikat i przycisk ponowienia niedokończonej próby. Gotowego planu
+nie regeneruje się bez potrzeby.
+
+AKTUALIZACJA:
+1. Zamknij poprzedni serwer i rozpakuj ZIP.
+2. Skopiuj plik .env i ewentualny folder generated z poprzedniej wersji.
+3. Uruchom URUCHOM_DROP_LAB_WINDOWS.cmd.
+4. Wejdź na http://127.0.0.1:8765 i kliknij etap 07.
+
+Jeśli zapisane źródła etapu 06 są stare, aktualizacja może wymagać jednego
+wywołania Gemini. Gotowe dane i obrazy nie są usuwane.

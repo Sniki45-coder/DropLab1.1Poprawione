@@ -1,0 +1,32 @@
+DROP LAB AI v7.6 — ETAP 07 / FINANCIAL PLANNING
+==============================================
+
+CO NOWE
+- Po przejściu z MARKETING STRATEGY do FINANCIAL PLANNING aplikacja automatycznie prosi Gemini o założenia finansowe.
+- Gemini korzysta z odpowiedzi z etapu 01, analiz rynku, modelu działalności, oferty, marki i marketingu.
+- Gemini proponuje koszty startu, miesięczne koszty stałe, cenę/koszt jednostkowy, sprzedaż początkową, dynamikę i scenariusze.
+- Kwoty i wyniki nie są zweryfikowane rynkowo. Kod aplikacji sam wylicza wyniki i cash flow dla 12 miesięcy.
+- Trzy scenariusze: ostrożny / bazowy / optymistyczny. Przełączanie i otwieranie zapisanych wyników nie zużywa kolejnych zapytań.
+- W zakładce Koszty znajdziesz uzasadnienie założeń, źródła niepewności i listę rzeczy do sprawdzenia.
+- Przy błędzie dostawcy pierwszą próbę można dokończyć przyciskiem; nie pokazuje się szablon jako wynik AI.
+- Bez Gemini pozostaje jednoznacznie oznaczona demonstracja offline.
+- Etap 08 pozostaje demonstracją — następnym krokiem będzie jego podłączenie do AI.
+
+AKTUALIZACJA BEZ UTRATY DANYCH
+1. Zakończ działanie poprzedniej wersji DROP LAB.
+2. Rozpakuj ZIP. W środku znajdziesz folder DROP_LAB_v76.
+3. Skopiuj ze starej wersji swój plik .env (klucze Gemini, Tavily, Cloudflare) do folderu DROP_LAB_v76.
+4. Skopiuj opcjonalnie cały folder generated, jeśli masz już obrazy Cloudflare.
+5. Na Windows uruchom URUCHOM_DROP_LAB_WINDOWS.cmd i otwórz http://127.0.0.1:8765.
+6. Wejdź do etapu 07 po przygotowaniu aktualnego marketingu. Gemini zrobi jedną analizę; później wynik zostaje zapisany.
+
+ZAPIS PROJEKTU
+- Dane projektu są w localStorage przeglądarki dla adresu http://127.0.0.1:8765.
+- Wcześniej wyeksportowany JSON można zaimportować przyciskiem Import.
+- Przed zmianą przeglądarki lub wyczyszczeniem danych przeglądania użyj Eksport.
+- Nie wysyłaj swojego .env ani kluczy API innym osobom.
+
+FINANSE / ZASTRZEŻENIA
+To hipotetyczna symulacja, nie faktyczny kosztorys ani gwarancja wyniku.
+Nie obejmuje m.in. VAT, podatków, amortyzacji, odroczonych płatności, finansowania, sezonowości i części wynagrodzeń, o ile nie zostały ujęte w podanych założeniach.
+Przed finansowymi decyzjami potwierdź prawdziwe koszty, ceny, marże, dostępność zasobów i wymagania prawno-podatkowe.

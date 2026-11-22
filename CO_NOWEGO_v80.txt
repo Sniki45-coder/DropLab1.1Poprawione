@@ -1,0 +1,45 @@
+DROP LAB v8.0 — NAPRAWIONY EKSPORT PDF
+
+W wersji v7.9 gotowy raport otwieral sie w oknie przegladarki,
+a zapis odbywal sie przez opcje Drukuj -> Zapisz jako PDF.
+Ten sposob mogl powodowac problemy z pobranymi plikami na Windows.
+
+NOWE ROZWIAZANIE:
+1. Wejdz w finalne podsumowanie osmiu etapow.
+2. Kliknij "Pobierz gotowy PDF".
+3. DROP LAB tworzy dokument lokalnie przez silnik Microsoft Edge/Chrome.
+4. Serwer sprawdza format PDF i komplet rozdzialow.
+5. Przegladarka pobiera gotowy, otwieralny plik PDF.
+
+Przycisk "Podglad A4 / drukowanie" zostal zachowany jako plan awaryjny.
+
+WYMAGANIA:
+- Windows 10/11 i Microsoft Edge lub Chrome (lokalnie zainstalowana przegladarka).
+- Node.js 22 lub nowszy jest zalecany dla bezposredniego eksportu.
+- Internet nie jest potrzebny do skladania PDF.
+- Brak nowych kluczy API i dodatkowych oplat.
+
+AKTUALIZACJA:
+1. Zamknij stary serwer i rozpakuj ZIP.
+2. Skopiuj prywatny plik .env z poprzedniej wersji do folderu DROP_LAB_v80.
+3. Jesli masz wygenerowane obrazy, skopiuj tez folder generated.
+4. Uruchom URUCHOM_DROP_LAB_WINDOWS.cmd.
+5. Wejdz na http://127.0.0.1:8765 (ten sam adres).
+6. Nie resetuj localStorage: dotychczasowy projekt pozostanie zapisany.
+7. Przejdz do finalnego ekranu i kliknij "Pobierz gotowy PDF".
+
+JESLI POBIERANIE NIE DZIALA:
+- Sprawdz, czy plik otrzymal rozszerzenie .pdf, a nie .html.
+- Zaktualizuj Node.js do wersji 22+ i upewnij sie, ze Edge jest zainstalowany.
+- Wcisnij "Podglad A4 / drukowanie" i uzyj drukowania do PDF.
+- Gdy problem sie powtorzy, przekaz komunikat wyswietlony pod przyciskiem.
+
+TESTY:
+- Lokalny serwer zwraca application/pdf (bez przycisku drukowania).
+- Plik ma %PDF- na poczatku, %%EOF na koncu.
+- Rzeczywisty PDF testowy A4 na 26 stron, z 8 etapami, finansami i marketingiem.
+- 10 testow interfejsu eksportu i podgladu.
+- Testy regresyjne wczesniejszych modolow przeszly.
+
+UWAGA: testy wykonano w srodowisku z Chromium. Nie testowano fizycznego
+komputera Windows u klienta.

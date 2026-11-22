@@ -1,0 +1,14 @@
+DROP LAB v7.8
+============= 
+1. Skopiuj .env z poprzedniego folderu. W .env powinno być:
+   DROP_LAB_PROVIDER=gemini
+   GEMINI_API_KEY=TWÓJ_KLUCZ
+2. Jeśli korzystasz z grafiki AI, skopiuj folder generated ze starej wersji.
+3. Uruchom URUCHOM_DROP_LAB_WINDOWS.cmd.
+4. Wejdź na http://127.0.0.1:8765.
+5. Z etapu FINANCIAL PLANNING przejdź do BUSINESS LAUNCH.
+6. Etap 08 sam opracuje plan na 12 tygodni. Nie ma przycisku generowania ponownie.
+7. Po ukończeniu możesz obejrzeć podsumowanie 8 etapów lub wyeksportować JSON.
+
+Uwaga: generowanie końcowego raportu PDF nie jest jeszcze zaimplementowane.
+Wszystkie prognozy i formalności należy sprawdzić przed realnym uruchomieniem.

@@ -1,0 +1,47 @@
+DROP LAB v7.9 — COMPLETE BUSINESS BLUEPRINT / PREMIUM EDITION
+
+NOWOSC: W finalnym ekranie 8. etapu znajduje sie przycisk:
+  "Przygotuj raport PDF".
+
+Otwiera lokalny podglad A4 gotowy do zapisania w przegladarce:
+  "Zapisz jako PDF" -> Wybierz "Zapisz jako PDF" lub
+  "Microsoft Print to PDF" w oknie drukowania.
+
+ZAWARTOSC:
+- Dark Gold okladka z nazwa marki, data i lokalizacja
+- Spis tresci
+- Wszystkie 8 etapow, bez ponownego uruchamiania Gemini
+- Odpowiedzi klienta, analiza rynku i SWOT
+- Model i oferta, identyfikacja marki
+- Wszystkie zaplanowane publikacje, scenariusze i kampanie
+- 12-miesieczne tabele dla trzech scenariuszy finansowych i wykres
+- 12 tygodni wdrozenia, ryzyka, formalnosci, zadania
+- Jawne zastrzezenia o niezweryfikowanych liczbach
+
+KONSTRUKCJA:
+- Generator HTML A4 w report_print.mjs (bez zewnetrznych bibliotek).
+- Podglad lokalny: bez dodatkowych polaczen API ani nowych kosztow.
+- Dane pochodza wprost z projektu; raport nie zmienia zalozen.
+- Plik .env (prywatne klucze API) nigdy nie jest pakowany do raportu.
+- Bez instalowania Pythona, dodatkowego programu lub platnych uslug.
+
+OGRANICZENIE v7.9:
+- PDF zapisuje sie przez natywne okno drukowania Chrome / Edge,
+  a nie przez bezposrednie pobranie binarnego PDF jednym kliknieciem.
+- Wlacz opcje drukowania grafik tla, by zachowac ciemna okladke.
+- Sposob dzielenia stron moze roznic sie miedzy przegladarkami.
+
+AKTUALIZACJA:
+- Skopiuj .env i folder generated ze starej wersji.
+- Dotychczasowe dane projektu zostaja w localStorage (ten sam localhost).
+- Otworz projekt, ukoncz etapy, przejdz do finalnego podsumowania.
+
+TESTY:
+- 9 kontroli eksportu w Chromium (26-stronicowy testowy PDF),
+- kompletna sciezka 01 -> 08 i automatyczna migracja,
+- walidacje backendu dla wczesniejszych modulow,
+- poprawne kodowanie polskich znakow i ucieczka tekstu HTML.
+
+BRAK zrealizowanych polaczen z prawdziwym Gemini w testach; raport
+korzysta z symulowanego, zapisanego projektu. Uzytkownik powinien
+zweryfikowac wlasny PDF na rzeczywistych danych.

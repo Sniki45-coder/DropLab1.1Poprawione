@@ -1,0 +1,31 @@
+DROP LAB v7.9 - Complete Business Blueprint / Premium Edition (PDF)
+
+1. Rozpakuj ZIP do osobnego folderu DROP_LAB_v79.
+2. Skopiuj swoj prywatny plik .env ze starej wersji do DROP_LAB_v79.
+3. Jesli uzywasz wizualizacji Cloudflare, skopiuj takze folder generated.
+4. Uruchom URUCHOM_DROP_LAB_WINDOWS.cmd.
+5. Otworz http://127.0.0.1:8765.
+6. Przejdz przez osiem etapow. Po BUSINESS LAUNCH wybierz
+   "Zobacz podsumowanie 8 etapow" i "Przygotuj raport PDF".
+7. Otworzy sie osobna karta z raportem A4 i pelna trescia wszystkich etapow.
+   Kliknij "Zapisz jako PDF". W oknie drukowania wybierz
+   Drukarka/Destynacja: "Zapisz jako PDF" / "Microsoft Print to PDF".
+   Wlacz "Grafika tla" / "Background graphics", aby zachowac ciemna okladke.
+   Ustaw format A4 i drukuj/zapisz plik.
+
+To pierwsza wersja PDF: korzysta z drukowania przegladarki, a nie z
+zainstalowanego silnika plikow PDF. Nie potrzebuje nowego API, platnosci,
+Pythona ani instalacji pakietow Node. Podglad mozna otwierac wielokrotnie;
+nie generuje to nowych kosztow Gemini ani Cloudflare.
+
+Raport zawiera: okladke, spis tresci, wszystkie odpowiedzi z IDEA DISCOVERY,
+analize rynku, model biznesowy, oferte, branding (w tym logo i zapisane
+sceny AI, jesli sa dostepne), caly kalendarz i scenariusze publikacji,
+trzy scenariusze finansowe z tabelami 12 miesiecy, wykres oraz 12-tygodniowy
+plan wdrozenia, zastrzezenia i informacje o pochodzeniu materialow.
+
+UWAGA: Wszystkie wyceny i wyniki sa szacunkowe, dopoki nie zostana
+zweryfikowane; to nie jest opinia prawna lub gwarancja rentownosci.
+
+WAZNE: przeniesienie .env nie wysyla kluczy API do raportu. Raport jest
+budowany lokalnie z danych projektu zapisanych w przegladarce.

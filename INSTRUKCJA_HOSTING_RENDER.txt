@@ -1,0 +1,53 @@
+DROP LAB — WERSJA TESTOWA ONLINE (Render Free)
+================================================
+
+1. Rozpakuj ZIP. Upewnij się, że w folderze jest render.yaml, server.mjs i index.html.
+2. Utwórz prywatne repozytorium GitHub. Prześlij tam PLIKI z folderu DROP_LAB_TEST_ONLINE
+   (np. przy użyciu funkcji Upload files w przeglądarce). NIE wysyłaj .env ani kluczy API.
+3. W Render (https://dashboard.render.com/) wybierz New > Blueprint, połącz repozytorium.
+   Render powinien wykryć render.yaml i plan Free. Utwórz usługę.
+4. W panelu konfiguracji / Environment uzupełnij wymienione w render.yaml wartości sync:false:
+      GEMINI_API_KEY        -> prywatny klucz Gemini
+      TAVILY_API_KEY        -> prywatny klucz Tavily do analizy rynku
+      DROP_LAB_ACCESS_CODE -> silny, losowy kod do wejścia na stronę (np. 20+ znaków)
+   Nie ustawiaj wartości jako publicznych, nie zapisuj kluczy w repozytorium.
+5. Otwórz nadany adres https://...onrender.com/ . Gdy pojawi się okienko logowania:
+      login: tester
+      hasło: ustawiony DROP_LAB_ACCESS_CODE
+6. Wyślij znajomym link oraz osobno kod. Kto ma kod, ma dostęp do aplikacji.
+
+FUNKCJE W TEJ WERSJI:
+- 8 etapów AI (wymaga działającego klucza Gemini i jego dostępnych limitów)
+- MARKET INTELLIGENCE używa Tavily API do pobierania źródeł o konkurencji, ofertach i trendach.
+  W render.yaml ustawiono DROP_LAB_MARKET_SEARCH=1, DROP_LAB_MARKET_SEARCH_PROVIDER=tavily,
+  DROP_LAB_TAVILY_MAX_SEARCHES=20. Bez klucza Tavily należy wyłączyć
+  DROP_LAB_MARKET_SEARCH (ustawić 0 w panelu Render), inaczej analiza rynku może zgłosić błąd.
+  Licznik 20 dotyczy działania pojedynczego uruchomienia serwera, nie konta Tavily.
+- BRAND DEVELOPMENT: nazwa, własne logo, hasło, wartości i paleta kolorów,
+  bez generowania obrazów i bez Cloudflare
+- Brak automatycznego wypełniania demo
+- Na końcu: Utwórz nowy projekt (z potwierdzeniem). Uwaga: usuwa poprzedni projekt
+  z przeglądarki tego użytkownika. Wcześniej wybierz Kopia projektu JSON.
+- Projekty w localStorage: znajomi nie widzą swoich projektów nawzajem,
+  pod warunkiem że każdy używa osobnej przeglądarki/profilu.
+- Bezpośredni PDF jest wyłączony na darmowym hostingu (brak przeglądarki Chromium
+  w serwerze i 512 MB RAM). Po ukończeniu kliknij Podgląd A4 / drukowanie,
+  następnie w przeglądarce Drukuj -> Zapisz jako PDF; włącz grafiki tła.
+- W wersji lokalnej bezpośredni PDF dalej działa, o ile Edge/Chrome jest dostępny.
+
+WAŻNE OGRANICZENIA:
+- Render Free usypia aplikację po okresie bezczynności; wybudzanie może potrwać.
+- Dane zapisane w localStorage przeglądarki mogą zniknąć przy wyczyszczeniu danych
+  strony lub zmianie urządzenia. Eksport JSON jest jedyną kopią zapasową.
+- Nie ma kont użytkowników, bazy danych ani synchronizacji między urządzeniami.
+- DROP_LAB_MAX_CALLS=40 i DROP_LAB_REQUESTS_PER_HOUR=24 to ograniczenia w pamięci,
+  ZERUJĄCE SIĘ po restarcie serwera. To NIE są gwarancje limitu kosztów ani
+  limitów Gemini/Tavily. Kontroluj limity na kontach dostawców.
+- Każda analiza rynku może wykonać do 2 zapytań Tavily; sprawdzaj wykorzystanie limitu.
+  Limity po restarcie serwera liczą się od początku.
+- Używaj tylko na potrzeby małych, zamkniętych testów. Basic Auth to nie system
+  kont i nie zabezpiecza indywidualnie każdego testera.
+- Nie wpisuj poufnych danych osobowych ani danych firmowych wymagających ochrony.
+
+LOKALNY START: skopiuj .env.example do .env, uzupełnij Gemini i uruchom
+URUCHOM_DROP_LAB_WINDOWS.cmd.

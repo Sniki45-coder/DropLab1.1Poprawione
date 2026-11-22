@@ -1,0 +1,48 @@
+DROP LAB v7.8 — BUSINESS LAUNCH / GEMINI (ETAP 08)
+================================================
+
+CO ZMIENIONO
+- Etap 08 wykorzystuje prawdziwe Gemini, jeżeli jest aktywne w .env.
+- Automatycznie tworzy plan 12 tygodni podzielony na trzy fazy.
+- Każdy tydzień zawiera konkretne działania, oczekiwany rezultat oraz zależności.
+- W planie znajdują się również: przygotowania przed startem, Launch Checklist,
+  zasoby i narzędzia, ryzyka, formalności do sprawdzenia oraz podsumowanie gotowości.
+- Gemini bierze pod uwagę wyniki etapów 01–07, w tym produkt, markę, marketing,
+  dostępne zasoby oraz wyliczenia finansowe z etapu 07.
+- Gotowy plan zostaje zapisany lokalnie. Powrót do etapu nie powoduje kolejnego
+  zapytania do Gemini. Po błędzie API można dokończyć pierwsze generowanie.
+- W przypadku nieaktualnych finansów przejście do etapu 08 rozpoczyna ich aktualizację.
+- Przeniesiono wszystkie zmiany z v7.7, w tym poprawkę przejścia 06 -> 07.
+
+WAŻNE
+- Zrealizowany biznesplan ani realizacja zadań nie są weryfikowane automatycznie.
+- 12 tygodni to proponowany harmonogram, nie gwarantowany termin zakończenia.
+- Formalności i ceny wymagają rzeczywistego sprawdzenia.
+- Końcowy widok 8 etapów jest PODSUMOWANIEM struktury, a NIE gotowym plikiem PDF.
+  Generator Complete Business Blueprint — Premium Edition PDF pozostaje osobnym
+  modułem do wykonania. Dostępny jest eksport danych projektu do pliku JSON.
+- W wariancie bez aktywnego Gemini ekran 08 pokazuje wyraźnie oznaczone DEMO.
+
+AKTUALIZACJA
+1. Wyłącz działający serwer starszej wersji.
+2. Rozpakuj ZIP, otrzymasz folder DROP_LAB_v78.
+3. Skopiuj własny .env z dotychczasowej wersji do folderu DROP_LAB_v78.
+   NIE wysyłaj nikomu tego pliku, ponieważ zawiera klucze API.
+4. Jeżeli masz już obrazy Cloudflare, przenieś folder generated w całości.
+5. Otwórz URUCHOM_DROP_LAB_WINDOWS.cmd.
+6. Otwórz http://127.0.0.1:8765 i przejdź do etapu 08 po FINANCIAL PLANNING.
+
+Ten sam adres i ten sam klucz localStorage sprawiają, że poprzedni projekt
+na tej samej przeglądarce i komputerze jest zachowany. Nie uruchamiaj dwóch
+serwerów jednocześnie na porcie 8765.
+
+TESTY
+- TESTY_LAUNCH.mjs: walidacja danych i struktury Gemini (bez prawdziwego API).
+- TESTY_LAUNCH_API.mjs: lokalne endpointy i odrzucanie złych danych.
+- test_launch_browser_v78.py: interfejs etap 08, 12 tygodni, brak regeneracji,
+  błąd / ponowienie oraz końcowe podsumowanie.
+- Regresja test_migration_browser_v77.py, test_finance_browser_v76.py,
+  test_marketing_browser_v75.py oraz modułów wcześniejszych etapów.
+
+Żadne testy w tej paczce nie wymagają realnych kluczy API. Rzeczywista jakość
+propozycji Gemini i limity dostawcy powinny zostać sprawdzone na Twoim projekcie.

@@ -1,0 +1,14 @@
+DROP LAB v8.0 — NAPRAWA PDF
+
+1) Skopiuj .env i opcjonalny folder generated ze starej wersji.
+2) Uruchom URUCHOM_DROP_LAB_WINDOWS.cmd.
+3) Otworz http://127.0.0.1:8765.
+4) Twoj zapisany projekt pozostaje na tym adresie (nie usuwaj localStorage).
+5) Otworz raport koncowy i kliknij "Pobierz gotowy PDF".
+
+Plik PDF powstanie automatycznie; drukowanie nie jest juz wymagane.
+Na Windows zalecamy Node.js 22+ i zainstalowany Microsoft Edge.
+W razie bledu komunikat zobaczysz pod przyciskiem pobierania.
+W razie potrzeby uzyj "Podglad A4 / drukowanie".
+
+Pełna lista poprawek: CO_NOWEGO_v80.txt

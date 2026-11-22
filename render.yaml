@@ -1,0 +1,35 @@
+services:
+  - type: web
+    name: drop-lab-test
+    runtime: node
+    plan: free
+    buildCommand: "node --version"
+    startCommand: "node server.mjs"
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_VERSION
+        value: 22.16.0
+      - key: DROP_LAB_PUBLIC
+        value: "1"
+      - key: DROP_LAB_PROVIDER
+        value: gemini
+      - key: DROP_LAB_DIRECT_PDF
+        value: "0"
+      - key: DROP_LAB_MAX_CALLS
+        value: "40"
+      - key: DROP_LAB_REQUESTS_PER_HOUR
+        value: "24"
+      - key: DROP_LAB_MARKET_SEARCH
+        value: "1"
+      - key: DROP_LAB_MARKET_SEARCH_PROVIDER
+        value: tavily
+      - key: DROP_LAB_TAVILY_MAX_SEARCHES
+        value: "20"
+      - key: TAVILY_API_KEY
+        sync: false
+      - key: GEMINI_MODEL
+        value: gemini-3-flash-preview
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: DROP_LAB_ACCESS_CODE
+        sync: false

@@ -1,0 +1,119 @@
+AKTUALIZACJA 7.0: NOWE INSTRUKCJE ZNAJDUJĄ SIĘ W PLIKU ZACZNIJ_TUTAJ_v70.txt.
+
+AKTUALNA WERSJA v6.9 — zacznij od ZACZNIJ_TUTAJ_v69.txt.
+
+AKTUALNA WERSJA v6.8 — zacznij od ZACZNIJ_TUTAJ_v68.txt.
+
+DROP LAB v6.1 — IDEA DISCOVERY: 20 PYTAŃ + OPCJONALNE SERIE PO 5
+=============================================================
+
+CO ZMIENILIŚMY
+- Pierwszy etap wymaga 20 zapisanych odpowiedzi łącznie (4 początkowe + 16 generowanych).
+- Osiągnięcie 85% zrozumienia NIE kończy pytań wcześniej.
+- Po pytaniu nr 20 w prawym panelu INPUT pojawiają się DWIE opcje:
+  „Zobacz podsumowanie etapu” i „Chcę doprecyzować — zadaj kolejne 5 pytań”.
+- Po wybraniu +5 Gemini tworzy 5 pytań w seriach maksymalnie 3 na raz.
+- Opcję +5 można powtarzać (z technicznym ograniczeniem do 80 pytań, żeby
+  ochronić koszty); za każdym razem klient podejmuje decyzję.
+- Usunięto automatyczne wyświetlenie podsumowania po ostatnim pytaniu.
+- Gdy Gemini zwróci błędny JSON lub niepoprawne pytanie, backend jednokrotnie
+  ponawia wywołanie, podając informację, co trzeba poprawić. Przy dalszym błędzie
+  wszystkie odpowiedzi pozostają zapisane, a klient może kliknąć „Spróbuj ponownie”.
+- Widok i dane etapów 2–8 nadal są demonstracyjne. Ta poprawka dotyczy etapu 1.
+
+JAK ZAINSTALOWAĆ ZACHOWUJĄC SWÓJ KLUCZ I STARY TEST
+1. Zamknij poprzednie okno URUCHOM_DROP_LAB_WINDOWS.cmd, aby zwolnić port 8765.
+2. Rozpakuj nowy ZIP w nowym katalogu (np. DROP_LAB_v61).
+3. ZE STAREGO katalogu DROP LAB skopiuj prywatny plik .env do NOWEGO katalogu.
+   NIE zmieniaj jego zawartości i NIGDY nie wysyłaj klucza Gemini na czacie.
+   Gdy nie masz .env, skopiuj .env.example pod nazwą .env i wpisz konfigurację.
+4. Uruchom URUCHOM_DROP_LAB_WINDOWS.cmd z NOWEGO katalogu.
+5. Wejdź na TEN SAM ADRES: http://127.0.0.1:8765
+   Ważne: zapis pytania jest powiązany z adresem w przeglądarce.
+   Jeśli korzystasz z tej samej przeglądarki i adresu, poprzedni postęp
+   powinien wczytać się automatycznie. Nie klikaj „Rozpocznij nowy projekt”.
+6. Gdy masz już np. 14 odpowiedzi, aplikacja powinna zadać brakujące pytania
+   aż do 20, następnie umożliwić opcjonalną serię kolejnych 5.
+
+TESTY BEZ KOSZTÓW API
+node TESTY.mjs
+Dla pełnego testu przeglądarkowego (opcjonalnie):
+python test_browser_v61.py
+Ten ostatni test wymaga lokalnie zainstalowanego Chromium i biblioteki Playwright.
+
+DOSTĘP DO API I KOSZTY
+- Serwer działa wyłącznie lokalnie (127.0.0.1).
+- Darmowe limity Gemini mogą się zmieniać; nie mamy gwarancji darmowych
+  wywołań. Jedna porcja to maksymalnie 3 pytania.
+- Nieprawidłowy format odpowiedzi może spowodować jedną dodatkową próbę,
+  która także wlicza się do limitu dostawcy i lokalnego DROP_LAB_MAX_CALLS.
+- Lokalny limit jest ustawiony domyślnie na 25 wywołań na restart serwera.
+  Nie zwiększaj go bez sprawdzenia aktualnego zużycia i kosztu.
+- Plik .env jest prywatny i nie jest dołączony do paczki ZIP.
+- Pytania i odpowiedzi wciąż są zapisywane lokalnie; przy generowaniu nowe
+  pytania i odpowiedzi mogą zostać wysłane do Gemini API.
+
+
+AKTUALIZACJA v6.2
+- Nowa odpowiedź klienta ma domyślny status „Potwierdzone”. Odpowiedź „Nie wiem” nadal otrzymuje status „Do ustalenia”.
+- Podsumowanie wyświetla również odpowiedzi na dynamiczne pytania Gemini i nie wstawia „Do ustalenia” za brakujące mapowanie ID.
+- Starsze odpowiedzi zachowują wcześniej wybrane statusy.
+- Przenieś wyłącznie swój prywatny plik .env z poprzedniego folderu. Nie udostępniaj go nikomu.
+- Używaj tego samego adresu http://127.0.0.1:8765 w tej samej przeglądarce, aby zachować zapis.
+
+
+AKTUALIZACJA v6.4 — MARKET INTELLIGENCE (ETAP 02)
+==================================================
+- Gemini po ukończeniu IDEA DISCOVERY może przygotować indywidualną analizę rynku
+  w czterech zakładkach: Research, Customers, Opportunity, SWOT.
+- Przy domyślnym DROP_LAB_MARKET_SEARCH=0 model nie wyszukuje w internecie.
+  Wszystkie wnioski nazywamy HIPOTEZAMI; nie udajemy potwierdzonych faktów.
+- Opcjonalna funkcja Google Search: dopisz do własnego pliku .env:
+      DROP_LAB_MARKET_SEARCH=1
+  Uwaga: może to uruchomić opłaty za wyszukiwanie zależne od modelu, konta
+  i limitów dostawcy. Sprawdź bieżący cennik przed włączeniem:
+      https://ai.google.dev/gemini-api/docs/pricing
+  Zajrzyj też do https://ai.google.dev/gemini-api/docs/google-search
+- Podczas wyszukiwania w raporcie pokazujemy WYŁĄCZNIE źródła URL zwrócone
+  przez Google w metadanych API. Nie są niezależnie zweryfikowane przez DROP LAB.
+- Jeśli nie ma źródeł, aplikacja pisze o tym otwarcie. Nie pokazujemy
+  wymyślonych statystyk rynku ani sztucznych wykresów popytu.
+- Kolejne etapy 03–08 zachowują tryb demonstracyjny: ich dane jeszcze nie
+  pochodzą z prawdziwej analizy AI.
+
+INSTALACJA (zachowanie danych i API):
+1. Zamknij stary DROP LAB (okno .cmd).
+2. Rozpakuj nowy ZIP do OSOBNEGO folderu.
+3. Skopiuj swój prywatny .env ze starego folderu obok nowego server.mjs.
+4. Uruchom URUCHOM_DROP_LAB_WINDOWS.cmd.
+5. Otwórz http://127.0.0.1:8765 w tej samej przeglądarce.
+6. Po zatwierdzeniu etapu 01 otwórz MARKET INTELLIGENCE i kliknij
+   „Rozpocznij analizę”. Bez klucza pozostanie „Uruchom analizę demo”.
+Nie udostępniaj klucza API ani zawartości .env.
+
+TESTY BEZ API:
+  node TESTY.mjs
+  node TESTY_MARKET.mjs
+  python test_market_browser.py   (opcjonalnie, Playwright + Chromium)
+Nie przetestowaliśmy rzeczywistych wyników z Twojego klucza Gemini.
+
+
+AKTUALIZACJA v6.4 — KOMUNIKATY DROP LAB
+====================================
+- Teksty widoczne dla klienta używają marki DROP LAB zamiast nazwy dostawcy AI.
+- Zmieniono między innymi animację "DROP LAB pracuje nad Twoją analizą...",
+  przyciski uruchamiania, statusy, nagłówki i treści komunikatów.
+- Jest to zmiana języka interfejsu. Model i konfiguracja .env pozostają bez zmian.
+- Informacje o zewnętrznym dostawcy i przetwarzaniu danych powinny znajdować się
+  w przyszłej polityce prywatności przed udostępnieniem aplikacji klientom.
+- Zachowaj swój .env oraz dotychczasowy adres http://127.0.0.1:8765.
+
+DROP LAB v6.5: DARMOWE WYSZUKIWANIE TAVILY (OPCJONALNE)
+------------------------------------------------------
+Nowa instrukcja: INSTRUKCJA_TAVILY.txt
+Dotychczasowy plik .env zachowaj i dodaj trzy ustawienia:
+  DROP_LAB_MARKET_SEARCH=1
+  DROP_LAB_MARKET_SEARCH_PROVIDER=tavily
+  TAVILY_API_KEY=TWÓJ_KLUCZ
+Gemini w dalszym ciągu tworzy analizę. Tavily dostarcza źródła.
+Lokalny limit wyszukiwań reguluje DROP_LAB_TAVILY_MAX_SEARCHES (domyślnie 30).

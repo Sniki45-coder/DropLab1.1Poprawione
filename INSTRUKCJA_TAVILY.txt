@@ -1,0 +1,58 @@
+DROP LAB AI v6.5 — WYSZUKIWANIE INTERNETOWE BEZ PŁATNEGO GOOGLE SEARCH
+
+Nowa opcja: Tavily Search (zewnętrzna wyszukiwarka), Gemini nadal wykonuje analizę.
+Zewnętrzne wyszukiwanie dotyczy TYLKO ETAPU 02 — MARKET INTELLIGENCE.
+Etap 01 i pozostałe funkcje bez zmian.
+
+1. Utwórz darmowe konto Tavily: https://app.tavily.com/
+   Bezpłatny plan udostępnia 1000 kredytów API miesięcznie (warunki mogą się zmienić).
+   Skopiuj SWÓJ klucz Tavily. NIE umieszczaj go na stronie ani nie wysyłaj w czacie.
+2. Skopiuj swój dotychczasowy plik .env ze starej wersji DROP LAB
+   do nowego folderu DROP_LAB_v65. NIE kopiuj klucza do pliku index.html.
+3. W swoim pliku .env dodaj lub zmień następujące linie:
+
+   DROP_LAB_PROVIDER=gemini
+   GEMINI_API_KEY=TU_TWÓJ_DOTYCHCZASOWY_KLUCZ
+   DROP_LAB_MARKET_SEARCH=1
+   DROP_LAB_MARKET_SEARCH_PROVIDER=tavily
+   TAVILY_API_KEY=TU_TWÓJ_NOWY_KLUCZ_TAVILY
+   DROP_LAB_TAVILY_MAX_SEARCHES=30
+
+   Uwaga: nie kopiuj tych dosłownych wartości TU_TWÓJ_... do swojego pliku.
+   W pliku .env wpisz swoje klucze bez spacji przy znaku =.
+   Zmienna GEMINI_MODEL może pozostać bez zmian.
+4. Zapisz .env. Zamknij stary serwer i uruchom URUCHOM_DROP_LAB_WINDOWS.cmd.
+5. Wejdź na http://127.0.0.1:8765 i przejdź do MARKET INTELLIGENCE.
+   Kliknij Rozpocznij analizę.
+
+JAK TO DZIAŁA
+- Serwer wykonuje maksymalnie dwa proste wyszukiwania Tavily na analizę rynku.
+- Zwrócone tytuły, linki i fragmenty stron trafiają do Gemini jako materiały.
+- Gemini tworzy analizę, a DROP LAB pokazuje linki do znalezionych stron.
+- Wyniki wyszukiwania NIE są gwarancją prawdziwości. Ważne twierdzenia należy
+  sprawdzić w źródłach pierwotnych. Raport oznacza wyniki jako wstępne.
+- Pytania etapu 01 nadal generuje Gemini i nie korzystają z wyszukiwarki.
+
+OSZCZĘDZANIE
+- Tavily: przy podstawowym wyszukiwaniu zwykle jeden kredyt na zapytanie;
+  jedna analiza rynkowa wykorzystuje maksymalnie 2 takie zapytania.
+- Lokalny limit 30 zapytań w DROP_LAB_TAVILY_MAX_SEARCHES odnawia się po
+  ponownym uruchomieniu serwera. Nie zastępuje limitu z konta Tavily.
+- Wyłącznie tryb lokalny: bez kont klientów, płatności i produkcyjnego hostingu.
+- Darmowy poziom Gemini również ma własne ograniczenia, niezależne od Tavily.
+- Gdy Tavily nie zwróci źródeł albo limit zostanie wyczerpany, DROP LAB pokaże
+  błąd i nie będzie udawał, że otrzymał zweryfikowane dane.
+
+BEZPIECZEŃSTWO
+- Kluczy nigdy nie dodawaj do index.html ani nie wysyłaj osobom trzecim.
+- Zewnętrznej wyszukiwarce przekazywane są skrócone hasła o branży i rynku.
+- Dostawcy narzędzi mogą przetwarzać wysyłane do nich dane na swoich zasadach;
+  przed dopuszczeniem klientów sprawdź prywatność i warunki wykorzystania API.
+
+TESTY
+   node TESTY.mjs
+   node TESTY_MARKET.mjs
+   node TESTY_TAVILY.mjs
+
+Są to testy z symulowanymi odpowiedziami usług. Bez Twoich kluczy nie można
+zagwarantować, że zewnętrzne API będzie odpowiadało poprawnie na żywo.
