@@ -16,7 +16,7 @@ services:
       - key: DROP_LAB_DIRECT_PDF
         value: "0"
       - key: DROP_LAB_MAX_CALLS
-        value: "40"
+        value: "90"
       - key: DROP_LAB_REQUESTS_PER_HOUR
         value: "24"
       - key: DROP_LAB_MARKET_SEARCH
@@ -28,6 +28,14 @@ services:
       - key: TAVILY_API_KEY
         sync: false
       - key: GEMINI_MODEL
+        value: gemini-3-flash-preview
+      - key: GEMINI_FALLBACK_MODEL
+        value: ""
+      - key: DROP_LAB_ALLOW_MODEL_FALLBACK
+        value: "0"
+      - key: GEMINI_SECONDARY_MODEL
+        value: gemini-3-flash-preview
+      - key: GEMINI_JUDGE_MODEL
         value: gemini-3-flash-preview
       - key: GEMINI_API_KEY
         sync: false

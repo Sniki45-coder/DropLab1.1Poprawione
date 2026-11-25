@@ -4,5 +4,5 @@
   "version": "0.1.0-test",
   "type": "module",
   "engines": {"node": ">=22"},
-  "scripts": {"start": "node server.mjs", "test:core": "node TESTY.mjs"}
+  "scripts": {"start": "node server.mjs", "test:core": "node TESTY.mjs", "test:resilience": "node TESTY_GEMINI_503.mjs", "test:judge": "node TESTY_TROJMODELOWE.mjs", "test:pdf": "node TESTY_WIZUALNE_PDF.mjs"}
 }

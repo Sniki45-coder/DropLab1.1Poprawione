@@ -1,0 +1,24 @@
+DROP LAB v3 — Minimal / Living Network
+
+Nowa wersja wizualna na podstawie DROP LAB TEST V2 (11 etapów).
+
+Zmiany w UI:
+- Zachowano rozgałęziającą się mapę pytań, rysowanie połączeń i automatyczne przesuwanie mapy.
+- Zachowano animowaną w tle sieć neuronową (żywe punkty i połączenia); delikatnie zwiększono jej czytelność.
+- Na mapie są teraz zwięzłe nazwy węzłów. Pełna treść pytania pozostaje w panelu odpowiedzi.
+- Krótszy tekst w panelu pytania, mniej powtórzonych komunikatów, prostsze etykiety.
+- Lżejsza typografia, spokojniejsze karty i mniejsza ilość informacji pod mapą.
+- Uproszczono warstwę wizualną postępu etapów 06–11.
+
+Logika AI, formularze, 11 etapów, zapis JSON, import/eksport i raport PDF
+pozostały z poprzedniego pakietu. Wdrożenie backendu wymaga ustawienia
+środowiska według INSTRUKCJA_TEST_V2.txt.
+
+Szybki podgląd: otwórz index.html w przeglądarce.
+Pełne testy AI: skonfiguruj .env z .env.example i uruchom serwer.
+
+Weryfikacja:
+- Sprawdzono składnię skryptu JS.
+- Sprawdzono uruchomienie widoku w przeglądarce i zapis pierwszej odpowiedzi;
+  licznik i mapa aktualizują się poprawnie.
+- Nie przeprowadzono ponownych testów wszystkich połączeń API.

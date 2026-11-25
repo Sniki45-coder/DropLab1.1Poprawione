@@ -11,8 +11,8 @@ async function post(endpoint,data){return await new Promise((resolve,reject)=>{c
 const input={project:{answers:{idea_description:{value:'Sprzedaż rowerów holenderskich i serwis pogwarancyjny'}},questionTexts:{idea_description:'Co jest pomysłem?'}},market:{region:'Hrubieszów'},model:{assets:'Narzędzia do serwisu',sections:{revenue:'Sprzedaż rowerów i serwis'}},product:{approved:true,draft:{name:'Pakiet rowerowy',description:'Sklep rowerowy'}},brand:{approved:true,name:'Rowery Tomasza'},marketing:{completed:true,plan:{channels:[{name:'Facebook'}],slots:[{day:4}]}}};
 try{
  const res=await post('/api/finance/generate',input);
- assert.equal(res.status,200,JSON.stringify(res));assert.equal(res.data.report.version,2);assert.equal(res.data.report.base.price,1800);assert.equal(res.data.report.brandName,'Rowery Tomasza');assert.equal(providerCalls,1);
- const bad=await post('/api/finance/generate',{...input,marketing:{completed:false}});assert.equal(bad.status,400);assert.equal(providerCalls,1);
+ assert.equal(res.status,200,JSON.stringify(res));assert.equal(res.data.report.version,2);assert.equal(res.data.report.base.price,1800);assert.equal(res.data.report.brandName,'Rowery Tomasza');assert.ok(providerCalls>=1 && providerCalls<=3);const successfulCalls=providerCalls;
+ const bad=await post('/api/finance/generate',{...input,marketing:{completed:false}});assert.equal(bad.status,400);assert.equal(providerCalls,successfulCalls);
  const incomplete=await post('/api/finance/generate',{...input,brand:{approved:false,name:'Rowery Tomasza'}});assert.equal(incomplete.status,400);
  console.log('PASS 7 finance HTTP API checks (mocked Gemini)');
 }finally{await new Promise(resolve=>server.close(resolve));}

@@ -1,0 +1,23 @@
+DROP LAB v4.3 — nowy szablon Complete Business Blueprint
+
+ZMIANY
+- Strona „Raport w skrócie” między spisem treści a szczegółową analizą.
+- Premium okładka i spójna kolorystyka: grafit, kość słoniowa, złoto.
+- Lepsza hierarchia rozdziałów, akapity, listy, sekcje i większa typografia.
+- Tabele: segmenty odbiorców, kalendarz marketingowy, zestawienie finansów,
+  harmonogram 12 tygodni, rejestr ryzyk, optymalizacje, działania wdrożeniowe.
+- Czytelne wiersze naprzemienne i nagłówki powtarzane przy zmianie strony.
+- Klikalny spis treści prowadzący do rozdziałów PDF.
+- Bez dodatkowych kosztów i bez wywoływania AI podczas formatowania.
+- Zachowana pełna zawartość danych w pierwotnych rozdziałach.
+
+JAK ZAKTUALIZOWAĆ LOKALNĄ APLIKACJĘ
+1. W DROP LAB wyeksportuj JSON projektu jako kopię zapasową.
+2. Zatrzymaj lokalny serwer.
+3. Nadpisz wyłącznie plik report_print.mjs.
+4. Uruchom serwer i ponów pobranie PDF. Nie generuj ponownie analiz.
+5. Nie zmieniaj lokalnego .env; nie wysyłaj kluczy API w ZIP-ach.
+
+UWAGA
+Przykładowy PDF to dane DEMO Urban Botanics, nie rzeczywisty raport klienta.
+Pełny ZIP zawiera kod aplikacji; ZIP z łatką zawiera jedynie nowy szablon.

@@ -1,0 +1,57 @@
+DROP LAB v4 — PREMIUM ARCHITECTURE / 11 ETAPÓW
+=================================================
+
+To jest działająca aplikacja, a nie tylko obrazek projektu. Wersja bazuje na
+wcześniejszym DROP LAB V3 (11 etapów, automatyczny proces 06–11, porównywanie
+wyników AI, raport PDF). Logika projektów i ich eksport/import pozostały.
+
+CO ZMIENIONO
+- Zatwierdzone logo: złota kropla z siecią neuronową i podpis DROP LAB.
+- Nowy premium design: czerń, ciepłe złoto, architektoniczne tło,
+  nowy nagłówek i wyraźne karty pytań.
+- Animowana mapa i poruszająca się sieć neuronowa pozostają aktywne.
+- Zostawiono ważne informacje (11 etapów, statusy, pytania, ostrzeżenia,
+  Complete Business Blueprint — Premium Edition).
+- Poprawiono wersję mobilną i nazewnictwo eksportu na „11_etapow”.
+- Serwer może bezpiecznie udostępniać lokalne pliki PNG logo i tła.
+
+URUCHOMIENIE LOKALNE (NODE.JS >= 22)
+1. Rozpakuj cały ZIP. Nie przenoś samego index.html bez folderu assets.
+2. W folderze głównym uruchom URUCHOM_DROP_LAB_WINDOWS.cmd na Windows
+   (lub URUCHOM_MAC_LINUX.sh na macOS/Linux).
+   Alternatywnie: node server.mjs
+3. Otwórz http://127.0.0.1:8765
+4. Bez prawdziwego GEMINI_API_KEY aplikacja działa w trybie demonstracyjnym.
+5. Żeby uruchomić AI, skopiuj .env.example do .env i uzupełnij klucz
+   GEMINI_API_KEY zgodnie z instrukcjami w projekcie. NIGDY nie umieszczaj
+   klucza w index.html ani repozytorium. Warto mieć kopie projektów JSON.
+
+RENDER
+- Zachowano render.yaml, server.mjs, wcześniejsze zmienne środowiskowe,
+  zabezpieczenie kodem dostępu oraz zgodność z uruchamianiem Node.
+- Jeśli używasz już Render, zaktualizuj pliki projektu w repozytorium;
+  nie musisz tworzyć drugiej strony.
+- Nie wdrażano bezpośrednio na Twoje konto Render — ZIP jest do wdrożenia.
+
+WYKONANE TESTY (bez opłat i prawdziwych wywołań AI)
+- 32 testy podstawowe i 7 kontroli odporności na HTTP 503 Gemini.
+- Testy Market (8), Model (12), Product (11), Brand (13), Finance (27),
+  Marketing (32), Launch (19), Tavily (9) oraz porównywania AI.
+- Testy endpointów HTTP etapu 03, marki, finansów i planu uruchomienia.
+- Test wywołania zapasowego modelu przy 503 (opcja jawnie włączona w teście).
+- Test witryny na pulpicie 1672px, tablecie 1050px i smartfonie 390px:
+  11 etapów, poprawne ładowanie logo, brak błędów JavaScript i poziomego
+  przewijania całej strony.
+- Zapis odpowiedzi -> nowy węzeł mapy -> zmiana pytania -> postęp 1/4.
+- Import i eksport JSON po zapisaniu odpowiedzi.
+- HTTP GET stron i lokalnych zasobów PNG, brak wyjścia poza allowlistę.
+- Eksport PDF przez HTTP, test A4: 11 stron, poprawny tekst.
+
+NIE PRZETESTOWANO
+- Prawdziwych odpowiedzi Gemini/OpenRouter/Tavily z płatnymi kluczami.
+- Rzeczywistego deployu na Render ani działania z prawdziwymi klientami.
+- Każdego wariantu przejścia przez wszystkie 11 etapów w interfejsie.
+Wersja jest gotowa do lokalnych testów, ale przed publicznym wdrożeniem
+zalecane jest przejście od A do Z na testowym pomyśle i weryfikacja raportu.
+
+Podgląd grafiki: DROP_LAB_PREMIUM_desktop.png (obok pliku ZIP w rozmowie).

@@ -1,0 +1,16 @@
+import assert from 'node:assert/strict';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {fileURLToPath} from 'node:url';
+import {readFile,writeFile} from 'node:fs/promises';
+import {createReportHTML} from './report_print.mjs';
+import {generateDirectPDF} from './report_pdf.mjs';
+const raw=process.argv[2]||fileURLToPath(new URL('./fixtures/demo_report.json',import.meta.url));
+const source=raw?JSON.parse(await readFile(raw,'utf8')):{meta:{name:'Test minimalny',generatedAt:new Date().toISOString()}};
+const html=createReportHTML(source);
+for(const marker of ['MAPA STRATEGII','biz-flow','roadmap-grid','scenario-visual','chapter-insight','CO TO OZNACZA DLA TWOJEGO BIZNESU'])assert.ok(html.includes(marker),`Missing ${marker}`);
+assert.ok(!html.includes('undefined'),'No JS undefined must be rendered');
+const result=await generateDirectPDF(source);
+assert.ok(result.subarray(0,5).toString()==='%PDF-');
+const out=process.argv[3]||join(tmpdir(),'DROP_LAB_TEST_v45.pdf');await writeFile(out,result);
+console.log('PASS PDF render',out,result.length);

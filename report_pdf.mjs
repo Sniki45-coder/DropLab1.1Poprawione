@@ -63,7 +63,7 @@ function createCDP(ws){
  function event(name){return new Promise(resolve=>{events.set(name,[...(events.get(name)||[]),resolve]);});}
  return {call,event};
 }
-async function renderCDPPdf(executable,{html,profileDir,timeoutMs=45000}){
+async function renderCDPPdf(executable,{html,profileDir,expectedChapters,timeoutMs=45000}){
  if(typeof WebSocket!=='function')throw Error('Ta wersja Node.js nie obsługuje silnika PDF. Zainstaluj Node.js 22 lub nowszy.');
  const args=['--headless=new','--disable-gpu','--disable-dev-shm-usage','--disable-extensions','--disable-background-networking',
   '--no-first-run','--no-default-browser-check',`--user-data-dir=${profileDir}`,'--remote-debugging-port=0','about:blank'];
@@ -104,8 +104,20 @@ async function renderCDPPdf(executable,{html,profileDir,timeoutMs=45000}){
    if(check.result?.value)break;
    await delay(120);
   }
-  const verified=await cdp.call('Runtime.evaluate',{expression:'document.querySelectorAll(".chapter").length === 9 && document.querySelector(".cover") !== null && document.body.innerText.includes("BUSINESS LAUNCH")',returnByValue:true});
-  if(!verified.result?.value)throw Error('Niekompletny raport: brak stron lub rozdziałów. PDF nie został pobrany.');
+  // 8 base stages + 0–3 saved AI audit stages + annex.
+  // Previous code required exactly 9 chapters, rejecting completed 11-stage projects (12 chapters).
+  const checkExpression=`(() => {
+    const expected=${JSON.stringify(expectedChapters)};
+    const found=Array.from(document.querySelectorAll('main.paper > section.chapter'), el=>el.id);
+    const ok=Boolean(document.querySelector('main.paper > section.cover')) &&
+      Boolean(document.querySelector('main.paper > section.toc')) &&
+      document.body.innerText.includes('BUSINESS LAUNCH') &&
+      expected.length===found.length && expected.every((id,index)=>id===found[index]);
+    return {ok,expected:expected.length,found:found.length};
+  })()`;
+  const verified=await cdp.call('Runtime.evaluate',{expression:checkExpression,returnByValue:true});
+  const verification=verified.result?.value;
+  if(!verification?.ok)throw Error(`Niekompletny raport: oczekiwano ${verification?.expected??expectedChapters.length} rozdziałów, znaleziono ${verification?.found??'?'}. PDF nie został pobrany.`);
   const response=await withTimeout(cdp.call('Page.printToPDF',{printBackground:true,preferCSSPageSize:true,displayHeaderFooter:false,transferMode:'ReturnAsBase64'}),timeoutMs,'Przekroczono czas tworzenia PDF.');
   if(!response.data)throw Error('Silnik przeglądarki nie zwrócił danych PDF.');
   return Buffer.from(response.data,'base64');
@@ -123,7 +135,15 @@ export async function generateDirectPDF(source,{imageCacheRoot,browserExecutable
  try{
   const html=await embedLocalImages(createReportHTML(source),{imageCacheRoot});
   if(Buffer.byteLength(html,'utf8')>19_000_000)throw Error('Raport jest zbyt duży do automatycznego eksportu.');
-  const pdf=await renderCDPPdf(executable,{html,profileDir});
+  const deep=source.deepStages||{};
+  const expectedChapters=[
+   ...Array.from({length:8},(_,index)=>`chapter-${index+1}`),
+   ...(deep.reality?.report?['chapter-9']:[]),
+   ...(deep.optimization?.report?['chapter-10']:[]),
+   ...(deep.guide?.report?['chapter-11']:[]),
+   'chapter-A'
+  ];
+  const pdf=await renderCDPPdf(executable,{html,profileDir,expectedChapters});
   if(pdf.length<1000||pdf.length>MAX_PDF_SIZE||pdf.subarray(0,5).toString('latin1')!=='%PDF-'||
      !pdf.subarray(Math.max(0,pdf.length-1024)).toString('latin1').includes('%%EOF')){
     throw Error('Wygenerowany plik nie jest poprawnym dokumentem PDF.');

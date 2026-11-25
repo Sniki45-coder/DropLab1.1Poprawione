@@ -1,0 +1,40 @@
+DROP LAB / WERSJA TESTOWA 2.0 — MINIMAL & MULTI-AI
+
+CEL
+- zachowujemy animowaną mapę pomysłu i ruchome połączenia neuronowe
+- minimalistyczny wygląd, krótsze opisy i jedna decyzja na ekranie
+- po zatwierdzeniu marki 05 uruchamia się ekran 06–11, wszystkie etapy wykonują się kolejno
+- każdy ukończony krok jest zapisywany w przeglądarce; przy błędzie można wznowić
+- dwa niezależne wyniki są sprawdzane, osobny model ocenia lepszy; finanse liczy kalkulator
+- jeśli pierwszy generator jest niedostępny, drugi próbuje przygotować obie wersje
+- gdy jeden model dostarczy tylko jeden poprawny wynik, nie oznaczamy go jako porównany
+
+INSTALACJA RENDER
+1. Zrób kopię dotychczasowego repozytorium i załaduj pliki ZIP do głównego katalogu branch main.
+2. Zostaw istniejące GEMINI_API_KEY, TAVILY_API_KEY, DROP_LAB_ACCESS_CODE w Render → Environment.
+3. Deploy latest commit / ponów Blueprint. Nie wrzucaj .env na GitHub.
+4. Po wdrożeniu testerzy korzystający z tego samego adresu powinni zachować dane localStorage.
+5. DROP_LAB_MAX_CALLS ustawiono testowo na 90 wywołań API na proces serwera;
+   to NIE zastępuje limitów dostawców. Każdy z etapów 06–11 może zużyć 3+
+   wywołania AI (dwie propozycje + ocena; retry kosztuje więcej).
+6. Gemini Lite nie jest włączony jako zapasowy — nawet gdy na Render pozostała stara zmienna GEMINI_FALLBACK_MODEL. DROP_LAB_ALLOW_MODEL_FALLBACK=0.
+To wersja testowa: prawdziwe odpowiedzi z Gemini i drugiego dostawcy trzeba przetestować po wdrożeniu.
+Jeżeli oba generatory działają na Gemini, nie mamy niezależności od awarii całego Google.
+
+DRUGI DOSTAWCA (OPCJONALNY)
+Wersja 2.0 obsługuje OPENROUTER_API_KEY i OPENROUTER_MODEL jako model B.
+Dodaj je ręcznie w Environment, jeśli korzystasz z OpenRouter i świadomie
+wybierzesz konkretny model oraz jego stawki/limity. Bez tego B to drugie
+niezależne generowanie przez Gemini. Samo posiadanie dwóch wywołań do tego
+samego dostawcy NIE chroni przed awarią całej jego infrastruktury.
+Uwaga: przy drugim dostawcy dane biznesowe klienta są przekazywane również do niego.
+
+DANE I PDF
+- Projekty zapisują się lokalnie w przeglądarce, nie ma bazy serwerowej.
+- Podgląd A4 / Zapisz jako PDF działa przy DROP_LAB_DIRECT_PDF=0.
+- PDF zawiera etapy 09–11 dopiero gdy są poprawnie ukończone.
+- Wszystkie wnioski AI wymagają potwierdzenia; szczególnie ceny, prawo i przepustowość.
+
+TEST LOKALNY
+Skopiuj .env.example do .env, dodaj swoje klucze; uruchom
+URUCHOM_DROP_LAB_WINDOWS.cmd lub `node server.mjs`.

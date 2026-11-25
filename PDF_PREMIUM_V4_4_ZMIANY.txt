@@ -1,0 +1,32 @@
+DROP LAB v4.4 — PREMIUM VISUAL REPORT
+==================================
+
+Zmiany w generatorze PDF (report_print.mjs):
+- NOWA STRONA "Od klienta. Do przychodu." — wizualny przepływ: odbiorca → oferta → dotarcie → realizacja → przychód.
+- Wyraźny wniosek audytu i najbliższe działania na początku raportu.
+- Graficzne porównanie trzech scenariuszy finansowych (dodatnie i ujemne wyniki oznaczone odmiennie).
+- Operacyjny próg rentowności obliczany z zapisanych kosztów/cen, tylko gdy są kompletne dane.
+- Graficzny plan 12 tygodni z trzema fazami i rezultatami.
+- W każdym etapie blok "Co to oznacza dla Twojego biznesu?" z konkretem i następnym krokiem pobranymi z zapisanych analiz.
+- Uproszczone powtarzające się zestawienia, źródła i ograniczenia przeniesione do aneksu, trzy karty w instrukcji działania.
+- Utrzymany premium czarno-złoty styl, format A4, logika 8–11 etapów i eksport bez zapytań do API.
+
+INSTALACJA LOKALNA
+==================
+1. Zrób kopię zapasową projektu przez Eksport JSON w DROP LAB.
+2. Zatrzymaj lokalny serwer Node.js.
+3. Podmień w folderze aplikacji plik report_print.mjs na nowy z ZIP.
+4. Uruchom ponownie DROP LAB i pobierz świeży PDF.
+5. Zapisane dane projektu i klucze .env zostają bez zmian.
+
+UWAGA: Wykresy i wnioski pokazują wyłącznie informacje obecne w projekcie.
+W przypadku braków nie są tworzone fikcyjne kwoty ani wyniki. Przykładowy PDF ma
+DANE DEMONSTRACYJNE — nie jest rzeczywistą analizą biznesu użytkownika.
+
+TESTY
+=====
+- 32 testy podstawowe PASS
+- 7 testów obsługi Gemini 503 PASS
+- PDF dla 8, 9, 10 i 11 ukończonych etapów PASS
+- Realny eksport 28-stronicowego przykładowego PDF PASS
+- Sprawdzono paginację i wizualizacje w renderze A4.

@@ -1,0 +1,49 @@
+DROP LAB v4.5 — TRZY MODELE AI / SĘDZIA GROQ
+===========================================
+
+Wersja bazowa: DROP LAB v4.4 (11 etapów, Premium Visual PDF).
+Zachowano: UI, animacje, dotychczasowe etapy, PDF, import/eksport JSON.
+
+1. Zrób kopię folderu aplikacji i wyeksportuj bieżący projekt jako JSON.
+2. Aby zaktualizować całą aplikację, rozpakuj ZIP i uruchom jak dotychczas.
+   Aby zachować swój lokalny .env, NIE ZASTĘPUJ go plikiem z ZIP-a.
+3. Do swojego istniejącego .env dopisz:
+
+DROP_LAB_JUDGE_PROVIDER=groq
+GROQ_API_KEY=TU_WKLEJ_WLASNY_KLUCZ_Z_GROQ
+GROQ_JUDGE_MODEL=openai/gpt-oss-120b
+DROP_LAB_JUDGE_GEMINI_FALLBACK=0
+
+4. Zachowaj działające GEMINI_API_KEY, GEMINI_MODEL,
+   OPENROUTER_API_KEY i OPENROUTER_MODEL.
+5. Klucz Groq: https://console.groq.com/keys (utwórz WŁASNY klucz).
+6. Uruchom serwer ponownie. Na porcie ustawionym przez PORT (domyślnie 8765):
+   http://localhost:8765/api/status
+   Oczekiwane: secondaryProvider=openrouter, judgeProvider=groq,
+   judgeConfigured=true. To wskazuje konfigurację, NIE test połączenia.
+7. Sprawdź na rzeczywistym projekcie najpierw etap 06, a później 09.
+   Przy udanej ocenie autopilot pokazuje „Sędzia: Groq”.
+8. Opcjonalna awaryjna ocena Gemini: DROP_LAB_JUDGE_GEMINI_FALLBACK=1
+   (po błędzie Groq sędzia Gemini zużyje dodatkowe zapytanie).
+   Przy 0 analiza zostanie zapisana, lecz jest oznaczona „bez niezależnej oceny”.
+
+ZALECANE TESTY LOKALNE:
+  node TESTY_TROJMODELOWE.mjs
+  node TESTY_GROQ_STATUS.mjs
+  node TESTY_MULTI_AI.mjs
+  node TESTY_DEEP_503_FIX.mjs
+  node TESTY_WIZUALNE_PDF.mjs
+  npm run test:core
+
+ZGODNOŚĆ: Node >=22. Nie potrzeba zewnętrznych bibliotek SDK Groq.
+
+UWAGA: Wszystkie testy w ZIP-ie używają symulowanych odpowiedzi.
+Aby potwierdzić koszt, jakość i działanie Groq zrób prawdziwy test
+ze swoimi kluczami API. Nie udostępniaj .env, logów z sekretami ani kluczy.
+
+PUBLICZNA PREMIERA: to nadal wersja testowa.
+Aplikacja przechowuje projekty lokalnie w przeglądarce; hosting publiczny
+wymaga decyzji o kontach, prywatności, retencji danych, limitach kosztów,
+obsłudze błędów i trwałości zapisu. Nie ustawiaj DROP_LAB_PUBLIC=1
+bez prawidłowego systemu dostępu i zabezpieczeń. Kod używa na razie
+jednego kodu dostępu testera, nie jest systemem wielokontowym.

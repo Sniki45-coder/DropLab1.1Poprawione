@@ -56,8 +56,9 @@ export function normalizeMarketingOutput(raw,context){
    const index=map.get(day),slot=slots[index];
    calendar.push({day,kind:'publication',title:slot.topic,detail:`${slot.timingReason}\nPrzygotuj ${slot.contentType} w kanale ${slot.channel}. ${slot.visual}`,time:slot.time,channel:slot.channel,slotIndex:index});
   }else{
-   const task=tasks[(day-1)%tasks.length];
-   calendar.push({day,kind:'preparation',title:task,detail:`Zrealizuj ten krok bez publikowania nowego materiału. Sprawdź wykonanie i zapisz rzeczywiste reakcje.`,slotIndex:null});
+   const task=tasks.shift();
+   if(task)calendar.push({day,kind:'preparation',title:task,detail:'To zadanie wykonaj tylko raz. Potwierdź rzeczywiste wykonanie i zapisz ewentualne wnioski.',slotIndex:null});
+   else calendar.push({day,kind:'rest',title:'Bez nowej publikacji',detail:'Nie zaplanowano dodatkowego zadania. Ten dzień może pozostać wolny od działań marketingowych; monitorowanie reakcji jest opcjonalne.',slotIndex:null});
   }
  }
  return {version:3,scheduleReason,createdAt:new Date().toISOString(),mode:'gemini',industry:clamp(context.answers.find(a=>a.question.toLowerCase().includes('branż'))?.answer,100),name:context.brand.name,offer:context.product.name,audience:clamp(context.market.audience||context.answers.find(a=>a.question.toLowerCase().includes('odbiorc'))?.answer||'Do ustalenia',240),marketRegion:context.market.region||'Do ustalenia',channels,slots,calendar,setup,assumptions,campaigns,budget,acquisition:required(raw.acquisition,'acquisition',75,1500)};

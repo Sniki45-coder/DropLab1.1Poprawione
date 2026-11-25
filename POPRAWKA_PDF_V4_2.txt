@@ -1,0 +1,21 @@
+DROP LAB v4.2 — naprawa eksportu PDF dla 11 etapów
+
+Przyczyna: report_pdf.mjs sprawdzał dokładnie 9 rozdziałów, podczas gdy pełny
+raport DROP LAB (etapy 01–11 plus aneks) ma 12 rozdziałów. Poprawny dokument
+był błędnie odrzucany przed konwersją na PDF.
+
+Zmiany: liczba i kolejność rozdziałów jest teraz obliczana z danych projektu;
+sprawdzane są także okładka i spis treści. Obsługiwane są 8 etapów plus 0–3
+ukończone etapy analiz 09–11. Inne pliki i integracje pozostały bez zmian.
+
+Aby aktualizować:
+1. Wykonaj w aplikacji Eksport JSON jako kopię zapasową projektu.
+2. Zatrzymaj serwer (Ctrl+C) i zamień pliki aplikacji na wersję z ZIP.
+3. Zachowaj dotychczasowy plik .env (nie przesyłaj go nikomu).
+4. Uruchom serwer ponownie i pobierz PDF.
+
+Dane projektu są zapisane w pamięci przeglądarki dla tego samego adresu
+(ten sam host + port). Nie czyść danych witryny. Jeżeli zmienisz adres,
+wykorzystaj wyeksportowany JSON do zaimportowania projektu.
+
+Test regresji PDF: node TESTY_PDF_11_ETAPOW.mjs

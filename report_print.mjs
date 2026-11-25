@@ -7,12 +7,32 @@ const esc=v=>clean(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;',
 const notEmpty=v=>v!==null&&v!==undefined&&clean(v)!=='';
 const fmt=(v)=>notEmpty(v)&&Number.isFinite(Number(v))?new Intl.NumberFormat('pl-PL',{maximumFractionDigits:0}).format(Number(v)):'—';
 const money=v=>notEmpty(v)&&Number.isFinite(Number(v))?fmt(v)+' zł':'do ustalenia';
-const text=(v,fallback='Do ustalenia')=>`<p>${esc(notEmpty(v)?v:fallback).replace(/\n/g,'<br>')}</p>`;
-const bullets=(items,empty='Nie określono.')=>{const arr=(Array.isArray(items)?items:[]).filter(notEmpty);return arr.length?`<ul>${arr.map(x=>`<li>${esc(typeof x==='string'?x:JSON.stringify(x))}</li>`).join('')}</ul>`:`<p class="muted">${esc(empty)}</p>`;};
-const field=(name,val)=>notEmpty(val)?`<div class="field"><small>${esc(name)}</small><div>${esc(val).replace(/\n/g,'<br>')}</div></div>`:'';
+// Preserve user/AI content verbatim while improving its visual structure.
+// Only a small, escaped text subset is interpreted: paragraphs, explicit bullets and headings.
+function readableText(value,fallback='Do ustalenia'){
+ const raw=clean(notEmpty(value)?value:fallback).replace(/\r\n?/g,'\n');
+ if(!raw)return '<p class="muted">Do ustalenia</p>';
+ const lines=raw.split('\n');
+ let output='',list='';
+ const close=()=>{if(list){output+=`</${list}>`;list='';}};
+ for(const line of lines){
+  const v=line.trim();
+  if(!v){close();continue;}
+  const bullet=v.match(/^(?:[-*•]\s+)(.+)$/);
+  const ordered=v.match(/^\d{1,2}[.)]\s+(.+)$/);
+  if(bullet||ordered){const type=ordered?'ol':'ul';if(list!==type){close();output+=`<${type} class="smart-list">`;list=type;}output+=`<li>${esc((ordered||bullet)[1])}</li>`;continue;}
+  close();
+  if(/^#{1,3}\s+/.test(v))output+=`<h4 class="text-subhead">${esc(v.replace(/^#{1,3}\s+/,''))}</h4>`;
+  else output+=`<p>${esc(v)}</p>`;
+ }
+ close();return output;
+}
+const text=(v,fallback='Do ustalenia')=>readableText(v,fallback);
+const bullets=(items,empty='Nie określono.')=>{const arr=(Array.isArray(items)?items:[]).filter(notEmpty);return arr.length?`<ul class="smart-list">${arr.map(x=>`<li>${esc(typeof x==='string'?x:JSON.stringify(x))}</li>`).join('')}</ul>`:`<p class="muted">${esc(empty)}</p>`;};
+const field=(name,val)=>notEmpty(val)?`<div class="field"><small>${esc(name)}</small><div class="field-body">${readableText(val)}</div></div>`:'';
 const block=(name,html,cls='')=>`<section class="panel ${cls}"><h3>${esc(name)}</h3>${html||'<p class="muted">Brak danych.</p>'}</section>`;
-const chapter=(num,name,description,html)=>`<section class="chapter" id="chapter-${num}"><div class="chapter-top"><span>${num==='A'?'ANEKS':'ETAP '+String(num).padStart(2,'0')+' / 08'}</span><span>COMPLETE BUSINESS BLUEPRINT</span></div><h2>${esc(name)}</h2><p class="chapter-lead">${esc(description)}</p>${html}</section>`;
-const table=(headers,rows,cls='')=>`<div class="table-container"><table class="${cls}"><thead><tr>${headers.map(h=>`<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${rows.map(row=>`<tr>${row.map(v=>`<td>${typeof v==='object'&&v?.html?v.html:esc(v)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+const chapter=(num,name,description,html)=>`<section class="chapter" id="chapter-${num}"><div class="chapter-top"><span>${num==='A'?'ANEKS':'ETAP '+String(num).padStart(2,'0')+' / 11'}</span><span>DROP LAB · BUSINESS INTELLIGENCE</span></div><div class="chapter-heading"><span class="chapter-index">${num==='A'?'A':String(num).padStart(2,'0')}</span><div><h2>${esc(name)}</h2><p class="chapter-lead">${esc(description)}</p></div></div>${html}</section>`;
+const table=(headers,rows,cls='')=>`<div class="table-container"><table class="${cls}"><thead><tr>${headers.map(h=>`<th scope="col">${esc(h)}</th>`).join('')}</tr></thead><tbody>${rows.length?rows.map(row=>`<tr>${row.map(v=>`<td>${typeof v==='object'&&v?.html?v.html:esc(v)}</td>`).join('')}</tr>`).join(''):`<tr><td class="no-data" colspan="${headers.length}">Brak danych do zestawienia.</td></tr>`}</tbody></table></div>`;
 const itemLines=items=>(Array.isArray(items)?items:[]).map(a=>Array.isArray(a)?`${a[0]} — ${a[1]}`:typeof a==='object'?(a.name||'Pozycja')+': '+(a.description||a.detail||''):a);
 const label=(k,dict)=>dict[k]||String(k||'Do ustalenia');
 const modelMap={revenue:'Źródła przychodów',pricing:'Strategia cenowa',costs:'Struktura kosztów',channels:'Kanały sprzedaży',operations:'Realizacja zamówień i obsługa',resources:'Zasoby i współprace'};
@@ -30,8 +50,58 @@ function financeChart(months){
  const grid=Array.from({length:4},(_,i)=>{const val=i*max/3,y=h-bottom-i*usable/3;return `<line x1="${left}" y1="${y.toFixed(1)}" x2="${w}" y2="${y.toFixed(1)}" stroke="#d9d4c9" stroke-width=".8"/><text x="${left-5}" y="${(y+3).toFixed(1)}" font-size="9" fill="#777" text-anchor="end">${esc(fmt(val))}</text>`;}).join('');
  return `<figure class="finance-graph"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" aria-label="Przychody i koszty operacyjne w 12 miesiącach">${grid}${bars}</svg><figcaption><span class="dot gold"></span> Przychody <span class="dot slate"></span> Koszty operacyjne · orientacyjne PLN, miesięcznie</figcaption></figure>`;
 }
+// DROP LAB v4.4 - evidence-bound premium data visualizations.
+// Do not invent figures or recommendations: every label below reads saved project fields.
+const firstValue=v=>Array.isArray(v)?firstValue(v.find(x=>notEmpty(x))):typeof v==='object'&&v!==null?(v.title||v.name||v.description||v.change||v.action||v.issue||''):v;
+const brief=(v,max=145)=>{const c=clean(firstValue(v)).replace(/\s+/g,' ');return c.length>max?c.slice(0,max).replace(/\s+\S*$/,'')+'…':c;};
+const contextLabel=(v,max=132)=>esc(brief(v,max)||'Brak potwierdzonych danych');
+const nval=v=>notEmpty(v)&&Number.isFinite(Number(v))?Number(v):null;
+function businessModelDiagram(d){
+ const market=d.market?.analysis?.report||{},model=d.model||{},product=d.product?.draft||{},marketing=d.marketing?.plan||{};
+ const seg=market.customer?.segments||[],channels=marketing.channels||[];
+ const items=[
+  {number:'01',label:'ODBIORCA',value:seg.length?seg.map(x=>x.name).filter(notEmpty).slice(0,2).join(' · '):marketing.audience},
+  {number:'02',label:'OFERTA',value:product.name||product.description},
+  {number:'03',label:'DOTARCIE',value:channels.length?channels.map(x=>x.name).filter(notEmpty).slice(0,3).join(' · '):model.sections?.channels},
+  {number:'04',label:'REALIZACJA',value:model.sections?.operations||product.delivery},
+  {number:'05',label:'PRZYCHÓD',value:model.sections?.revenue}
+ ];
+ return `<div class="biz-flow" role="img" aria-label="Schemat biznesu: odbiorca, oferta, dotarcie, realizacja i przychód">${items.map((x,i)=>`${i?'<span class="biz-arrow" aria-hidden="true">→</span>':''}<div class="biz-node"><small>${x.number} / ${x.label}</small><p>${contextLabel(x.value,96)}</p></div>`).join('')}</div>`;
+}
+function roadmapVisual(weeks,phases){
+ if(!Array.isArray(weeks)||!weeks.length)return '<p class="muted">Harmonogram graficzny będzie dostępny po przygotowaniu tygodniowych działań.</p>';
+ const ordered=Array.from({length:12},(_,i)=>weeks.find(w=>Number(w.week)===i+1)||weeks[i]||null);
+ return `<figure class="roadmap"><div class="roadmap-grid">${Array.from({length:3},(_,phase)=>`<div class="roadmap-phase"><div class="roadmap-phase-head"><small>FAZA ${phase+1} · TYGODNIE ${phase*4+1}–${phase*4+4}</small><strong>${esc(brief(phases?.[phase]?.title||'Etap planu',50))}</strong></div>${ordered.slice(phase*4,phase*4+4).map((w,k)=>`<div class="roadmap-week"><b>${String(phase*4+k+1).padStart(2,'0')}</b><div><strong>${esc(brief(w?.title||'Nie zaplanowano',65))}</strong><span>${esc(brief(w?.deliverable||'Rezultat do ustalenia',90))}</span></div></div>`).join('')}</div>`).join('')}</div><figcaption>Oś czasu jest oparta na zapisanym planie. Zależności i szczegółowe zadania znajdują się w dalszej części rozdziału.</figcaption></figure>`;
+}
+function scenarioVisual(scenarios){
+ const pairs=[['pessimistic','Ostrożny'],['realistic','Bazowy'],['optimistic','Optymistyczny']];
+ const parsed=pairs.map(([key,label])=>({label,v:nval(scenarios?.[key]?.operating)})).filter(x=>x.v!==null);
+ if(!parsed.length)return '';
+ const max=Math.max(1,...parsed.map(x=>Math.abs(x.v)));
+ return `<figure class="scenario-visual"><div class="visual-heading"><div><span>PORÓWNANIE WYNIKÓW</span><h4>Trzy możliwe scenariusze.</h4></div><small>Wynik operacyjny / 12 mies. · PLN</small></div>${parsed.map(x=>{const width=Math.max(1.5,50*Math.abs(x.v)/max);const left=x.v<0?50-width:50;return `<div class="scenario-line"><span>${esc(x.label)}</span><div class="scenario-track"><i class="zero-line"></i><i class="scenario-fill ${x.v<0?'negative':''}" style="left:${left.toFixed(2)}%;width:${width.toFixed(2)}%"></i></div><strong>${esc(money(x.v))}</strong></div>`;}).join('')}<figcaption>Linia środkowa oznacza 0 zł. Wykres pokazuje wyłącznie scenariusze zapisane w projekcie — nie są gwarancją wyniku.</figcaption></figure>`;
+}
+function breakevenVisual(base){
+ const price=nval(base?.price),unitCost=nval(base?.unitCost),fixed=base?.fixed;
+ if(price===null||unitCost===null||price<=unitCost||!Array.isArray(fixed)||!fixed.length)return '';
+ const amounts=fixed.map(row=>Array.isArray(row)?nval(row[1]):nval(row?.cost));
+ if(amounts.some(x=>x===null||x<0))return '';
+ const total=amounts.reduce((a,b)=>a+b,0),margin=price-unitCost,units=Math.ceil(total/margin);
+ if(!Number.isFinite(units))return '';
+ return `<div class="breakeven"><div><span>PRÓG RENTOWNOŚCI OPERACYJNEJ · MODEL UPROSZCZONY</span><strong>${esc(fmt(units))} <em>jednostek / mies.</em></strong><p>Szacunkowa sprzedaż potrzebna do pokrycia wpisanych kosztów stałych, przy niezmiennej cenie i koszcie jednostkowym.</p></div><div class="breakeven-formula"><small>Stałe koszty / mies.</small><b>${esc(money(total))}</b><small>Marża jednostkowa</small><b>${esc(money(margin))}</b></div></div><p class="fineprint">To nie jest próg rentowności netto: model nie obejmuje m.in. podatków, finansowania i zmian cen.</p>`;
+}
+function insightBlock(primary,action){
+ const p=brief(primary,400),a=brief(action,320);if(!p&&!a)return '';
+ return `<div class="chapter-insight"><div class="insight-kicker">CO TO OZNACZA DLA TWOJEGO BIZNESU?</div><div class="insight-grid">${p?`<div><small>KLUCZOWY WNIOSEK Z ANALIZY</small><p>${esc(p)}</p></div>`:''}${a?`<div><small>NAJBLIŻSZE DZIAŁANIE LUB WERYFIKACJA</small><p>${esc(a)}</p></div>`:''}</div><div class="insight-note">Wniosek opiera się na zapisanym etapie. Sprawdź założenia przed podjęciem decyzji.</div></div>`;
+}
+function makeStrategySpread(p){
+ const deep=p.deepStages||{},real=deep.reality?.report||{},guide=deep.guide?.report||{};
+ const steps=(guide.steps||[]).filter(x=>notEmpty(x?.title)).slice(0,3);
+ const checks=(real.nextSteps||[]).filter(notEmpty).slice(0,3);
+ return `<section class="strategy-spread" aria-label="Wizualna mapa i rekomendacje biznesowe"><div class="chapter-top"><span>DROP LAB / ZAPISANY MODEL</span><span>MAPA STRATEGII</span></div><div class="strategy-head"><span>JAK DZIAŁA TEN BIZNES</span><h2>Od klienta.<br><em>Do przychodu.</em></h2><p>Schemat przedstawia pięć elementów biznesu opisanych w projekcie. Pola bez danych oznaczono wprost — nie są automatycznie uzupełniane.</p></div>${businessModelDiagram(p)}<div class="strategy-two"><div class="strategy-decision"><small>WNIOSEK Z AUDYTU WYKONALNOŚCI</small><h3>${esc(brief(real.headline||'Brak ukończonego audytu.',160))}</h3><p>${esc(brief(real.summary||'Wniosek będzie dostępny po ukończeniu etapu Reality Check.',260))}</p></div><div class="strategy-actions"><small>NAJBLIŻSZE DZIAŁANIA</small>${steps.length?steps.map((x,i)=>`<div class="action-line"><span>${String(i+1).padStart(2,'0')}</span><div><strong>${esc(brief(x.title,75))}</strong><p>${esc(brief(x.result,125))}</p></div></div>`).join(''):`<p>${esc(brief(guide.firstAction||p.launch?.plan?.startingAdvice||'Brak opracowanej instrukcji wykonania.',260))}</p>`}</div></div>${checks.length?`<div class="strategy-checks"><span>DO ZWERYFIKOWANIA</span>${checks.map(v=>`<p>◆ ${esc(brief(v,180))}</p>`).join('')}</div>`:''}<div class="strategy-foot">Dane pochodzą z zapisanych analiz DROP LAB. Schemat jest mapą założeń, nie potwierdzeniem popytu ani rentowności.</div></section>`;
+}
+
 function makeSections(p){
- const d=p||{},idea=d.idea||{},market=d.market||{},model=d.model||{},product=d.product||{},brand=d.brand||{},ms=d.marketing||{},fin=d.finance||{},launch=d.launch||{};
+ const d=p||{},idea=d.idea||{},market=d.market||{},model=d.model||{},product=d.product||{},brand=d.brand||{},ms=d.marketing||{},fin=d.finance||{},launch=d.launch||{},deep=d.deepStages||{};
  const marketReport=market.analysis?.report||{},prod=product.draft||{},strategy=ms.plan||{},fp=fin.plan||{},base=fp.base||{},scenarios=fp.scenarios||{},lp=launch.plan||{};
  const answerRows=(idea.questions||[]).filter(q=>idea.answers?.[q.id]&&notEmpty(idea.answers[q.id].value)&&q.status!=='archived').map((q,i)=>[String(i+1).padStart(2,'0'),q.prompt||q.id,idea.answers[q.id].value,idea.answers[q.id].informationStatus==='unknown'?'Do potwierdzenia':'Deklaracja klienta']);
  const c1=chapter(1,'IDEA DISCOVERY','Pomysł, cele i odpowiedzi właściciela projektu.',
@@ -42,12 +112,11 @@ function makeSections(p){
  const sourceRows=sources.slice(0,20).map((s,i)=>[i+1,s.title||s.name||'Źródło',(typeof s.url==='string'?s.url:s.url?.uri)||s.uri||'Brak adresu']);
  const c2=chapter(2,'MARKET INTELLIGENCE','Analiza rynku i odbiorców oraz jawne ograniczenia źródeł.',
   genericPair(block('Otoczenie rynkowe',text(r.research?.summary)+bullets(r.research?.signals)),block('Konkurencja i alternatywy',bullets(r.research?.competition)))+
-  block('Odbiorcy',text(r.customer?.summary)+(r.customer?.segments||[]).map(s=>`<div class="keyline"><b>${esc(s.name)}</b> — ${esc(s.need)}</div>`).join(''))+
+  block('Odbiorcy',text(r.customer?.summary)+((r.customer?.segments||[]).length?table(['Segment klientów','Potrzeba / problem'],r.customer.segments.map(s=>[s.name||'Segment',s.need||'Do ustalenia'])):''))+
   block('Szanse i kierunki',text(r.opportunity?.summary)+bullets(r.opportunity?.directions))+
-  block('Analiza SWOT',`<div class="quad">${['strengths','weaknesses','opportunities','threats'].map((k,i)=>block(['Mocne strony','Słabe strony','Szanse','Zagrożenia'][i],bullets(r.swot?.[k]))).join('')}</div>`)+
-  block('Ograniczenia i źródła',bullets(r.limitations,'Źródła nie potwierdzają jeszcze wszystkich założeń.')+(sourceRows.length?table(['#','Źródło','Adres'],sourceRows):text('Brak zapisanych zewnętrznych źródeł. Analiza zawiera hipotezy do weryfikacji.'))));
+  block('Analiza SWOT',`<div class="quad">${['strengths','weaknesses','opportunities','threats'].map((k,i)=>block(['Mocne strony','Słabe strony','Szanse','Zagrożenia'][i],bullets(r.swot?.[k]))).join('')}</div>`));
  const c3=chapter(3,'BUSINESS MODEL','Wybrany sposób zarabiania, organizacji i dostarczenia wartości.',
-  block('Wybrana koncepcja',field('Wariant',label(model.selected,{minimal:'Minimalny',standard:'Standardowy',ambitious:'Ambitny'}))+field('Dostępny budżet',model.budget)+field('Zasoby',model.assets)+field('Zespół',model.team))+
+  block('Wybrana koncepcja',field('Wariant',label(model.selected,{minimal:'Minimalny',standard:'Standardowy',ambitious:'Ambitny'}))+field('Dostępny budżet',model.budget)+field('Zasoby',model.assets)+field('Zespół',!model.team||String(model.team).toLowerCase()==='unknown'?'Do ustalenia':model.team))+
   `<div class="twocol">${Object.entries(modelMap).map(([k,n])=>block(n,text(model.sections?.[k]))).join('')}</div>`+
   (model.aiAssumptions?.length?block('Założenia modelu',bullets(model.aiAssumptions)):''));
  const pfields=['name','description','variants','pricing','delivery','resources'].map((k,i)=>block(['Nazwa oferty','Opis','Warianty i zakres','Sposób ustalania cen','Realizacja','Zasoby i materiały'][i],text(prod[k]))).join('');
@@ -66,7 +135,7 @@ function makeSections(p){
  const c6=chapter(6,'MARKETING STRATEGY','30-dniowy kalendarz, kanały, scenariusze i kampanie.',
   block('Kierunek promocji',text(strategy.scheduleReason)+field('Pozyskiwanie klientów',strategy.acquisition)+field('Grupa docelowa',strategy.audience))+
   block('Kanały komunikacji',`<div class="twocol">${(strategy.channels||[]).map(c=>block(c.name,text(c.plan)+field('Cel',c.purpose))).join('')}</div>`)+
-  block('Kalendarz na 30 dni',table(['Dzień','Typ','Godzina','Działanie / temat'],calendar.length?calendar.map(x=>[x.day,x.kind==='publication'?'Publikacja':'Przygotowanie',x.time||'—',x.title||'']):slots.map(x=>[x.day,'Publikacja',x.time,x.topic])),'longtable')+
+  block('Kalendarz na 30 dni',table(['Dzień','Typ','Godzina','Działanie / temat'],calendar.length?calendar.map(x=>[x.day,x.kind==='publication'?'Publikacja':x.kind==='rest'?'Bez publikacji':'Przygotowanie',x.time||'—',x.title||'']):slots.map(x=>[x.day,'Publikacja',x.time,x.topic])),'longtable')+
   block('Scenariusze publikacji',slots.map((x,i)=>`<article class="content-card"><div class="tagline">${esc('DZIEŃ '+x.day+' · '+x.time+' · '+x.channel+' · '+x.contentType)}</div><h4>${esc(x.headline||x.topic||'Publikacja '+(i+1))}</h4>${field('Temat',x.topic)}${field('Scenariusz',x.script)}${field('Opis / caption',x.caption)}${field('CTA',x.cta)}${field('Wizualizacja',x.visual)}${field('Dlaczego ten termin',x.timingReason)}</article>`).join(''))+
   block('Kampanie i materiały reklamowe',(strategy.campaigns||[]).map(c=>`<article class="content-card"><h4>${esc(c.title)}</h4>${field('Cel',c.goal)}${field('Tekst reklamy',c.copy)}${field('Nagłówek',c.headline)}${field('Kreacja',c.creative)}${field('Miernik',c.measurement)}</article>`).join(''))+
   genericPair(block('Przygotowania',bullets(strategy.setup)),block('Założenia',bullets(strategy.assumptions))));
@@ -82,6 +151,8 @@ function makeSections(p){
   `<div class="stats">${metricCards}</div>`+
   block('Parametry obliczeń',genericPair(field('Jednostka sprzedaży',base.unit)+field('Cena średnia / jednostka',money(base.price))+field('Koszt zmienny / jednostka',money(base.unitCost)),field('Sprzedaż w miesiącu 1',fmt(base.initialUnits))+field('Założony miesięczny wzrost',notEmpty(base.growth)?(Number(base.growth)*100).toFixed(1)+'%':'—')+field('Wyjaśnienie',fp.rationale)))+
   genericPair(block('Koszty uruchomienia',table(['Pozycja','Kwota'],costRows(base.startup))),block('Stałe koszty miesięczne',table(['Pozycja','Kwota'],costRows(base.fixed))))+
+  scenarioVisual(scenarios)+
+  breakevenVisual(base)+
   block('Porównanie scenariuszy',table(['Scenariusz','Przychód / rok','Wynik operacyjny','Min. kapitał*','Gotówka na koniec*'],finRows,'numeric'))+
   (scenarios.realistic?.monthly?block('Wykres scenariusza bazowego',financeChart(scenarios.realistic.monthly)):'')+
   monthly+
@@ -89,24 +160,86 @@ function makeSections(p){
   `<p class="fineprint">* Uproszczony przepływ gotówki, bez podatków, terminów płatności i źródeł finansowania. Min. kapitał to obliczony największy niedobór w tym modelu, a nie rekomendacja inwestycyjna.</p>`);
  const weeks=Array.isArray(lp.weeks)?lp.weeks:[];
  const c8=chapter(8,'BUSINESS LAUNCH','12 tygodni działań, zasoby i kontrola gotowości przed startem.',
+  roadmapVisual(weeks,lp.phases)+
   block('Trzy fazy',(lp.phases||[]).map((ph,i)=>`<article class="content-card"><div class="tagline">FAZA ${i+1} · TYGODNIE ${i*4+1}–${i*4+4}</div><h4>${esc(ph.title)}</h4>${text(ph.desc)}${field('Oczekiwany rezultat',ph.goal)}</article>`).join(''))+
   block('Harmonogram tygodniowy',weeks.map(w=>`<article class="week"><div class="tagline">TYDZIEŃ ${esc(w.week)}</div><h4>${esc(w.title)}</h4>${text(w.objective)}${bullets(w.tasks)}${field('Rezultat do sprawdzenia',w.deliverable)}${field('Zależność',w.dependency)}</article>`).join('')||text('Wersja demonstracyjna pokazuje tylko zarys faz.'))+
   genericPair(block('Lista przedstartowa',bullets(lp.prelaunch)),block('Formalności i ryzyka',text(lp.formal)+bullets(lp.risks)))+
   block('Lista kontrolna',table(['Obszar','Co należy sprawdzić'],(lp.checklist||[]).map(x=>Array.isArray(x)?x:[x.name,x.desc])))+
   block('Zasoby',table(['Rodzaj zasobu','Opis'],(lp.resources||[]).map(x=>Array.isArray(x)?x:[x.name,x.desc])))+
   block('Pierwszy krok',text(lp.startingAdvice)));
+ const reality=deep.reality?.report||{},opt=deep.optimization?.report||{},guide=deep.guide?.report||{};
+ const c9=chapter(9,'REALITY CHECK','Audyt wykonalności: co może nie zadziałać i co sprawdzić.',
+   block('Wniosek',text(reality.headline)+text(reality.summary),'feature-panel')+
+   ((reality.findings||[]).length?block('Rejestr ryzyk',table(['Priorytet','Ryzyko','Jak sprawdzić'],reality.findings.map(f=>[f.severity==='high'?'Wysoki':f.severity==='medium'?'Średni':'Niższy',f.issue||'Do ustalenia',f.action||'Do ustalenia'])),'longtable'):'')+
+   block('Ryzyka i sprzeczności',(reality.findings||[]).map(f=>`<article class="content-card"><div class="tagline">${esc(f.severity==='high'?'WYSOKI PRIORYTET':f.severity==='medium'?'DO SPRAWDZENIA':'OBSZAR DO ROZWAŻENIA')}</div><h4>${esc(f.issue)}</h4>${field('Podstawa oceny',f.evidence)}${field('Sposób weryfikacji',f.action)}</article>`).join(''))+
+   block('Najbliższe kroki',bullets(reality.nextSteps)));
+ const c10=chapter(10,'BUSINESS OPTIMIZATION','Jak ograniczyć straty, zwiększyć wykonalność i poprawić plan.',
+   block('Wniosek',text(opt.headline)+text(opt.summary)+field('Rentowność',opt.profitability),'feature-panel')+
+   ((opt.levers||[]).length?block('Priorytety optymalizacji',table(['Zmiana','Sposób testu','Kompromis'],opt.levers.map(l=>[l.change||'—',l.test||'Do ustalenia',l.tradeoff||'Do ustalenia'])),'longtable'):'')+
+   block('Propozycje do przetestowania',(opt.levers||[]).map(l=>`<article class="content-card"><h4>${esc(l.change)}</h4>${field('Dlaczego',l.why)}${field('Jak przetestować',l.test)}${field('Koszt / kompromis',l.tradeoff)}</article>`).join(''))+
+   block('Granice analizy',bullets(opt.constraints)));
+ const c11=chapter(11,'EXECUTION GUIDE','Praktyczna instrukcja przejścia od planu do działania.',
+   block('Kierunek działania',text(guide.headline)+text(guide.summary)+field('Pierwszy krok',guide.firstAction),'feature-panel')+
+   block('Jak wykonać kolejne zadania',(guide.steps||[]).map((x,i)=>`<article class="week"><div class="tagline">KROK ${String(i+1).padStart(2,'0')}</div><h4>${esc(x.title)}</h4>${field('Jak to zrobić',x.how)}${field('Co powinno powstać',x.result)}${field('Co potrzebne wcześniej',x.dependsOn)}</article>`).join(''))+
+   block('Punkty kontrolne',bullets(guide.checkpoints)));
  const appendix=chapter('A','ŹRÓDŁA I ZASTRZEŻENIA','Jak należy korzystać z raportu.',
   block('Charakter dokumentu',text('Raport łączy odpowiedzi klienta oraz robocze propozycje DROP LAB. Jego treść nie jest gwarancją sukcesu, analizą księgową ani poradą prawną. Hipotezy rynkowe, ceny, wymagania formalne i założenia finansowe wymagają niezależnej weryfikacji przed podjęciem decyzji.'))+
-  block('Pochodzenie treści',table(['Etap','Zapisany tryb'],[['01','Odpowiedzi klienta'],['02',market.analysis?.mode||'—'],['03',model.mode||'—'],['04',product.mode||'—'],['05',brand.aiResult?'Gemini + wybory klienta':'Projekt własny / demo'],['06',ms.mode||'—'],['07',fin.mode||'—'],['08',launch.mode||'—']]))+
+  block('Ograniczenia analizy rynku i źródła',bullets(r.limitations,'Źródła nie potwierdzają jeszcze wszystkich założeń.')+(sourceRows.length?table(['#','Źródło','Adres'],sourceRows):text('Brak zapisanych zewnętrznych źródeł. Analiza zawiera hipotezy do weryfikacji.')))+
+  block('Pochodzenie treści',table(['Etap','Zapisany tryb'],[['01','Odpowiedzi klienta'],['02',market.analysis?.mode||'—'],['03',model.mode||'—'],['04',product.mode||'—'],['05',brand.aiResult?'Gemini + wybory klienta':'Projekt własny / demo'],['06',ms.mode||'—'],['07',fin.mode||'—'],['08',launch.mode||'—'],['09',deep.reality?.review?.mode||'—'],['10',deep.optimization?.review?.mode||'—'],['11',deep.guide?.review?.mode||'—']]))+
   block('Data przygotowania',text(d.meta?.generatedAt||'Brak daty')));
- return [c1,c2,c3,c4,c5,c6,c7,c8,appendix];
+ const insightData={
+  1:[idea.answers?.idea_description?.value,idea.answers?.idea_goal?.value],
+  2:[r.opportunity?.summary,r.limitations?.[0]],
+  3:[model.sections?.revenue,model.aiAssumptions?.[0]],
+  4:[prod.description,firstValue(prod.tasks?.[0])],
+  5:[brand.aiPositioning,brand.concept],
+  6:[strategy.acquisition,firstValue(strategy.setup?.[0])],
+  7:[fp.rationale,firstValue(fp.checks?.[0])],
+  8:[lp.startingAdvice,firstValue(lp.prelaunch?.[0])],
+  9:[reality.headline,firstValue(reality.nextSteps?.[0])],
+  10:[opt.headline,firstValue(opt.levers?.[0])],
+  11:[guide.headline,guide.firstAction]
+ };
+ const chapterList=[c1,c2,c3,c4,c5,c6,c7,c8,...(deep.reality?.report?[c9]:[]),...(deep.optimization?.report?[c10]:[]),...(deep.guide?.report?[c11]:[]),appendix];
+ return chapterList.map(section=>{
+  const m=section.match(/^<section class="chapter" id="chapter-(\d+)">/);
+  if(!m)return section;
+  const item=insightData[Number(m[1])]||[];
+  return section.replace(/(<div class="chapter-heading">[\s\S]*?<\/div><\/div>)/,`$1${insightBlock(item[0],item[1])}`);
+ });
+}
+function previewText(v,max=240){const normalized=clean(v).replace(/\s+/g,' ');return normalized.length>max?normalized.slice(0,max).replace(/\s+\S*$/,'')+'…':normalized;}
+function makeExecutive(payload){
+ const p=payload||{},i=p.idea||{},m=p.model||{},b=p.brand||{},f=p.finance?.plan||{},deep=p.deepStages||{};
+ const ideaText=i.answers?.idea_description?.value;
+ const headlines=[
+  ['01','POMYSŁ',ideaText||p.meta?.name],
+  ['02','MODEL',m.sections?.revenue||m.sections?.pricing],
+  ['03','MARKA',b.name||p.meta?.name],
+ ];
+ const checkpoints=[...(deep.reality?.report?.nextSteps||[]),...(deep.guide?.report?.checkpoints||[])].filter(notEmpty).slice(0,4);
+ const steps=(deep.guide?.report?.steps||[]).filter(x=>notEmpty(x.title)).slice(0,3);
+ const fin=f.scenarios?.realistic;
+ return `<section class="executive" aria-label="Raport w skrócie">
+  <div class="chapter-top"><span>DROP LAB / TWOJA DROGA</span><span>RAPORT W SKRÓCIE</span></div>
+  <div class="executive-hero"><span class="eyebrow">EXECUTIVE OVERVIEW</span><h2>Najważniejsze informacje.<br><em>W jednym miejscu.</em></h2><p>Krótka orientacja przed szczegółowymi analizami. Informacje poniżej pochodzą z zapisanych etapów projektu.</p></div>
+  ${notEmpty(deep.reality?.report?.headline)?`<div class="executive-verdict"><small>GŁÓWNY WNIOSEK Z AUDYTU</small><p>${esc(brief(deep.reality.report.headline,245))}</p><span>${esc(brief(deep.reality.report.summary,255))}</span></div>`:''}
+  <div class="overview-grid">${headlines.map(([n,h,v])=>`<div class="overview-card"><span>${n} / ${esc(h)}</span>${readableText(previewText(v))}</div>`).join('')}</div>
+  ${notEmpty(fin?.revenue)||notEmpty(fin?.operating)||notEmpty(fin?.minimumCapital)?`<div class="overview-label">SCENARIUSZ BAZOWY · SZACUNKI</div><div class="stats">
+     <div class="stat"><small>Przychód / 12 mies.</small><strong>${esc(money(fin?.revenue))}</strong><span>Wartość szacunkowa</span></div>
+     <div class="stat"><small>Wynik operacyjny</small><strong>${esc(money(fin?.operating))}</strong><span>Bez pełnych podatków</span></div>
+     <div class="stat"><small>Min. kapitał*</small><strong>${esc(money(fin?.minimumCapital))}</strong><span>Model uproszczony</span></div></div>`:''}
+  ${steps.length?`<div class="overview-label">PIERWSZE DZIAŁANIA</div>${table(['Kolejność','Zadanie','Rezultat'],steps.map((v,k)=>[String(k+1).padStart(2,'0'),v.title,v.result||'Do ustalenia']))}`:''}
+  ${checkpoints.length?`<div class="overview-label">CO WARTO SPRAWDZIĆ</div><div class="overview-checks">${bullets(checkpoints)}</div>`:''}
+  <p class="overview-disclaimer">* Syntetyczna strona orientacyjna. Wszystkie szacunki i propozycje wymagają weryfikacji w odpowiednich rozdziałach.</p>
+ </section>`;
 }
 export function createReportHTML(payload){
  const meta=payload?.meta||{},brand=payload?.brand||{},name=clean(meta.name||brand.name||'Projekt biznesowy').slice(0,160),region=clean(meta.region||'Nie określono').slice(0,160);
  const sections=makeSections(payload||{});
  const date=new Intl.DateTimeFormat('pl-PL',{dateStyle:'long'}).format(new Date(meta.generatedAt||Date.now()));
  const coverLogo=/^data:image\/(png|jpeg|webp);base64,[a-z0-9+/=]+$/i.test(brand.logoData||'')?`<img class="cover-logo" src="${brand.logoData}" alt="Logo klienta">`:'';
- const contents=['Idea Discovery','Market Intelligence','Business Model','Product Development','Brand Development','Marketing Strategy','Financial Planning','Business Launch','Źródła i zastrzeżenia'];
+ const contents=['Idea Discovery','Market Intelligence','Business Model','Product Development','Brand Development','Marketing Strategy','Financial Planning','Business Launch',...(payload?.deepStages?.reality?.report?['Reality Check']:[]),...(payload?.deepStages?.optimization?.report?['Business Optimization']:[]),...(payload?.deepStages?.guide?.report?['Execution Guide']:[]),'Źródła i zastrzeżenia'];
  return `<!doctype html><html lang="pl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${esc(name)} — Complete Business Blueprint</title><style>
  :root{color-scheme:light;--ink:#20201e;--muted:#6d6b63;--gold:#987548;--pale:#f5f2ea;--border:#dedbd2;--dark:#1c211f}
  *{box-sizing:border-box}body{margin:0;background:#ddd9d0;color:var(--ink);font:13px/1.58 "Segoe UI",Arial,sans-serif}h1,h2,h3,h4{line-height:1.23;overflow-wrap:anywhere}h1{font-size:43px;margin:13px 0 18px;letter-spacing:-1.5px}h2{font-size:28px;margin:8px 0 8px;letter-spacing:-.9px}h3{font-size:14px;margin:0 0 12px;color:#423b30}h4{font-size:13px;margin:0 0 7px}p{margin:6px 0 12px;white-space:normal;overflow-wrap:anywhere}small{font-size:9px}ul{margin:7px 0 0;padding-left:19px}li{margin:0 0 6px;overflow-wrap:anywhere}b,strong{color:#2c2a25}a{color:var(--gold)}.muted{color:var(--muted)}
@@ -120,9 +253,86 @@ export function createReportHTML(payload){
  @page{size:A4;margin:16mm 14mm 16mm 14mm;@bottom-left{content:"DROP LAB · PREMIUM EDITION";font-size:8pt;color:#827b70}@bottom-right{content:counter(page);font-size:8pt;color:#827b70}}
  @media print{body{background:#fff;-webkit-print-color-adjust:exact;print-color-adjust:exact}.toolbar{display:none!important}.paper{width:auto;max-width:none;box-shadow:none;margin:0;padding:0;min-height:0}.cover{margin:-16mm -14mm 0;padding:25mm 19mm;height:265mm;min-height:265mm;break-after:page;page-break-after:always}.toc{margin-top:0;break-before:page}.chapter{break-before:page}.print-only{display:block}.panel{box-shadow:none}.brand-banner,.stats,.warning,.finance-graph{break-inside:avoid-page}}
  @media(max-width:670px){.paper{padding:20px;min-height:0}.cover{padding:40px 26px;margin:-20px}.cover h1{font-size:32px}.twocol,.quad,.stats{grid-template-columns:1fr}.toolbar{align-items:flex-start}.toc{margin-top:0}}
+
+ /* V4.3 - editorial hierarchy / tables / readable report */
+ :root{--gold:#aa8855;--gold-light:#d3b681;--pale:#f8f6f2;--border:#e7e3dc;--dark:#161919;--ink:#222321;--muted:#676b6a}
+ body{font-size:13.3px;line-height:1.63}
+ .paper{padding:18mm 18mm 19mm}
+ p{margin:7px 0 10px;line-height:1.6;hyphens:auto;orphans:3;widows:3}
+ h2{font-size:26px;line-height:1.16}h3{font-size:13px;letter-spacing:.012em}h4{font-size:12.5px}
+ .chapter-top{padding:0 0 11px;border-bottom:1px solid #b29a75;color:#897450;font-size:9px;letter-spacing:.13em}
+ .chapter-heading{display:flex;gap:16px;align-items:flex-start;margin:19px 0 22px;break-inside:avoid-page}
+ .chapter-index{min-width:56px;height:56px;border:1px solid #cfb78b;color:#896a3b;display:flex;align-items:center;justify-content:center;font:700 24px/1 Georgia,serif;background:#f8f5ed}
+ .chapter-heading h2{margin:0 0 7px;letter-spacing:-.35px}.chapter-lead{margin:0;color:#7b7c77;font-size:12px}
+ .panel{border:0;border-bottom:1px solid #e7e3dd;border-radius:0;padding:11px 0 15px;margin-bottom:11px;background:white;break-inside:auto}
+ .panel h3{color:#38342d;font-size:12px;letter-spacing:.035em;margin:0 0 12px;padding:0 0 8px;border-bottom:1px solid #e8e3d9;break-after:avoid-page}
+ .panel h3:before{content:"";display:inline-block;width:15px;height:2px;background:#b89c6e;margin:0 9px 3px 0}
+ .panel .panel{border:1px solid #e7e1d5;border-radius:5px;padding:11px 12px;background:#faf9f6}
+ .panel.feature-panel{padding:16px 18px;background:#f6f2e8;border-left:3px solid #b49a6b;border-bottom:0;margin-bottom:16px;break-inside:avoid-page}
+ .twocol,.quad{gap:14px}.twocol > .panel,.quad > .panel{min-width:0}
+ .field{margin-bottom:13px;break-inside:auto}.field small{font-size:9px;color:#927344;letter-spacing:.11em}
+ .field-body p{margin:2px 0 7px}.panel > p:first-of-type{margin-top:0}
+ .smart-list{margin:6px 0 9px;padding-left:18px}.smart-list li{padding:0 0 2px 3px;line-height:1.55;margin:0 0 6px}
+ .smart-list li::marker{color:#af8d59}.text-subhead{color:#615239;font-size:12px;margin:13px 0 5px}
+ .table-container{margin:11px 0 7px;border:1px solid #e2ddd5;border-radius:6px;overflow:visible}
+ table{border-collapse:collapse;table-layout:fixed;width:100%;font-size:11.1px;line-height:1.48}
+ th{background:#242827;color:#f6f0e5;padding:10px 9px;font-size:9px;font-weight:750;letter-spacing:.03em}
+ td{padding:9px 9px;border-bottom:1px solid #e6e1d7;vertical-align:top;overflow-wrap:anywhere;word-break:normal}
+ tbody tr:nth-child(even){background:#f7f6f3}tbody tr:last-child td{border-bottom:0}
+ .no-data{font-style:italic;color:#777}.longtable tr{break-inside:auto}
+ table.numeric{font-size:9.6px}table.numeric th,table.numeric td{padding:7px 5px}table.numeric td:not(:first-child){font-size:9.6px;white-space:normal;text-align:right;font-variant-numeric:tabular-nums}
+ .stats{gap:9px}.stat{padding:15px 13px;border-radius:4px;background:#212625}.stat strong{font-size:16px;line-height:1.3}
+ .content-card,.week{background:#faf8f2;border:1px solid #eee7db;border-left:3px solid #bb9b64;border-radius:3px;padding:14px 16px;margin-bottom:10px;break-inside:auto}
+ .content-card h4,.week h4{break-after:avoid-page}.content-card .field,.week .field{break-inside:auto}
+ .warning{border-left:3px solid #b28c52;background:#f9f2e4;padding:13px 15px}
+ .cover{background:linear-gradient(140deg,#111313 5%,#1e2423 65%,#262b28 100%);position:relative;overflow:hidden}
+ .cover:before{content:"";position:absolute;right:-35mm;top:6mm;width:145mm;height:145mm;border:1px solid #be9f6640;transform:rotate(36deg);box-shadow:0 0 0 25px #b09a6820,0 0 0 54px #be9f660a;pointer-events:none}
+ .cover:after{content:"";position:absolute;left:25mm;bottom:68mm;width:120mm;height:1px;background:linear-gradient(90deg,#c0a06b,transparent);pointer-events:none}
+ .cover-mark{display:block;margin:0 0 18px}.cover .kicker{font-size:9px;letter-spacing:.3em}.cover h1{font-size:48px;letter-spacing:-1.8px;line-height:1.09}.cover h1 em{color:#d2b580}
+ .cover-brand{margin-top:37mm;position:relative;z-index:1}.cover .edition{font-size:10px}
+ .toc h2{margin:20px 0 8px}.toc-row{padding:9px 8px 9px 3px}.toc-row:nth-child(2n){background:#f8f7f4}
+ .toc .toc-row{color:#353533;text-decoration:none}.toc-arrow{margin-left:auto;color:#b3955b}.toc-group{font-size:9px;color:#ad8852;font-weight:800;letter-spacing:.16em;margin-top:16px;margin-bottom:3px}.toc-group:first-child{margin-top:5px}
+ .executive{break-before:page;break-after:page;min-height:245mm}
+ .executive-hero{margin:22px 0 16px}.executive-hero .eyebrow,.overview-label{font-size:9px;font-weight:800;letter-spacing:.16em;color:#a07d48}
+ .executive-hero h2{font-size:31px;line-height:1.17;margin:7px 0 12px}.executive-hero h2 em{font-style:normal;color:#a88857}
+ .executive-hero p{font-size:12px;color:#74736e;max-width:136mm}
+ .overview-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;margin:17px 0 21px}
+ .overview-card{background:#f8f5ee;border-top:3px solid #b79a6a;padding:15px 12px;min-height:110px;overflow-wrap:anywhere}
+ .overview-card span{font-size:9px;letter-spacing:.09em;color:#9a7e55;font-weight:800;display:block;margin-bottom:12px}
+ .overview-card p{font-size:11px;line-height:1.5;display:-webkit-box;-webkit-line-clamp:7;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+ .overview-label{padding-top:10px;border-top:1px solid #e1d9cc;margin-top:18px}
+ .overview-checks{columns:2;column-gap:24px;margin-top:10px}.overview-checks li{break-inside:avoid-page}
+ .overview-disclaimer{font-size:9px;color:#777;line-height:1.6;border-top:1px solid #e9e2d8;padding-top:10px;margin-top:20px}
+ @page:first{margin:0} @media print{.cover{width:210mm;margin:0;padding:25mm 19mm;height:297mm;min-height:297mm}.executive{break-before:page}.overview-card{break-inside:avoid-page}.panel,.content-card,.week{break-inside:auto}.panel h3{break-after:avoid-page}}
+ @media(max-width:670px){.overview-grid{grid-template-columns:1fr}.executive{min-height:0}.chapter-index{min-width:46px;height:46px}.overview-checks{columns:1}}
+
+ /* DROP LAB v4.4 — visual business intelligence; print-first and data-bound */
+ .strategy-spread{break-before:page;break-after:page;min-height:239mm}
+ .strategy-head{margin:20px 0 21px}.strategy-head span,.visual-heading span,.strategy-actions>small,.strategy-decision>small,.strategy-checks>span,.breakeven>div>span{font-size:9px;font-weight:850;letter-spacing:.16em;color:#9b7d4b}
+ .strategy-head h2{font-size:34px;line-height:1.12;margin:7px 0 10px;color:#1a201e}.strategy-head h2 em{font-style:normal;color:#aa8958}.strategy-head p{max-width:142mm;font-size:12px;color:#75736e}
+ .biz-flow{display:flex;gap:6px;align-items:stretch;padding:19px 10px;background:#222725;border:1px solid #4e4b43;border-radius:6px;break-inside:avoid-page}
+ .biz-node{min-width:0;flex:1;background:#343a36;padding:15px 9px 12px;border-top:2px solid #c9a972;color:white;min-height:115px;overflow-wrap:anywhere}.biz-node small{font-size:8px;letter-spacing:.09em;color:#d5bd8a;font-weight:800}.biz-node p{color:#f2f0e8;font-size:10.8px;line-height:1.48;margin-top:12px}.biz-arrow{color:#ddbb7b;display:flex;align-items:center;justify-content:center;flex:0 0 9px;font-size:16px}
+ .strategy-two{display:grid;grid-template-columns:.94fr 1fr;gap:17px;margin-top:27px;align-items:start}
+ .strategy-decision{padding:23px;background:#f7f3eb;border-left:4px solid #b79b65;min-height:160px}.strategy-decision h3{font-size:20px;line-height:1.25;margin-top:12px;letter-spacing:-.4px}.strategy-decision p{font-size:11px;line-height:1.6;margin-top:15px;color:#5e5d57}
+ .strategy-actions{border-top:1px solid #c2a46e;padding-top:13px}.action-line{display:flex;gap:11px;padding:11px 0;border-bottom:1px solid #e8e3d8;break-inside:avoid-page}.action-line>span{color:#a17c49;font-size:15px;font-weight:750;min-width:24px}.action-line strong{font-size:11px}.action-line p{font-size:10px;line-height:1.5;color:#77746f;margin:4px 0}
+ .strategy-checks{margin:22px 0 0;background:#f8f7f4;padding:13px 18px;border-top:1px solid #ded6c7}.strategy-checks p{font-size:10.5px;margin:7px 0;color:#444d4b}.strategy-foot{border-top:1px solid #e6e1d8;font-size:9px;color:#8b857d;margin-top:20px;padding-top:9px}
+ .executive-verdict{background:#ede8dc;border-left:3px solid #b3945e;padding:13px 17px;margin:10px 0 17px;break-inside:avoid-page}.executive-verdict small{color:#94713d;font-size:9px;letter-spacing:.12em;font-weight:800}.executive-verdict p{font-size:15px;font-weight:750;line-height:1.38;margin:7px 0}.executive-verdict span{font-size:10.5px;color:#6f685d}
+ .chapter-insight{margin-top:23px;padding:17px 18px 13px;border:1px solid #d8c5a5;background:linear-gradient(125deg,#f8f3e8,#fff 83%);break-inside:avoid-page}.insight-kicker{font-size:10px;letter-spacing:.12em;font-weight:850;color:#8e6a37;border-bottom:1px solid #e4d6bf;padding-bottom:10px}.insight-grid{display:grid;grid-template-columns:1fr 1fr;gap:17px;margin-top:14px}.insight-grid:has(>div:only-child){grid-template-columns:1fr}.insight-grid small{font-size:8px;color:#90764e;letter-spacing:.07em;font-weight:850}.insight-grid p{font-size:11.2px;line-height:1.58;margin:7px 0}.insight-note{margin-top:11px;padding-top:8px;border-top:1px solid #eae1d0;font-size:8.5px;color:#80776d}
+ .scenario-visual{margin:13px 0 20px;padding:17px 17px 13px;background:#f9f8f5;border:1px solid #ddd6ca;border-radius:5px;break-inside:avoid-page}.visual-heading{display:flex;justify-content:space-between;gap:15px;align-items:flex-end;margin-bottom:17px}.visual-heading h4{font-size:17px;margin:6px 0 0}.visual-heading>small{font-size:9px;color:#77716b;max-width:95px;text-align:right}.scenario-line{display:grid;grid-template-columns:90px 1fr 108px;gap:10px;align-items:center;margin:12px 0}.scenario-line>span{font-size:10px;color:#555149}.scenario-line>strong{font-size:11px;text-align:right;white-space:nowrap}.scenario-track{height:16px;background:#e7e3dc;position:relative;border-radius:3px;overflow:hidden}.zero-line{position:absolute;left:50%;top:0;height:100%;width:1px;background:#696760;z-index:2}.scenario-fill{position:absolute;height:100%;top:0;background:#b2945c;border-radius:2px}.scenario-fill.negative{background:#9a7066}.scenario-visual figcaption,.roadmap figcaption{font-size:9px;color:#817970;line-height:1.5;margin-top:12px}
+ .breakeven{background:#232826;color:white;display:grid;grid-template-columns:1.65fr 1fr;gap:22px;padding:20px;margin:12px 0 6px;break-inside:avoid-page}.breakeven strong{display:block;font-size:26px;letter-spacing:-.4px;margin:11px 0}.breakeven strong em{font-size:12px;font-weight:500;font-style:normal;color:#e2c797}.breakeven p{font-size:10.5px;color:#d0d0c6;max-width:380px}.breakeven-formula{display:grid;align-content:center;gap:5px;border-left:1px solid #716e64;padding-left:20px}.breakeven-formula small{color:#d8bb85;font-size:9px}.breakeven-formula b{font-size:15px;color:#f5f0e6;margin-bottom:9px}
+ .roadmap{margin:0 0 16px;break-inside:avoid-page}.roadmap-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px}.roadmap-phase{border:1px solid #dfd6c8;border-top:3px solid #b99c69;background:#fcfaf6;min-width:0}.roadmap-phase-head{padding:12px 11px;background:#252a28;color:white;min-height:62px}.roadmap-phase-head small{font-size:8px;color:#d9bb8c;display:block;letter-spacing:.05em}.roadmap-phase-head strong{display:block;font-size:12px;margin-top:4px}.roadmap-week{padding:11px 10px 9px;display:flex;gap:10px;min-height:77px;border-bottom:1px solid #e7dfd1;break-inside:avoid-page}.roadmap-week:last-child{border-bottom:0}.roadmap-week>b{font-size:18px;line-height:1.15;color:#aa8b54;font-weight:700;min-width:23px}.roadmap-week strong{display:block;font-size:10px;color:#252822;line-height:1.3}.roadmap-week span{display:block;font-size:9px;color:#77736b;margin-top:6px;line-height:1.35}
+ #chapter-11 .panel:has(>.week){display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;align-items:stretch}
+ #chapter-11 .panel:has(>.week)>h3{grid-column:1/-1;margin-bottom:1px}
+ #chapter-11 .panel:has(>.week)>.week{margin:0;padding:13px 10px;break-inside:avoid-page;min-width:0}
+ #chapter-11 .panel:has(>.week) .field{margin:9px 0}
+ #chapter-11 .panel:has(>.week) .field-body p{font-size:10px;line-height:1.45}
+ #chapter-11 .panel:has(>.week) .tagline{font-size:8px}
+ @media print{.strategy-spread{break-before:page;break-after:page;min-height:0}.biz-flow,.scenario-visual,.roadmap,.chapter-insight,.breakeven,.strategy-two{break-inside:avoid-page}.executive-verdict{break-inside:avoid-page}.roadmap-week{break-inside:avoid-page}.roadmap{margin-top:7px}.cover{max-height:297mm;overflow:hidden}}
+ @media(max-width:670px){.biz-flow{flex-wrap:wrap}.biz-node{flex:1 1 40%;min-height:100px}.strategy-two,.insight-grid,.breakeven{grid-template-columns:1fr}.roadmap-grid{grid-template-columns:1fr}.scenario-line{grid-template-columns:73px 1fr 89px;gap:5px}.scenario-line>strong{font-size:9px}.strategy-spread{min-height:0}}
+
  </style></head><body>
  <div class="toolbar"><div><strong>DROP LAB / PREMIUM EDITION</strong><br>Podgląd raportu A4. Aby pobrać PDF, wybierz „Zapisz jako PDF” w oknie drukowania.</div><button type="button" onclick="window.print()">↧ Zapisz jako PDF</button></div>
- <main class="paper"><section class="cover"><div><div class="kicker">DROP LAB / BUSINESS INTELLIGENCE</div><h1>Complete<br>Business<br><em>Blueprint.</em></h1><p class="edition">PREMIUM EDITION · 08 ETAPÓW</p><div class="cover-brand">${coverLogo}<h2>${esc(name)}</h2><p>${esc(region)}</p></div></div><div class="cover-foot"><span>${esc(date)}</span><span>INDYWIDUALNY PLAN BIZNESOWY<br>DO WERYFIKACJI I WDROŻENIA</span></div></section>
- <section class="toc"><div class="chapter-top"><span>DROP LAB / COMPLETE BUSINESS BLUEPRINT</span><span>SPIS TREŚCI</span></div><h2>Mapa całego biznesu.</h2><p class="intro">Osiem etapów opisuje pomysł, rynek, model biznesowy, ofertę, markę, marketing, finanse i wdrożenie. Wszystkie informacje i szacunki pozostają do weryfikacji.</p>${contents.map((v,i)=>`<div class="toc-row"><b>${String(i+1).padStart(2,'0')}</b><span>${esc(v)}</span></div>`).join('')}<p class="ending">Data raportu: ${esc(date)}. Wersja opracowana lokalnie na podstawie danych zapisanych w przeglądarce użytkownika.</p></section>
- ${sections.join('')}<footer class="ending">DROP LAB — Complete Business Blueprint · Premium Edition · ${esc(name)} · ${esc(date)}</footer></main></body></html>`;
+ <main class="paper"><section class="cover"><div><svg class="cover-mark" width="46" height="52" viewBox="0 0 48 54" aria-label="DROP LAB" xmlns="http://www.w3.org/2000/svg"><path d="M24 3C19 14 7 27 7 37a17 17 0 0 0 34 0C41 27 29 14 24 3Z" stroke="#d2ae70" stroke-width="1.6" fill="none"/><path d="M16 33 24 21 34 30 26 42 16 33Z" fill="none" stroke="#a88a56" stroke-width="1"/><circle cx="16" cy="33" r="2.2" fill="#d2ae70"/><circle cx="24" cy="21" r="2.3" fill="#d2ae70"/><circle cx="34" cy="30" r="2.3" fill="#d2ae70"/><circle cx="26" cy="42" r="2.3" fill="#d2ae70"/></svg><div class="kicker">DROP LAB / BUSINESS INTELLIGENCE</div><h1>Complete<br>Business<br><em>Blueprint.</em></h1><p class="edition">PREMIUM EDITION · 11 ETAPÓW</p><div class="cover-brand">${coverLogo}<h2>${esc(name)}</h2><p>${esc(region)}</p></div></div><div class="cover-foot"><span>${esc(date)}</span><span>INDYWIDUALNY PLAN BIZNESOWY<br>DO WERYFIKACJI I WDROŻENIA</span></div></section>
+ <section class="toc"><div class="chapter-top"><span>DROP LAB / COMPLETE BUSINESS BLUEPRINT</span><span>SPIS TREŚCI</span></div><h2>Mapa całego biznesu.</h2><p class="intro">Raport prowadzi od pomysłu i rynku, przez ofertę i finanse, do audytu wykonalności, optymalizacji i instrukcji wdrożenia. Wszystkie informacje i szacunki pozostają do weryfikacji.</p>${contents.map((v,i)=>`${[0,5,8,contents.length-1].includes(i)?`<div class="toc-group">${i===0?'FUNDAMENTY BIZNESU':i===5?'PLAN I FINANSE':i===contents.length-1?'DODATEK':'AUDYT I WDROŻENIE'}</div>`:''}<a href="#chapter-${i===contents.length-1?'A':i+1}" class="toc-row"><b>${i===contents.length-1?'A':String(i+1).padStart(2,'0')}</b><span>${esc(v)}</span><span class="toc-arrow">›</span></a>`).join('')}<p class="ending">Data raportu: ${esc(date)}. Wersja opracowana lokalnie na podstawie danych zapisanych w przeglądarce użytkownika.</p></section>
+ ${makeExecutive(payload)}${makeStrategySpread(payload||{})}${sections.join('')}<footer class="ending">DROP LAB — Complete Business Blueprint · Premium Edition · ${esc(name)} · ${esc(date)}</footer></main></body></html>`;
 }

@@ -1,0 +1,1310 @@
+{
+  "meta": {
+    "name": "DEMO — Urban Botanics",
+    "region": "Polska",
+    "generatedAt": "2026-11-25T12:00:00Z"
+  },
+  "idea": {
+    "questions": [
+      {
+        "id": "q1",
+        "prompt": "Kim są klienci?",
+        "status": "answered"
+      },
+      {
+        "id": "q2",
+        "prompt": "Co wyróżnia produkt?",
+        "status": "answered"
+      },
+      {
+        "id": "q3",
+        "prompt": "Co chcesz sprzedawać?",
+        "status": "answered"
+      },
+      {
+        "id": "q4",
+        "prompt": "Jakie zasoby już posiadasz?",
+        "status": "answered"
+      },
+      {
+        "id": "q5",
+        "prompt": "Jaką usługę zapewniasz?",
+        "status": "answered"
+      },
+      {
+        "id": "q6",
+        "prompt": "Kim są klienci?",
+        "status": "answered"
+      },
+      {
+        "id": "q7",
+        "prompt": "Co wyróżnia produkt?",
+        "status": "answered"
+      },
+      {
+        "id": "q8",
+        "prompt": "Co chcesz sprzedawać?",
+        "status": "answered"
+      },
+      {
+        "id": "q9",
+        "prompt": "Jakie zasoby już posiadasz?",
+        "status": "answered"
+      },
+      {
+        "id": "q10",
+        "prompt": "Jaką usługę zapewniasz?",
+        "status": "answered"
+      },
+      {
+        "id": "q11",
+        "prompt": "Kim są klienci?",
+        "status": "answered"
+      },
+      {
+        "id": "q12",
+        "prompt": "Co wyróżnia produkt?",
+        "status": "answered"
+      },
+      {
+        "id": "q13",
+        "prompt": "Co chcesz sprzedawać?",
+        "status": "answered"
+      },
+      {
+        "id": "q14",
+        "prompt": "Jakie zasoby już posiadasz?",
+        "status": "answered"
+      },
+      {
+        "id": "q15",
+        "prompt": "Jaką usługę zapewniasz?",
+        "status": "answered"
+      },
+      {
+        "id": "q16",
+        "prompt": "Kim są klienci?",
+        "status": "answered"
+      },
+      {
+        "id": "q17",
+        "prompt": "Co wyróżnia produkt?",
+        "status": "answered"
+      },
+      {
+        "id": "q18",
+        "prompt": "Co chcesz sprzedawać?",
+        "status": "answered"
+      },
+      {
+        "id": "q19",
+        "prompt": "Jakie zasoby już posiadasz?",
+        "status": "answered"
+      },
+      {
+        "id": "q20",
+        "prompt": "Jaką usługę zapewniasz?",
+        "status": "answered"
+      }
+    ],
+    "answers": {
+      "q1": {
+        "value": "Odpowiedź nr 1. Oferta będzie przeznaczona dla klientów zainteresowanych wygodą zamawiania oraz możliwością szybkiego porównania wariantów. Dodatkowe informacje wymagają walidacji.",
+        "informationStatus": "confirmed"
+      },
+      "q2": {
+        "value": "Odpowiedź nr 2. Oferta będzie przeznaczona dla klientów zainteresowanych wygodą zamawiania oraz możliwością szybkiego porównania wariantów. Dodatkowe informacje wymagają walidacji.",
+        "informationStatus": "confirmed"
+      },
+      "q3": {
+        "value": "Odpowiedź nr 3. Oferta będzie przeznaczona dla klientów zainteresowanych wygodą zamawiania oraz możliwością szybkiego porównania wariantów. Dodatkowe informacje wymagają walidacji.",
+        "informationStatus": "confirmed"
+      },
+      "q4": {
+        "value": "Odpowiedź nr 4. Oferta będzie przeznaczona dla klientów zainteresowanych wygodą zamawiania oraz możliwością szybkiego porównania wariantów. Dodatkowe informacje wymagają walidacji.",
+        "informationStatus": "confirmed"
+      },
+      "q5": {
+        "value": "Odpowiedź nr 5. Oferta będzie przeznaczona dla klientów zainteresowanych wygodą zamawiania oraz możliwością szybkiego porównania wariantów. Dodatkowe informacje wymagają walidacji.",
+        "informationStatus": "confirmed"
+      },
+      "q6": {
+        "value": "Odpowiedź nr 6. Oferta będzie przeznaczona dla klientów zainteresowanych wygodą zamawiania oraz możliwością szybkiego porównania wariantów. Dodatkowe informacje wymagają walidacji.",
+        "informationStatus": "confirmed"
+      },
+      "q7": {
+        "value": "Odpowiedź nr 7. Oferta będzie przeznaczona dla klientów zainteresowanych wygodą zamawiania oraz możliwością szybkiego porównania wariantów. Dodatkowe informacje wymagają walidacji.",
+        "informationStatus": "confirmed"
+      },
+      "q8": {
+        "value": "Odpowiedź nr 8. Oferta będzie przeznaczona dla klientów zainteresowanych wygodą zamawiania oraz możliwością szybkiego porównania wariantów. Dodatkowe informacje wymagają walidacji.",
+        "informationStatus": "confirmed"
+      },
+      "q9": {
+        "value": "Odpowiedź nr 9. Oferta będzie przeznaczona dla klientów zainteresowanych wygodą zamawiania oraz możliwością szybkiego porównania wariantów. Dodatkowe informacje wymagają walidacji.",
+        "informationStatus": "confirmed"
+      },
+      "q10": {
+        "value": "Odpowiedź nr 10. Oferta będzie przeznaczona dla klientów zainteresowanych wygodą zamawiania oraz możliwością szybkiego porównania wariantów. Dodatkowe informacje wymagają walidacji.",
+        "informationStatus": "confirmed"
+      },
+      "q11": {
+        "value": "Odpowiedź nr 11. Oferta będzie przeznaczona dla klientów zainteresowanych wygodą zamawiania oraz możliwością szybkiego porównania wariantów. Dodatkowe informacje wymagają walidacji.",
+        "informationStatus": "confirmed"
+      },
+      "q12": {
+        "value": "Odpowiedź nr 12. Oferta będzie przeznaczona dla klientów zainteresowanych wygodą zamawiania oraz możliwością szybkiego porównania wariantów. Dodatkowe informacje wymagają walidacji.",
+        "informationStatus": "confirmed"
+      },
+      "q13": {
+        "value": "Odpowiedź nr 13. Oferta będzie przeznaczona dla klientów zainteresowanych wygodą zamawiania oraz możliwością szybkiego porównania wariantów. Dodatkowe informacje wymagają walidacji.",
+        "informationStatus": "confirmed"
+      },
+      "q14": {
+        "value": "Odpowiedź nr 14. Oferta będzie przeznaczona dla klientów zainteresowanych wygodą zamawiania oraz możliwością szybkiego porównania wariantów. Dodatkowe informacje wymagają walidacji.",
+        "informationStatus": "confirmed"
+      },
+      "q15": {
+        "value": "Odpowiedź nr 15. Oferta będzie przeznaczona dla klientów zainteresowanych wygodą zamawiania oraz możliwością szybkiego porównania wariantów. Dodatkowe informacje wymagają walidacji.",
+        "informationStatus": "confirmed"
+      },
+      "q16": {
+        "value": "Odpowiedź nr 16. Oferta będzie przeznaczona dla klientów zainteresowanych wygodą zamawiania oraz możliwością szybkiego porównania wariantów. Dodatkowe informacje wymagają walidacji.",
+        "informationStatus": "confirmed"
+      },
+      "q17": {
+        "value": "Odpowiedź nr 17. Oferta będzie przeznaczona dla klientów zainteresowanych wygodą zamawiania oraz możliwością szybkiego porównania wariantów. Dodatkowe informacje wymagają walidacji.",
+        "informationStatus": "confirmed"
+      },
+      "q18": {
+        "value": "Odpowiedź nr 18. Oferta będzie przeznaczona dla klientów zainteresowanych wygodą zamawiania oraz możliwością szybkiego porównania wariantów. Dodatkowe informacje wymagają walidacji.",
+        "informationStatus": "confirmed"
+      },
+      "q19": {
+        "value": "Odpowiedź nr 19. Oferta będzie przeznaczona dla klientów zainteresowanych wygodą zamawiania oraz możliwością szybkiego porównania wariantów. Dodatkowe informacje wymagają walidacji.",
+        "informationStatus": "confirmed"
+      },
+      "q20": {
+        "value": "Odpowiedź nr 20. Oferta będzie przeznaczona dla klientów zainteresowanych wygodą zamawiania oraz możliwością szybkiego porównania wariantów. Dodatkowe informacje wymagają walidacji.",
+        "informationStatus": "confirmed"
+      },
+      "idea_description": {
+        "value": "Internetowa usługa przygotowywania ekologicznych zestawów roślin do niewielkich mieszkań. Klient wybiera zestaw i otrzymuje instrukcję pielęgnacji."
+      },
+      "idea_industry": {
+        "value": "Rośliny domowe / e-commerce"
+      },
+      "idea_business_type": {
+        "value": "Internetowa"
+      },
+      "target_market": {
+        "value": "Polska, duże i średnie miasta"
+      }
+    }
+  },
+  "market": {
+    "analysis": {
+      "mode": "demo",
+      "report": {
+        "research": {
+          "summary": "Wzrost zainteresowania łatwą pielęgnacją roślin jest hipotezą rynkową i wymaga potwierdzenia badaniami. Dane zewnętrzne nie zostały zweryfikowane.",
+          "signals": [
+            "Klienci poszukują prostych instrukcji",
+            "Ważna jest wygodna dostawa",
+            "Wzrost kosztów dostawy wymaga dodatkowego uwzględnienia"
+          ],
+          "competition": [
+            "Duże sklepy ogrodnicze",
+            "Lokalne kwiaciarnie",
+            "Platformy sprzedaży internetowej"
+          ]
+        },
+        "customer": {
+          "summary": "Najbardziej obiecującym segmentem są początkujący, ale to hipoteza do zweryfikowania.",
+          "segments": [
+            {
+              "name": "Początkujący",
+              "need": "Dopasowanie gatunków do wnętrza i czasu, który klient może poświęcić pielęgnacji."
+            },
+            {
+              "name": "Osoby kupujące prezenty",
+              "need": "Estetyczne i sprawdzone zestawy z jasną instrukcją."
+            }
+          ]
+        },
+        "opportunity": {
+          "summary": "Dopasowana instrukcja pielęgnacji może być mocną przewagą.",
+          "directions": [
+            "Pakiety dopasowane do nasłonecznienia",
+            "Wkłady sezonowe",
+            "Program rekomendacji"
+          ]
+        },
+        "swot": {
+          "strengths": [
+            "Prosta oferta"
+          ],
+          "weaknesses": [
+            "Ograniczony budżet"
+          ],
+          "opportunities": [
+            "Zakupy internetowe"
+          ],
+          "threats": [
+            "Koszty logistyki"
+          ]
+        },
+        "limitations": [
+          "Brak zewnętrznej analizy popytu",
+          "Ceny podane jako założenia"
+        ]
+      },
+      "sources": []
+    }
+  },
+  "model": {
+    "selected": "standard",
+    "budget": "15 000 zł",
+    "assets": "Laptop, domena, prosta strona",
+    "team": "Samodzielnie",
+    "mode": "demo",
+    "sections": {
+      "revenue": "Zestawy roślin oraz dodatkowe akcesoria. Ceny będą testowane na podstawie pierwszych zamówień.",
+      "pricing": "Cena zależy od kosztów produktów, pakowania i dostawy.",
+      "costs": "Koszty zakupu, pakowania, płatności i reklamy.",
+      "channels": "Strona internetowa, organiczne filmy i social media.",
+      "operations": "Przyjmowanie zamówień, pakowanie i wysyłka.",
+      "resources": "Dostawcy, miejsce pakowania, aplikacja zamówień."
+    },
+    "aiAssumptions": [
+      "Klienci kupujący online",
+      "Model nie obejmuje podatków"
+    ]
+  },
+  "product": {
+    "mode": "demo",
+    "draft": {
+      "name": "Urban Botanics Starter",
+      "description": "Kompletny zestaw roślin doniczkowych do małego mieszkania wraz z prostą instrukcją pielęgnacji.",
+      "variants": "Zestaw S / M / L",
+      "pricing": "Pakiet 99–199 zł w zależności od zawartości",
+      "delivery": "Dostawa na terenie Polski",
+      "resources": "Rośliny, materiały pakowe i materiały informacyjne",
+      "benefits": [
+        "Łatwa pielęgnacja",
+        "Dobór roślin do pomieszczeń",
+        "Instrukcja krok po kroku"
+      ],
+      "tasks": [
+        {
+          "name": "Przetestować opakowanie",
+          "description": "Zrób próbę dostawy i oceń uszkodzenia"
+        },
+        {
+          "name": "Zweryfikować dostawców",
+          "description": "Poproś o warunki współpracy"
+        }
+      ],
+      "unknowns": [
+        "Realny koszt reklamacji",
+        "Sezonowe zmiany dostępności roślin"
+      ]
+    }
+  },
+  "brand": {
+    "name": "URBAN BOTANICS",
+    "tagline": "Rośliny dla życia w mieście",
+    "aiPositioning": "Prosty wybór dla początkujących",
+    "tone": "Spokojny, konkretny",
+    "values": "Zaufanie; Prostota; Jakość",
+    "concept": "Praktyczny minimalizm",
+    "accent": "#967b50",
+    "secondary": "#2c4239",
+    "surface": "#f4f0e7",
+    "font": "Bezszeryfowa"
+  },
+  "marketing": {
+    "mode": "demo",
+    "plan": {
+      "scheduleReason": "Publikacje co kilka dni z czasem na pomiar i optymalizację.",
+      "acquisition": "Treści edukacyjne + reklamy testowe",
+      "audience": "Mieszkańcy miast, początkujący",
+      "channels": [
+        {
+          "name": "Instagram",
+          "plan": "Krótkie poradniki i materiały produktowe.",
+          "purpose": "Świadomość oraz ruch"
+        },
+        {
+          "name": "TikTok",
+          "plan": "Przykładowe aranżacje i metamorfozy.",
+          "purpose": "Ruch organiczny"
+        }
+      ],
+      "calendar": [
+        {
+          "day": 1,
+          "kind": "publication",
+          "time": "18:00",
+          "title": "Poradnik roślinny"
+        },
+        {
+          "day": 2,
+          "kind": "preparation",
+          "time": "—",
+          "title": "Przygotowanie materiałów"
+        },
+        {
+          "day": 3,
+          "kind": "preparation",
+          "time": "—",
+          "title": "Przygotowanie materiałów"
+        },
+        {
+          "day": 4,
+          "kind": "publication",
+          "time": "18:00",
+          "title": "Poradnik roślinny"
+        },
+        {
+          "day": 5,
+          "kind": "preparation",
+          "time": "—",
+          "title": "Przygotowanie materiałów"
+        },
+        {
+          "day": 6,
+          "kind": "preparation",
+          "time": "—",
+          "title": "Przygotowanie materiałów"
+        },
+        {
+          "day": 7,
+          "kind": "publication",
+          "time": "18:00",
+          "title": "Poradnik roślinny"
+        },
+        {
+          "day": 8,
+          "kind": "preparation",
+          "time": "—",
+          "title": "Przygotowanie materiałów"
+        },
+        {
+          "day": 9,
+          "kind": "preparation",
+          "time": "—",
+          "title": "Przygotowanie materiałów"
+        },
+        {
+          "day": 10,
+          "kind": "publication",
+          "time": "18:00",
+          "title": "Poradnik roślinny"
+        },
+        {
+          "day": 11,
+          "kind": "preparation",
+          "time": "—",
+          "title": "Przygotowanie materiałów"
+        },
+        {
+          "day": 12,
+          "kind": "preparation",
+          "time": "—",
+          "title": "Przygotowanie materiałów"
+        },
+        {
+          "day": 13,
+          "kind": "publication",
+          "time": "18:00",
+          "title": "Poradnik roślinny"
+        },
+        {
+          "day": 14,
+          "kind": "preparation",
+          "time": "—",
+          "title": "Przygotowanie materiałów"
+        },
+        {
+          "day": 15,
+          "kind": "preparation",
+          "time": "—",
+          "title": "Przygotowanie materiałów"
+        },
+        {
+          "day": 16,
+          "kind": "publication",
+          "time": "18:00",
+          "title": "Poradnik roślinny"
+        },
+        {
+          "day": 17,
+          "kind": "preparation",
+          "time": "—",
+          "title": "Przygotowanie materiałów"
+        },
+        {
+          "day": 18,
+          "kind": "preparation",
+          "time": "—",
+          "title": "Przygotowanie materiałów"
+        },
+        {
+          "day": 19,
+          "kind": "publication",
+          "time": "18:00",
+          "title": "Poradnik roślinny"
+        },
+        {
+          "day": 20,
+          "kind": "preparation",
+          "time": "—",
+          "title": "Przygotowanie materiałów"
+        },
+        {
+          "day": 21,
+          "kind": "preparation",
+          "time": "—",
+          "title": "Przygotowanie materiałów"
+        },
+        {
+          "day": 22,
+          "kind": "publication",
+          "time": "18:00",
+          "title": "Poradnik roślinny"
+        },
+        {
+          "day": 23,
+          "kind": "preparation",
+          "time": "—",
+          "title": "Przygotowanie materiałów"
+        },
+        {
+          "day": 24,
+          "kind": "preparation",
+          "time": "—",
+          "title": "Przygotowanie materiałów"
+        },
+        {
+          "day": 25,
+          "kind": "publication",
+          "time": "18:00",
+          "title": "Poradnik roślinny"
+        },
+        {
+          "day": 26,
+          "kind": "preparation",
+          "time": "—",
+          "title": "Przygotowanie materiałów"
+        },
+        {
+          "day": 27,
+          "kind": "preparation",
+          "time": "—",
+          "title": "Przygotowanie materiałów"
+        },
+        {
+          "day": 28,
+          "kind": "publication",
+          "time": "18:00",
+          "title": "Poradnik roślinny"
+        },
+        {
+          "day": 29,
+          "kind": "preparation",
+          "time": "—",
+          "title": "Przygotowanie materiałów"
+        },
+        {
+          "day": 30,
+          "kind": "preparation",
+          "time": "—",
+          "title": "Przygotowanie materiałów"
+        }
+      ],
+      "slots": [
+        {
+          "day": 1,
+          "time": "18:00",
+          "channel": "Instagram",
+          "contentType": "Reels",
+          "headline": "Materiał 1",
+          "topic": "Jak wybierać rośliny",
+          "script": "Ujęcie 1: produkt.\nUjęcie 2: jego zaleta.\nUjęcie 3: zaproszenie do sprawdzenia zestawów.",
+          "caption": "Poradnik dla początkujących.",
+          "cta": "Zobacz ofertę",
+          "visual": "Prosty plan, jasne wnętrze.",
+          "timingReason": "Wieczór, do sprawdzenia"
+        },
+        {
+          "day": 5,
+          "time": "18:00",
+          "channel": "Instagram",
+          "contentType": "Reels",
+          "headline": "Materiał 2",
+          "topic": "Jak wybierać rośliny",
+          "script": "Ujęcie 1: produkt.\nUjęcie 2: jego zaleta.\nUjęcie 3: zaproszenie do sprawdzenia zestawów.",
+          "caption": "Poradnik dla początkujących.",
+          "cta": "Zobacz ofertę",
+          "visual": "Prosty plan, jasne wnętrze.",
+          "timingReason": "Wieczór, do sprawdzenia"
+        },
+        {
+          "day": 9,
+          "time": "18:00",
+          "channel": "Instagram",
+          "contentType": "Reels",
+          "headline": "Materiał 3",
+          "topic": "Jak wybierać rośliny",
+          "script": "Ujęcie 1: produkt.\nUjęcie 2: jego zaleta.\nUjęcie 3: zaproszenie do sprawdzenia zestawów.",
+          "caption": "Poradnik dla początkujących.",
+          "cta": "Zobacz ofertę",
+          "visual": "Prosty plan, jasne wnętrze.",
+          "timingReason": "Wieczór, do sprawdzenia"
+        },
+        {
+          "day": 13,
+          "time": "18:00",
+          "channel": "Instagram",
+          "contentType": "Reels",
+          "headline": "Materiał 4",
+          "topic": "Jak wybierać rośliny",
+          "script": "Ujęcie 1: produkt.\nUjęcie 2: jego zaleta.\nUjęcie 3: zaproszenie do sprawdzenia zestawów.",
+          "caption": "Poradnik dla początkujących.",
+          "cta": "Zobacz ofertę",
+          "visual": "Prosty plan, jasne wnętrze.",
+          "timingReason": "Wieczór, do sprawdzenia"
+        },
+        {
+          "day": 17,
+          "time": "18:00",
+          "channel": "Instagram",
+          "contentType": "Reels",
+          "headline": "Materiał 5",
+          "topic": "Jak wybierać rośliny",
+          "script": "Ujęcie 1: produkt.\nUjęcie 2: jego zaleta.\nUjęcie 3: zaproszenie do sprawdzenia zestawów.",
+          "caption": "Poradnik dla początkujących.",
+          "cta": "Zobacz ofertę",
+          "visual": "Prosty plan, jasne wnętrze.",
+          "timingReason": "Wieczór, do sprawdzenia"
+        },
+        {
+          "day": 21,
+          "time": "18:00",
+          "channel": "Instagram",
+          "contentType": "Reels",
+          "headline": "Materiał 6",
+          "topic": "Jak wybierać rośliny",
+          "script": "Ujęcie 1: produkt.\nUjęcie 2: jego zaleta.\nUjęcie 3: zaproszenie do sprawdzenia zestawów.",
+          "caption": "Poradnik dla początkujących.",
+          "cta": "Zobacz ofertę",
+          "visual": "Prosty plan, jasne wnętrze.",
+          "timingReason": "Wieczór, do sprawdzenia"
+        },
+        {
+          "day": 25,
+          "time": "18:00",
+          "channel": "Instagram",
+          "contentType": "Reels",
+          "headline": "Materiał 7",
+          "topic": "Jak wybierać rośliny",
+          "script": "Ujęcie 1: produkt.\nUjęcie 2: jego zaleta.\nUjęcie 3: zaproszenie do sprawdzenia zestawów.",
+          "caption": "Poradnik dla początkujących.",
+          "cta": "Zobacz ofertę",
+          "visual": "Prosty plan, jasne wnętrze.",
+          "timingReason": "Wieczór, do sprawdzenia"
+        }
+      ],
+      "campaigns": [
+        {
+          "title": "Test kampanii lokalnej",
+          "goal": "Przyciągnąć nowych odbiorców",
+          "copy": "Prosty zestaw na początek.",
+          "headline": "Dom pełen zieleni",
+          "creative": "Naturalne zdjęcie zestawu",
+          "measurement": "Koszt kliknięcia"
+        }
+      ],
+      "setup": [
+        "Przygotować landing page",
+        "Wdrożyć podstawową analitykę"
+      ],
+      "assumptions": [
+        "Terminy publikacji trzeba sprawdzić"
+      ]
+    }
+  },
+  "finance": {
+    "mode": "demo",
+    "plan": {
+      "base": {
+        "unit": "Zestaw",
+        "price": 140,
+        "unitCost": 62,
+        "initialUnits": 30,
+        "growth": 0.08,
+        "startup": [
+          [
+            "Strona internetowa",
+            1300
+          ],
+          [
+            "Pakowanie",
+            850
+          ],
+          [
+            "Materiały",
+            700
+          ]
+        ],
+        "fixed": [
+          [
+            "Hosting",
+            70
+          ],
+          [
+            "Reklama",
+            1500
+          ],
+          [
+            "Lokal",
+            900
+          ]
+        ],
+        "assetAdvice": "Uwzględnij posiadany sprzęt"
+      },
+      "rationale": "Uproszczony model na podstawie założeń demonstracyjnych.",
+      "scenarios": {
+        "pessimistic": {
+          "revenue": 67620,
+          "operating": 7673.999999999998,
+          "minimumCapital": 3500,
+          "cumulative": 17500,
+          "monthly": [
+            {
+              "month": 1,
+              "units": 21,
+              "revenue": 2940,
+              "variable": 1302,
+              "fixed": 2500,
+              "operating": -160,
+              "cumulative": 1500
+            },
+            {
+              "month": 2,
+              "units": 25,
+              "revenue": 3430,
+              "variable": 1519,
+              "fixed": 2500,
+              "operating": 230,
+              "cumulative": 3000
+            },
+            {
+              "month": 3,
+              "units": 28,
+              "revenue": 3920,
+              "variable": 1736,
+              "fixed": 2500,
+              "operating": 620,
+              "cumulative": 4500
+            },
+            {
+              "month": 4,
+              "units": 31,
+              "revenue": 4410,
+              "variable": 1953,
+              "fixed": 2500,
+              "operating": 1010,
+              "cumulative": 6000
+            },
+            {
+              "month": 5,
+              "units": 35,
+              "revenue": 4900,
+              "variable": 2170,
+              "fixed": 2500,
+              "operating": 1400,
+              "cumulative": 7500
+            },
+            {
+              "month": 6,
+              "units": 39,
+              "revenue": 5390,
+              "variable": 2387,
+              "fixed": 2500,
+              "operating": 1790,
+              "cumulative": 9000
+            },
+            {
+              "month": 7,
+              "units": 42,
+              "revenue": 5880,
+              "variable": 2604,
+              "fixed": 2500,
+              "operating": 2180,
+              "cumulative": 10500
+            },
+            {
+              "month": 8,
+              "units": 46,
+              "revenue": 6370,
+              "variable": 2821,
+              "fixed": 2500,
+              "operating": 2570,
+              "cumulative": 12000
+            },
+            {
+              "month": 9,
+              "units": 49,
+              "revenue": 6860,
+              "variable": 3038,
+              "fixed": 2500,
+              "operating": 2960,
+              "cumulative": 13500
+            },
+            {
+              "month": 10,
+              "units": 53,
+              "revenue": 7350,
+              "variable": 3255,
+              "fixed": 2500,
+              "operating": 3350,
+              "cumulative": 15000
+            },
+            {
+              "month": 11,
+              "units": 56,
+              "revenue": 7840,
+              "variable": 3472,
+              "fixed": 2500,
+              "operating": 3740,
+              "cumulative": 16500
+            },
+            {
+              "month": 12,
+              "units": 59,
+              "revenue": 8330,
+              "variable": 3689,
+              "fixed": 2500,
+              "operating": 4130,
+              "cumulative": 18000
+            }
+          ]
+        },
+        "realistic": {
+          "revenue": 96600,
+          "operating": 23820,
+          "minimumCapital": 5000,
+          "cumulative": 25000,
+          "monthly": [
+            {
+              "month": 1,
+              "units": 30,
+              "revenue": 4200,
+              "variable": 1860,
+              "fixed": 2500,
+              "operating": -160,
+              "cumulative": 1500
+            },
+            {
+              "month": 2,
+              "units": 35,
+              "revenue": 4900,
+              "variable": 2170,
+              "fixed": 2500,
+              "operating": 230,
+              "cumulative": 3000
+            },
+            {
+              "month": 3,
+              "units": 40,
+              "revenue": 5600,
+              "variable": 2480,
+              "fixed": 2500,
+              "operating": 620,
+              "cumulative": 4500
+            },
+            {
+              "month": 4,
+              "units": 45,
+              "revenue": 6300,
+              "variable": 2790,
+              "fixed": 2500,
+              "operating": 1010,
+              "cumulative": 6000
+            },
+            {
+              "month": 5,
+              "units": 50,
+              "revenue": 7000,
+              "variable": 3100,
+              "fixed": 2500,
+              "operating": 1400,
+              "cumulative": 7500
+            },
+            {
+              "month": 6,
+              "units": 55,
+              "revenue": 7700,
+              "variable": 3410,
+              "fixed": 2500,
+              "operating": 1790,
+              "cumulative": 9000
+            },
+            {
+              "month": 7,
+              "units": 60,
+              "revenue": 8400,
+              "variable": 3720,
+              "fixed": 2500,
+              "operating": 2180,
+              "cumulative": 10500
+            },
+            {
+              "month": 8,
+              "units": 65,
+              "revenue": 9100,
+              "variable": 4030,
+              "fixed": 2500,
+              "operating": 2570,
+              "cumulative": 12000
+            },
+            {
+              "month": 9,
+              "units": 70,
+              "revenue": 9800,
+              "variable": 4340,
+              "fixed": 2500,
+              "operating": 2960,
+              "cumulative": 13500
+            },
+            {
+              "month": 10,
+              "units": 75,
+              "revenue": 10500,
+              "variable": 4650,
+              "fixed": 2500,
+              "operating": 3350,
+              "cumulative": 15000
+            },
+            {
+              "month": 11,
+              "units": 80,
+              "revenue": 11200,
+              "variable": 4960,
+              "fixed": 2500,
+              "operating": 3740,
+              "cumulative": 16500
+            },
+            {
+              "month": 12,
+              "units": 85,
+              "revenue": 11900,
+              "variable": 5270,
+              "fixed": 2500,
+              "operating": 4130,
+              "cumulative": 18000
+            }
+          ]
+        },
+        "optimistic": {
+          "revenue": 125580,
+          "operating": 39966,
+          "minimumCapital": 6500,
+          "cumulative": 32500,
+          "monthly": [
+            {
+              "month": 1,
+              "units": 39,
+              "revenue": 5460,
+              "variable": 2418,
+              "fixed": 2500,
+              "operating": -160,
+              "cumulative": 1500
+            },
+            {
+              "month": 2,
+              "units": 46,
+              "revenue": 6370,
+              "variable": 2821,
+              "fixed": 2500,
+              "operating": 230,
+              "cumulative": 3000
+            },
+            {
+              "month": 3,
+              "units": 52,
+              "revenue": 7280,
+              "variable": 3224,
+              "fixed": 2500,
+              "operating": 620,
+              "cumulative": 4500
+            },
+            {
+              "month": 4,
+              "units": 59,
+              "revenue": 8190,
+              "variable": 3627,
+              "fixed": 2500,
+              "operating": 1010,
+              "cumulative": 6000
+            },
+            {
+              "month": 5,
+              "units": 65,
+              "revenue": 9100,
+              "variable": 4030,
+              "fixed": 2500,
+              "operating": 1400,
+              "cumulative": 7500
+            },
+            {
+              "month": 6,
+              "units": 72,
+              "revenue": 10010,
+              "variable": 4433,
+              "fixed": 2500,
+              "operating": 1790,
+              "cumulative": 9000
+            },
+            {
+              "month": 7,
+              "units": 78,
+              "revenue": 10920,
+              "variable": 4836,
+              "fixed": 2500,
+              "operating": 2180,
+              "cumulative": 10500
+            },
+            {
+              "month": 8,
+              "units": 85,
+              "revenue": 11830,
+              "variable": 5239,
+              "fixed": 2500,
+              "operating": 2570,
+              "cumulative": 12000
+            },
+            {
+              "month": 9,
+              "units": 91,
+              "revenue": 12740,
+              "variable": 5642,
+              "fixed": 2500,
+              "operating": 2960,
+              "cumulative": 13500
+            },
+            {
+              "month": 10,
+              "units": 98,
+              "revenue": 13650,
+              "variable": 6045,
+              "fixed": 2500,
+              "operating": 3350,
+              "cumulative": 15000
+            },
+            {
+              "month": 11,
+              "units": 104,
+              "revenue": 14560,
+              "variable": 6448,
+              "fixed": 2500,
+              "operating": 3740,
+              "cumulative": 16500
+            },
+            {
+              "month": 12,
+              "units": 111,
+              "revenue": 15470,
+              "variable": 6851,
+              "fixed": 2500,
+              "operating": 4130,
+              "cumulative": 18000
+            }
+          ]
+        }
+      },
+      "assumptions": [
+        "Prognozy nie są gwarantowane"
+      ],
+      "checks": [
+        "Zweryfikować koszt i marżę jednostkową"
+      ]
+    }
+  },
+  "launch": {
+    "mode": "demo",
+    "plan": {
+      "phases": [
+        {
+          "title": "Rozpoznanie",
+          "desc": "Badanie klientów i walidacja popytu.",
+          "goal": "Potwierdzony problem klienta"
+        },
+        {
+          "title": "Budowa",
+          "desc": "Przygotowanie sklepu i oferty.",
+          "goal": "Gotowa sprzedaż"
+        },
+        {
+          "title": "Test",
+          "desc": "Pierwsze zamówienia i pomiary.",
+          "goal": "Praktyczna walidacja"
+        }
+      ],
+      "weeks": [
+        {
+          "week": 1,
+          "title": "Weryfikacja popytu",
+          "objective": "Wykonanie najważniejszego zadania w zaplanowanym tygodniu i zapisanie rezultatów. Należy przygotować krótki raport z wykonanych działań oraz zebrać informacje zwrotne.",
+          "tasks": [
+            "Przydzielić właściciela działania",
+            "Określić mierzalny rezultat",
+            "Zebrać dane i zweryfikować hipotezy"
+          ],
+          "deliverable": "Lista wykonanych czynności, wynik rozmów i konkretna decyzja.",
+          "dependency": "Poprzedni etap realizacji"
+        },
+        {
+          "week": 2,
+          "title": "Rozmowy z klientami",
+          "objective": "Wykonanie najważniejszego zadania w zaplanowanym tygodniu i zapisanie rezultatów. Należy przygotować krótki raport z wykonanych działań oraz zebrać informacje zwrotne.",
+          "tasks": [
+            "Przydzielić właściciela działania",
+            "Określić mierzalny rezultat",
+            "Zebrać dane i zweryfikować hipotezy"
+          ],
+          "deliverable": "Lista wykonanych czynności, wynik rozmów i konkretna decyzja.",
+          "dependency": "Poprzedni etap realizacji"
+        },
+        {
+          "week": 3,
+          "title": "Opracowanie oferty",
+          "objective": "Wykonanie najważniejszego zadania w zaplanowanym tygodniu i zapisanie rezultatów. Należy przygotować krótki raport z wykonanych działań oraz zebrać informacje zwrotne.",
+          "tasks": [
+            "Przydzielić właściciela działania",
+            "Określić mierzalny rezultat",
+            "Zebrać dane i zweryfikować hipotezy"
+          ],
+          "deliverable": "Lista wykonanych czynności, wynik rozmów i konkretna decyzja.",
+          "dependency": "Poprzedni etap realizacji"
+        },
+        {
+          "week": 4,
+          "title": "Weryfikacja kosztów",
+          "objective": "Wykonanie najważniejszego zadania w zaplanowanym tygodniu i zapisanie rezultatów. Należy przygotować krótki raport z wykonanych działań oraz zebrać informacje zwrotne.",
+          "tasks": [
+            "Przydzielić właściciela działania",
+            "Określić mierzalny rezultat",
+            "Zebrać dane i zweryfikować hipotezy"
+          ],
+          "deliverable": "Lista wykonanych czynności, wynik rozmów i konkretna decyzja.",
+          "dependency": "Poprzedni etap realizacji"
+        },
+        {
+          "week": 5,
+          "title": "Makieta strony",
+          "objective": "Wykonanie najważniejszego zadania w zaplanowanym tygodniu i zapisanie rezultatów. Należy przygotować krótki raport z wykonanych działań oraz zebrać informacje zwrotne.",
+          "tasks": [
+            "Przydzielić właściciela działania",
+            "Określić mierzalny rezultat",
+            "Zebrać dane i zweryfikować hipotezy"
+          ],
+          "deliverable": "Lista wykonanych czynności, wynik rozmów i konkretna decyzja.",
+          "dependency": "Poprzedni etap realizacji"
+        },
+        {
+          "week": 6,
+          "title": "Identyfikacja marki",
+          "objective": "Wykonanie najważniejszego zadania w zaplanowanym tygodniu i zapisanie rezultatów. Należy przygotować krótki raport z wykonanych działań oraz zebrać informacje zwrotne.",
+          "tasks": [
+            "Przydzielić właściciela działania",
+            "Określić mierzalny rezultat",
+            "Zebrać dane i zweryfikować hipotezy"
+          ],
+          "deliverable": "Lista wykonanych czynności, wynik rozmów i konkretna decyzja.",
+          "dependency": "Poprzedni etap realizacji"
+        },
+        {
+          "week": 7,
+          "title": "Test cen",
+          "objective": "Wykonanie najważniejszego zadania w zaplanowanym tygodniu i zapisanie rezultatów. Należy przygotować krótki raport z wykonanych działań oraz zebrać informacje zwrotne.",
+          "tasks": [
+            "Przydzielić właściciela działania",
+            "Określić mierzalny rezultat",
+            "Zebrać dane i zweryfikować hipotezy"
+          ],
+          "deliverable": "Lista wykonanych czynności, wynik rozmów i konkretna decyzja.",
+          "dependency": "Poprzedni etap realizacji"
+        },
+        {
+          "week": 8,
+          "title": "Konfiguracja płatności",
+          "objective": "Wykonanie najważniejszego zadania w zaplanowanym tygodniu i zapisanie rezultatów. Należy przygotować krótki raport z wykonanych działań oraz zebrać informacje zwrotne.",
+          "tasks": [
+            "Przydzielić właściciela działania",
+            "Określić mierzalny rezultat",
+            "Zebrać dane i zweryfikować hipotezy"
+          ],
+          "deliverable": "Lista wykonanych czynności, wynik rozmów i konkretna decyzja.",
+          "dependency": "Poprzedni etap realizacji"
+        },
+        {
+          "week": 9,
+          "title": "Przygotowanie treści",
+          "objective": "Wykonanie najważniejszego zadania w zaplanowanym tygodniu i zapisanie rezultatów. Należy przygotować krótki raport z wykonanych działań oraz zebrać informacje zwrotne.",
+          "tasks": [
+            "Przydzielić właściciela działania",
+            "Określić mierzalny rezultat",
+            "Zebrać dane i zweryfikować hipotezy"
+          ],
+          "deliverable": "Lista wykonanych czynności, wynik rozmów i konkretna decyzja.",
+          "dependency": "Poprzedni etap realizacji"
+        },
+        {
+          "week": 10,
+          "title": "Pilotaż sprzedaży",
+          "objective": "Wykonanie najważniejszego zadania w zaplanowanym tygodniu i zapisanie rezultatów. Należy przygotować krótki raport z wykonanych działań oraz zebrać informacje zwrotne.",
+          "tasks": [
+            "Przydzielić właściciela działania",
+            "Określić mierzalny rezultat",
+            "Zebrać dane i zweryfikować hipotezy"
+          ],
+          "deliverable": "Lista wykonanych czynności, wynik rozmów i konkretna decyzja.",
+          "dependency": "Poprzedni etap realizacji"
+        },
+        {
+          "week": 11,
+          "title": "Analiza wyników",
+          "objective": "Wykonanie najważniejszego zadania w zaplanowanym tygodniu i zapisanie rezultatów. Należy przygotować krótki raport z wykonanych działań oraz zebrać informacje zwrotne.",
+          "tasks": [
+            "Przydzielić właściciela działania",
+            "Określić mierzalny rezultat",
+            "Zebrać dane i zweryfikować hipotezy"
+          ],
+          "deliverable": "Lista wykonanych czynności, wynik rozmów i konkretna decyzja.",
+          "dependency": "Poprzedni etap realizacji"
+        },
+        {
+          "week": 12,
+          "title": "Plan kolejnego kwartału",
+          "objective": "Wykonanie najważniejszego zadania w zaplanowanym tygodniu i zapisanie rezultatów. Należy przygotować krótki raport z wykonanych działań oraz zebrać informacje zwrotne.",
+          "tasks": [
+            "Przydzielić właściciela działania",
+            "Określić mierzalny rezultat",
+            "Zebrać dane i zweryfikować hipotezy"
+          ],
+          "deliverable": "Lista wykonanych czynności, wynik rozmów i konkretna decyzja.",
+          "dependency": "Poprzedni etap realizacji"
+        }
+      ],
+      "prelaunch": [
+        "Sprawdzić regulamin sprzedaży",
+        "Ustalić reklamacje"
+      ],
+      "formal": "Warunki sprzedaży wymagają weryfikacji prawnej.",
+      "risks": [
+        "Opóźnienia dostaw"
+      ],
+      "checklist": [
+        {
+          "name": "Produkty",
+          "desc": "Sprawdzona jakość i pakowanie"
+        },
+        {
+          "name": "Płatności",
+          "desc": "Zweryfikowany proces płatności"
+        }
+      ],
+      "resources": [
+        {
+          "name": "Sprzęt",
+          "desc": "Laptop i materiały pakowe"
+        }
+      ],
+      "startingAdvice": "Porozmawiaj z 10 potencjalnymi klientami."
+    }
+  },
+  "deepStages": {
+    "reality": {
+      "report": {
+        "headline": "Do uruchomienia potrzebna jest weryfikacja popytu",
+        "summary": "Plan jest wykonalny w ograniczonej skali, ale nie zweryfikowano jeszcze kosztów logistyki.",
+        "findings": [
+          {
+            "severity": "high",
+            "issue": "Ryzyko strat w transporcie żywych roślin",
+            "evidence": "Brak testu logistycznego.",
+            "action": "Przeprowadzić 20 próbnych dostaw i udokumentować straty."
+          },
+          {
+            "severity": "medium",
+            "issue": "Niepewna marża po reklamach",
+            "evidence": "Założone wyniki kampanii.",
+            "action": "Wykonać małą kampanię testową."
+          }
+        ],
+        "nextSteps": [
+          "Test opakowania i dostawy",
+          "Wywiady z potencjalnymi klientami"
+        ]
+      }
+    },
+    "optimization": {
+      "report": {
+        "headline": "Optymalizacja na podstawie kosztu dostawy",
+        "summary": "Przed skalowaniem trzeba przetestować koszt pozyskania klienta oraz uszkodzenia podczas transportu.",
+        "profitability": "Może być dodatnia przy określonym wolumenie; do weryfikacji.",
+        "levers": [
+          {
+            "change": "Zmniejszenie kosztu pakowania",
+            "why": "Koszt jednostkowy obniża marżę.",
+            "test": "Porównać trzy warianty opakowania.",
+            "tradeoff": "Ryzyko większej liczby reklamacji"
+          },
+          {
+            "change": "Pakiety abonamentowe",
+            "why": "Powtarzalność przychodów.",
+            "test": "Ankieta intencji zakupu.",
+            "tradeoff": "Większa złożoność operacyjna"
+          }
+        ],
+        "constraints": [
+          "Nie wprowadzaj zmian bez testów."
+        ]
+      }
+    },
+    "guide": {
+      "report": {
+        "headline": "Plan na pierwsze 30 dni",
+        "summary": "Rozpocznij od walidacji problemu, a następnie przejdź do testów oferty i logistyki.",
+        "firstAction": "Przygotuj zestaw pytań do klientów.",
+        "steps": [
+          {
+            "title": "Sprawdź zainteresowanie",
+            "how": "Przeprowadź 10 wywiadów bez sugerowania odpowiedzi.",
+            "result": "Tabela obserwacji",
+            "dependsOn": "Lista rozmówców"
+          },
+          {
+            "title": "Zbuduj prototyp",
+            "how": "Przygotuj dwa warianty zestawu.",
+            "result": "Dwa gotowe zestawy",
+            "dependsOn": "Dostawca"
+          },
+          {
+            "title": "Przetestuj sprzedaż",
+            "how": "Uruchom prostą stronę i monitoruj zapytania.",
+            "result": "Raport konwersji",
+            "dependsOn": "Produkt"
+          }
+        ],
+        "checkpoints": [
+          "Czy klienci rozumieją ofertę?",
+          "Czy dostawy są opłacalne?"
+        ]
+      }
+    }
+  }
+}
