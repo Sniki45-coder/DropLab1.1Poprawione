@@ -47,3 +47,5 @@ wymaga decyzji o kontach, prywatności, retencji danych, limitach kosztów,
 obsłudze błędów i trwałości zapisu. Nie ustawiaj DROP_LAB_PUBLIC=1
 bez prawidłowego systemu dostępu i zabezpieczeń. Kod używa na razie
 jednego kodu dostępu testera, nie jest systemem wielokontowym.
+
+AKTUALIZACJA v4.5.1: instrukcje wdrozenia i komplet zmiennych Render znajdziesz w AKTUALIZACJA_RENDER_V4_5_1.txt.

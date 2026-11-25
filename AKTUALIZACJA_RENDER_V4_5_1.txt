@@ -1,0 +1,40 @@
+DROP LAB v4.5.1 — NAPRAWA KONFIGURACJI RENDER (3 AI)
+====================================================
+
+ZMIANA: render.yaml zawiera teraz wszystkie parametry OpenRouter i Groq.
+Kod silników AI i szablon PDF bez zmian wobec v4.5.
+
+JESLI MASZ JUZ UTWORZONA USLUGE RENDER RECZNIE:
+1) Na GitHub wgraj WSZYSTKIE pliki i folder assets z ZIP-a,
+   zachowujac ich nazwy i sciezki. Nie przesylaj ZIP-a ani .env.
+2) Render Dashboard -> Twoja usluga -> Environment.
+3) Sprawdz/dodaj ponizsze klucze (pola Key i Value):
+
+   DROP_LAB_JUDGE_PROVIDER        groq
+   GROQ_API_KEY                   [twoj sekretny klucz Groq]
+   GROQ_JUDGE_MODEL               openai/gpt-oss-120b
+   DROP_LAB_JUDGE_GEMINI_FALLBACK 0
+   OPENROUTER_API_KEY             [twoj sekretny klucz OpenRouter]
+   OPENROUTER_MODEL               [wybrany identyfikator modelu OpenRouter]
+
+4) Sprawdz, czy masz juz GEMINI_API_KEY i GEMINI_MODEL.
+5) Zapisz zmienne i wdroz najnowszy commit, jesli Render
+   nie wdrozy go automatycznie.
+6) Otworz https://TWOJA-STRONA.onrender.com/api/status.
+   Oczekiwane: secondaryProvider = openrouter,
+   judgeProvider = groq, judgeConfigured = true.
+   UWAGA: to potwierdza konfiguracje, a NIE skuteczne polaczenie API.
+7) W trybie testera wykonaj probne generowanie etapu 06.
+
+JESLI MASZ BLUEPRINT RENDER Z render.yaml:
+Nowe zmienne sa zadeklarowane; jednak sekrety oznaczone
+sync:false wymagaja recznego podania. Zmiany w render.yaml
+nie musza automatycznie aktualizowac istniejacych uslug,
+zwlaszcza jezeli nie sa zarzadzane jako Blueprint.
+
+NIE wysylaj kluczy API na GitHub, nie wklejaj ich w czat i nie
+umieszczaj ich w render.yaml ani w .env.example.
+
+BEZPIECZENSTWO: Projekt nadal ma prosty system dostepu dla
+zamknietych testow. Nie publikuj go bez dodatkowej ochrony
+przed naduzyciem API i rozliczen.

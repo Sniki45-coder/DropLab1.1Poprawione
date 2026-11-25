@@ -39,5 +39,21 @@ services:
         value: gemini-3-flash-preview
       - key: GEMINI_API_KEY
         sync: false
+      # Drugi silnik AI (OpenRouter)
+      # Przy Blueprint sync:false poprosi o wartości przy tworzeniu usługi.
+      # W istniejącej usłudze dodaj zmienne ręcznie w Render -> Environment.
+      - key: OPENROUTER_API_KEY
+        sync: false
+      - key: OPENROUTER_MODEL
+        sync: false
+      # Trzeci silnik AI: sędzia Groq
+      - key: DROP_LAB_JUDGE_PROVIDER
+        value: groq
+      - key: GROQ_API_KEY
+        sync: false
+      - key: GROQ_JUDGE_MODEL
+        value: openai/gpt-oss-120b
+      - key: DROP_LAB_JUDGE_GEMINI_FALLBACK
+        value: "0"
       - key: DROP_LAB_ACCESS_CODE
         sync: false
