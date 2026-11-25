@@ -1,0 +1,47 @@
+DROP LAB v4.5.3 — RENDER, BEZ ENVIRONMENT GROUPS
+================================================
+
+TEN ZIP zawiera pelna aplikacje: 11 etapow, strone, trzy AI, PDF, testy, assety i render.yaml.
+Zawartosc archiwum wgraj do GLOWNEGO katalogu istniejacego repozytorium GitHub.
+Nie wgrywaj samych nazw plikow ani ZIP-a do GitHuba. Nie wgrywaj pliku .env.
+
+NAJPIERW: w Render -> Services sprawdz, czy istnieje juz Web Service drop-lab-test.
+
+A) JEZELI NIE MA USLUGI (widzisz tylko Environment Group):
+1. Wgraj pliki z ZIP do repozytorium GitHub, commit na galezi powiazanej z Render.
+2. Render -> New -> Blueprint -> wybierz swoje repozytorium (render.yaml w katalogu glownym).
+3. Na liscie zasobow powinno byc WEB SERVICE drop-lab-test. Nie tworz samej Environment Group.
+4. Przed zatwierdzeniem wpisz wartosci sekretow, o ktore Render zapyta:
+   GEMINI_API_KEY          — Twoj klucz Google AI Studio
+   OPENROUTER_API_KEY      — Twoj NOWY klucz https://openrouter.ai/settings/keys
+   GROQ_API_KEY            — Twoj klucz https://console.groq.com/keys
+   TAVILY_API_KEY          — klucz Tavily dla wyszukiwania rynku
+   DROP_LAB_ACCESS_CODE   — dlugi prywatny kod dla testerow
+5. Kliknij Deploy Blueprint, wejdz w utworzona usluge drop-lab-test.
+6. Jesli nie pojawi sie ekran wpisania sekretow, po wdrozeniu otworz:
+   drop-lab-test -> Environment -> Add Environment Variable, uzupelnij je i zapisz.
+7. Sprawdz zakladke Events/Logs i /health (powinno zwrocic ok:true).
+8. Wejdz na strone — bedzie chroniona kodem testera jako HTTP Basic:
+   login: tester; haslo: DROP_LAB_ACCESS_CODE.
+9. Po zalogowaniu /api/status powinno pokazywac secondaryProvider=openrouter,
+   judgeProvider=groq, judgeConfigured=true. Potem przetestuj etap 06.
+
+B) JEZELI USLUGA drop-lab-test JUZ ISTNIEJE:
+1. Zaktualizuj pliki w repozytorium GitHub. Nie tworz drugiej uslugi.
+2. Render -> drop-lab-test -> Environment: sprawdz/dodaj sekretne klucze.
+3. Rozszerzona konfiguracja render.yaml wymaga synchronizacji ISTNIEJACEGO Blueprintu,
+   jezeli dotychczasowa usluga jest nim zarzadzana; samo wgranie render.yaml
+   nie tworzy automatycznie nowych zmiennych w recznie stworzonej usludze.
+4. Uruchom Deploy latest commit i sprawdz /api/status.
+
+WAŻNE:
+- Ta wersja CELOWO nie tworzy Environment Group; wszystko jest na usludze.
+- Model OpenRouter ustawiony na openai/gpt-4o-mini (platny wedlug zuzycia).
+- Bez TAVILY_API_KEY mozesz ustawic DROP_LAB_MARKET_SEARCH=0 w Environment.
+- Bez klucza Groq sedzia nie bedzie pracowal mimo gotowego kodu.
+- Przy ponownym synchro istniejacego Blueprintu Render NIE pyta ponownie
+  o sync:false — wtedy sekrety wpisujesz w Environment -> Add Environment Variable.
+- Klucza OpenRouter NIE mozna ponownie wyswietlic po zamknieciu okna tworzenia.
+  Wtedy utworz nowy i skopiuj go OD RAZU; stary uniewaznij, gdy zastapisz.
+- Nie ustawiaj publicznego dostepu dla klientow — to wersja testowa z jednym kodem.
+- Render Free moze usypiac usluge i ma ograniczenia.

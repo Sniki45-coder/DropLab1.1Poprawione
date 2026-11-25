@@ -1,65 +1,61 @@
-# DROP LAB 4.5.2 — ODTWORZENIE ENVIRONMENT GROUP NA RENDER
-# Ta konfiguracja tworzy grupę drop-lab-config przy SYNC istniejącego Blueprint.
-# Klucze API dodaj ręcznie na Renderze do usługi drop-lab-test -> Environment.
-# Nie wklejaj do GitHuba żadnych wartości API_KEY ani DROP_LAB_ACCESS_CODE.
-# UWAGA: jeżeli usługa nie jest zarządzana przez Blueprint, sam git push nie tworzy grupy.
-# Dla takiej usługi utwórz grupę ręcznie w Render Dashboard lub podłącz ją do Blueprint ostrożnie.
-envVarGroups:
-- name: drop-lab-config
-  envVars:
-  - key: DROP_LAB_PUBLIC
-    value: '1'
-  - key: DROP_LAB_PROVIDER
-    value: gemini
-  - key: DROP_LAB_DIRECT_PDF
-    value: '0'
-  - key: DROP_LAB_MAX_CALLS
-    value: '90'
-  - key: DROP_LAB_REQUESTS_PER_HOUR
-    value: '24'
-  - key: DROP_LAB_MARKET_SEARCH
-    value: '1'
-  - key: DROP_LAB_MARKET_SEARCH_PROVIDER
-    value: tavily
-  - key: DROP_LAB_TAVILY_MAX_SEARCHES
-    value: '20'
-  - key: GEMINI_MODEL
-    value: gemini-3-flash-preview
-  - key: GEMINI_FALLBACK_MODEL
-    value: ''
-  - key: DROP_LAB_ALLOW_MODEL_FALLBACK
-    value: '0'
-  - key: GEMINI_SECONDARY_MODEL
-    value: gemini-3-flash-preview
-  - key: GEMINI_JUDGE_MODEL
-    value: gemini-3-flash-preview
-  - key: DROP_LAB_JUDGE_PROVIDER
-    value: groq
-  - key: GROQ_JUDGE_MODEL
-    value: openai/gpt-oss-120b
-  - key: DROP_LAB_JUDGE_GEMINI_FALLBACK
-    value: '0'
-  - key: OPENROUTER_MODEL
-    value: openai/gpt-4o-mini
+# DROP LAB v4.5.3 — JEDNA USLUGA RENDER (bez Environment Groups)
+# Wgraj ten plik do GLOWNEGO katalogu repozytorium na GitHubie.
+# Render -> New -> Blueprint -> wybierz repo -> Deploy Blueprint.
+# Podczas PIERWSZEGO tworzenia Blueprintu Render poprosi o wartosci pol sync: false.
+# Klucze API wpisuj WYŁĄCZNIE w Render, NIGDY w GitHubie.
 services:
-- type: web
-  name: drop-lab-test
-  runtime: node
-  plan: free
-  buildCommand: node --version
-  startCommand: node server.mjs
-  healthCheckPath: /health
-  envVars:
-  - fromGroup: drop-lab-config
-  - key: NODE_VERSION
-    value: 22.16.0
-  - key: TAVILY_API_KEY
-    sync: false
-  - key: GEMINI_API_KEY
-    sync: false
-  - key: OPENROUTER_API_KEY
-    sync: false
-  - key: GROQ_API_KEY
-    sync: false
-  - key: DROP_LAB_ACCESS_CODE
-    sync: false
+  - type: web
+    name: drop-lab-test
+    runtime: node
+    plan: free
+    buildCommand: node --version
+    startCommand: node server.mjs
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_VERSION
+        value: 22.16.0
+      - key: DROP_LAB_PUBLIC
+        value: "1"
+      - key: DROP_LAB_PROVIDER
+        value: gemini
+      - key: DROP_LAB_DIRECT_PDF
+        value: "0"
+      - key: DROP_LAB_MAX_CALLS
+        value: "90"
+      - key: DROP_LAB_REQUESTS_PER_HOUR
+        value: "24"
+      - key: DROP_LAB_MARKET_SEARCH
+        value: "1"
+      - key: DROP_LAB_MARKET_SEARCH_PROVIDER
+        value: tavily
+      - key: DROP_LAB_TAVILY_MAX_SEARCHES
+        value: "20"
+      - key: GEMINI_MODEL
+        value: gemini-3-flash-preview
+      - key: GEMINI_FALLBACK_MODEL
+        value: ""
+      - key: DROP_LAB_ALLOW_MODEL_FALLBACK
+        value: "0"
+      - key: GEMINI_SECONDARY_MODEL
+        value: gemini-3-flash-preview
+      - key: GEMINI_JUDGE_MODEL
+        value: gemini-3-flash-preview
+      - key: OPENROUTER_MODEL
+        value: openai/gpt-4o-mini
+      - key: DROP_LAB_JUDGE_PROVIDER
+        value: groq
+      - key: GROQ_JUDGE_MODEL
+        value: openai/gpt-oss-120b
+      - key: DROP_LAB_JUDGE_GEMINI_FALLBACK
+        value: "0"
+      # Render prosi o te sekrety przy PIERWSZYM tworzeniu Blueprintu.
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: OPENROUTER_API_KEY
+        sync: false
+      - key: GROQ_API_KEY
+        sync: false
+      - key: TAVILY_API_KEY
+        sync: false
+      - key: DROP_LAB_ACCESS_CODE
+        sync: false
