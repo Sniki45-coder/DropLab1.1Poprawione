@@ -827,6 +827,21 @@ body{font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",Arial,sa
 @media(max-width:700px){.stage-lock{display:none}.stage{gap:5px}.stage-name{overflow-wrap:anywhere}}
 @media(prefers-reduced-motion:reduce){.hero-header:before{transition:none}}
 
+
+/* v4.6 — centralne zakończenie oraz blokada edycji */
+.dl-finish-overlay{position:fixed;inset:0;z-index:2500;display:grid;place-items:center;padding:18px;overflow-y:auto;background:rgba(5,6,7,.87);backdrop-filter:blur(12px)}
+.dl-finish-overlay[hidden]{display:none!important}
+.dl-finish-card{width:min(100%,660px);border:1px solid #a38455;border-radius:18px;padding:clamp(26px,5vw,52px);background:radial-gradient(circle at 50% 0%,#51402646,transparent 60%),linear-gradient(140deg,#25221d,#111313 78%);color:#faf4e9;box-shadow:0 35px 115px #000b,0 0 60px #b78d4225;text-align:center}
+.dl-finish-symbol{width:58px;height:58px;margin:0 auto 24px;display:grid;place-items:center;border:1px solid #a9824a;border-radius:50%;font-size:28px;color:#dfbb7e;background:#66503032}
+.dl-finish-kicker{font-size:10px;font-weight:750;letter-spacing:.19em;color:#d8b476;margin:0 0 13px}
+.dl-finish-card h2{font-size:clamp(29px,5vw,45px);letter-spacing:-.045em;line-height:1.15;margin:0 0 18px;font-weight:740}
+.dl-finish-intro{font-size:17px;line-height:1.55;color:#eee6dc;margin:0 0 12px}
+.dl-finish-warning{font-size:12.5px;color:#c9b38f;line-height:1.75;max-width:525px;margin:0 auto 14px}
+.dl-finish-later{font-size:11.5px;color:#a29c91;line-height:1.7;max-width:540px;margin:0 auto 26px}
+.dl-finish-buttons{display:flex;justify-content:center;flex-wrap:wrap;gap:12px}.dl-finish-buttons button{min-width:215px;min-height:53px;font-size:13px;font-weight:750}
+.dl-finish-status{font-size:12px;line-height:1.6;min-height:17px;margin:16px 0 0;color:#d5b274}
+@media(max-width:540px){.dl-finish-buttons{flex-direction:column}.dl-finish-buttons button{width:100%;min-width:0}.dl-finish-card{padding:25px 19px}.dl-finish-intro{font-size:15px}}
+
 </style>
 </head>
 <body>
@@ -842,7 +857,7 @@ body{font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",Arial,sa
     </div>
   </aside>
   <main class="workspace">
-    <header class="topbar"><div class="breadcrumb"><span>Workspace</span><span class="breadcrumb-sep">/</span><strong>Idea Discovery</strong><span class="breadcrumb-sep">/</span><span>Mapa projektu</span></div><div class="top-actions"><span class="top-mode"><span class="status-light"></span><span id="mode-status">Tryb demonstracyjny</span></span><button type="button" class="btn-minimal" id="import-btn" title="Wczytaj wcześniej wyeksportowany projekt JSON">↥ Import</button><input type="file" id="import-file" accept="application/json,.json" style="display:none" aria-label="Wczytaj projekt JSON"><button type="button" class="btn-minimal" id="export-btn" title="Pobierz swoje odpowiedzi w formacie JSON"><span>↧</span> Eksport</button><span class="top-avatar" title="Wersja testowa">TEST</span></div></header>
+    <header class="topbar"><div class="breadcrumb"><span>Workspace</span><span class="breadcrumb-sep">/</span><strong>Idea Discovery</strong><span class="breadcrumb-sep">/</span><span>Mapa projektu</span></div><div class="top-actions"><span class="top-mode"><span class="status-light"></span><span id="mode-status">Tryb demonstracyjny</span></span><span class="top-avatar" title="Wersja testowa">TEST</span></div></header>
     <div class="content">
       <div class="hero-header"><div class="hero"><div class="eyebrow">ETAP 01 / IDEA DISCOVERY</div><h1>Twój pomysł.<br><span>Twój plan.</span></h1><p>Jedno pytanie na raz. Mapa rozwija się wraz z Twoim pomysłem.</p></div><div class="hero-side"><div class="premium-hero-label">Complete Business Blueprint —<br><em>Premium Edition</em></div><div class="hero-side-label">TWÓJ POSTĘP</div><div class="hero-side-value" id="hero-progress">0 <span>/ 4</span></div><div class="hero-sub" id="hero-sub">odpowiedzi</div></div></div>
       <div class="progress-strip" aria-label="Postęp jedenastu etapów"><span class="progress-segment active"></span><span class="progress-segment"></span><span class="progress-segment"></span><span class="progress-segment"></span><span class="progress-segment"></span><span class="progress-segment"></span><span class="progress-segment"></span><span class="progress-segment"></span><span class="progress-segment"></span><span class="progress-segment"></span><span class="progress-segment"></span></div>
@@ -885,7 +900,7 @@ body{font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",Arial,sa
         </div>
         <section id="market-report" class="market-report" role="tabpanel" aria-label="Wyniki analizy rynku"></section>
         <div id="market-report-inclusion"></div>
-        <section class="market-foot"><div><h3>✧ Etap 02 / Podsumowanie</h3><p id="market-final-note">Zobacz wszystkie sekcje i zatwierdź demonstrację, aby przejść do kolejnego etapu. Nie zastępuje to rzeczywistej analizy rynkowej.</p></div><div class="market-foot-actions"><button class="button-secondary" id="market-export" type="button">↧ Eksport projektu</button><button class="button-primary" id="market-approve" type="button">Zatwierdź etap demo ↗</button></div></section>
+        <section class="market-foot"><div><h3>✧ Etap 02 / Podsumowanie</h3><p id="market-final-note">Zobacz wszystkie sekcje i zatwierdź demonstrację, aby przejść do kolejnego etapu. Nie zastępuje to rzeczywistej analizy rynkowej.</p></div><div class="market-foot-actions"><button class="button-primary" id="market-approve" type="button">Zatwierdź etap demo ↗</button></div></section>
       </div>
       <div class="footer-caption"><span>DROP LAB · Market Intelligence v6.4 — dane AI lub tryb demonstracyjny, według konfiguracji.</span><span>Complete Business Blueprint / Premium Edition</span></div>
     </div>
@@ -934,7 +949,7 @@ body{font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",Arial,sa
 
           <div class="model-summary" id="model-summary" aria-label="Podsumowanie modelu"></div>
           <div id="model-report-inclusion"></div>
-          <section class="model-final" aria-label="Zatwierdzenie etapu 3"><div class="model-final-row"><div><h3>✧ Etap 03 / Gotowe do dalszego planowania</h3><p id="model-final-note">Możesz zaakceptować wersję roboczą nawet wtedy, gdy nie znasz budżetu, kosztów ani sposobu zatrudnienia. Nieustalone informacje zostaną oznaczone w raporcie.</p></div><div class="model-final-actions"><button class="button-secondary" id="model-export" type="button">↧ Eksport JSON</button><button class="button-primary" id="model-approve" type="button">Akceptuję i przechodzę do etapu 04 ↗</button></div></div><div class="model-unready" id="model-unready"></div></section>
+          <section class="model-final" aria-label="Zatwierdzenie etapu 3"><div class="model-final-row"><div><h3>✧ Etap 03 / Gotowe do dalszego planowania</h3><p id="model-final-note">Możesz zaakceptować wersję roboczą nawet wtedy, gdy nie znasz budżetu, kosztów ani sposobu zatrudnienia. Nieustalone informacje zostaną oznaczone w raporcie.</p></div><div class="model-final-actions"><button class="button-primary" id="model-approve" type="button">Akceptuję i przechodzę do etapu 04 ↗</button></div></div><div class="model-unready" id="model-unready"></div></section>
         </div>
       </section>
       <div class="footer-caption"><span>DROP LAB · ETAP 03 — PROPOZYCJA MODELU</span><span>Complete Business Blueprint · Premium Edition</span></div>
@@ -980,7 +995,7 @@ body{font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",Arial,sa
       <section class="pd-panel"><p class="pd-eyebrow">WAŻNE ZAŁOŻENIA</p><h2>Co pozostaje do sprawdzenia?</h2><ul id="pd-unknowns" class="pd-lines"></ul></section>
     </aside></div>
     <div id="pd-report-inclusion" hidden></div>
-    <section id="pd-footer" class="pd-footer" hidden><h2>✧ Twoja oferta jest gotowa do zatwierdzenia.</h2><p>Nie musisz poprawiać żadnego pola. Propozycja będzie częścią Twojego pełnego biznesplanu. Wszystkie niepotwierdzone ceny, dostawcy i założenia zostaną oznaczone jako wymagające weryfikacji.</p><div id="pd-summary-band" class="pd-summary-band"></div><div class="pd-footer-actions"><button id="pd-approve" type="button" class="button-primary">✓ Akceptuję propozycję — dalej ↗</button><button id="product-back-model" type="button" class="button-secondary">← Wróć do BUSINESS MODEL</button><button id="product-export" type="button" class="button-secondary">↧ Eksport JSON</button></div><div id="pd-feedback" class="pd-feedback" role="status"></div></section>
+    <section id="pd-footer" class="pd-footer" hidden><h2>✧ Twoja oferta jest gotowa do zatwierdzenia.</h2><p>Nie musisz poprawiać żadnego pola. Propozycja będzie częścią Twojego pełnego biznesplanu. Wszystkie niepotwierdzone ceny, dostawcy i założenia zostaną oznaczone jako wymagające weryfikacji.</p><div id="pd-summary-band" class="pd-summary-band"></div><div class="pd-footer-actions"><button id="pd-approve" type="button" class="button-primary">✓ Akceptuję propozycję — dalej ↗</button><button id="product-back-model" type="button" class="button-secondary">← Wróć do BUSINESS MODEL</button></div><div id="pd-feedback" class="pd-feedback" role="status"></div></section>
     <div class="footer-caption"><span>DROP LAB · ETAPY 01–04 / AI + DEMO</span><span>Complete Business Blueprint · Premium Edition</span></div>
   </div>
 
@@ -1047,7 +1062,7 @@ body{font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",Arial,sa
       <section class="bd-card"><p class="bd-kicker">WARTO WIEDZIEĆ</p><h2>Co wymaga sprawdzenia?</h2><p>Nazwy, domeny i prawa do oznaczeń trzeba zweryfikować przed publikacją. To tylko podgląd identyfikacji — nie gotowe pliki wektorowe ani rejestracja znaku.</p></section></aside>
     </div>
     <div class="bd-report" id="bd-report"></div>
-    <section class="bd-approval bd-ai-gated"><p class="bd-kicker">ETAP 05 / ZATWIERDZENIE</p><h2>✧ Kierunek Twojej marki jest gotowy do zatwierdzenia.</h2><p>Możesz zaakceptować własną nazwę i logo bez żadnych zmian, wybrać jeden z opracowanych kierunków lub poprawić dowolny element. Zapisujemy nazwę, logo, hasło, wartości i kolory. Nie tworzymy zdjęć ani makiet. Prawa do nazw i logo należy sprawdzić przed publikacją.</p><div class="bd-approval-actions"><button class="button-primary" type="button" id="bd-approve">✓ Zatwierdź markę i przejdź dalej ↗</button><button class="button-secondary" type="button" id="brand-back-product">← Wróć do PRODUCT DEVELOPMENT</button><button class="button-secondary" type="button" id="brand-export">↧ Eksport JSON</button></div><div class="bd-feedback" id="bd-feedback" role="status"></div></section>
+    <section class="bd-approval bd-ai-gated"><p class="bd-kicker">ETAP 05 / ZATWIERDZENIE</p><h2>✧ Kierunek Twojej marki jest gotowy do zatwierdzenia.</h2><p>Możesz zaakceptować własną nazwę i logo bez żadnych zmian, wybrać jeden z opracowanych kierunków lub poprawić dowolny element. Zapisujemy nazwę, logo, hasło, wartości i kolory. Nie tworzymy zdjęć ani makiet. Prawa do nazw i logo należy sprawdzić przed publikacją.</p><div class="bd-approval-actions"><button class="button-primary" type="button" id="bd-approve">✓ Zatwierdź markę i przejdź dalej ↗</button><button class="button-secondary" type="button" id="brand-back-product">← Wróć do PRODUCT DEVELOPMENT</button></div><div class="bd-feedback" id="bd-feedback" role="status"></div></section>
     <div class="footer-caption"><span>DROP LAB / WERSJA TESTOWA ONLINE</span><span>Complete Business Blueprint · Premium Edition</span></div>
   </div>
   <div id="brand-showcase" hidden></div>
@@ -1072,7 +1087,7 @@ body{font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",Arial,sa
       <section id="ms-pane-ads" class="ms-pane" hidden><div class="ms-pane-header"><div><h2>Propozycje kampanii.</h2><p>Przykładowe reklamy i działania promocyjne. Nie są opłacone, publikowane ani skonfigurowane w żadnej platformie.</p></div></div><div id="ms-ads" class="ms-tiles"></div></section>
       <section id="ms-pane-setup" class="ms-pane" hidden><div class="ms-pane-header"><div><h2>Od planu do działania.</h2><p>Orientacyjny podział pracy marketingowej i lista elementów do przygotowania. W tej wersji nie przyjmujemy nieznanego budżetu za fakt.</p></div></div><div class="ms-two-col"><div><p class="ms-kicker">PODZIAŁ WYSIŁKU · PRZYKŁAD</p><div class="ms-budget" id="ms-budget"></div><div class="ms-note">Procenty przedstawiają orientacyjny podział działań, <b>nie kwoty wydatków</b>. Rzeczywisty budżet zostanie oszacowany w FINANCIAL PLANNING.</div></div><div><p class="ms-kicker">PRZYGOTOWANIE DO STARTU</p><div class="ms-steps" id="ms-setup-steps"></div></div></div></section>
       <div id="ms-report"></div>
-      <div class="ms-complete"><p class="ms-kicker">ETAP 06 / WYNIK AUTOMATYCZNY</p><h2>✧ Plan marketingowy jest przygotowany.</h2><p>DROP LAB zapisał materiały z etapów 01–05 jako jeden plan. Nie musisz zatwierdzać kolejnych publikacji; przed faktycznym użyciem sprawdź treści, fakty i zasoby. Wszystko zostanie uwzględnione w końcowym raporcie Premium A4.</p><div class="ms-actions"><button type="button" id="ms-next" class="button-primary">Dalej · FINANCIAL PLANNING ↗</button><button type="button" id="ms-back-brand" class="button-secondary">← Wróć do BRAND DEVELOPMENT</button><button type="button" id="ms-export" class="button-secondary">↧ Eksport projektu JSON</button></div><div id="ms-state" class="ms-status" role="status"></div></div>
+      <div class="ms-complete"><p class="ms-kicker">ETAP 06 / WYNIK AUTOMATYCZNY</p><h2>✧ Plan marketingowy jest przygotowany.</h2><p>DROP LAB zapisał materiały z etapów 01–05 jako jeden plan. Nie musisz zatwierdzać kolejnych publikacji; przed faktycznym użyciem sprawdź treści, fakty i zasoby. Wszystko zostanie uwzględnione w końcowym raporcie Premium A4.</p><div class="ms-actions"><button type="button" id="ms-next" class="button-primary">Dalej · FINANCIAL PLANNING ↗</button><button type="button" id="ms-back-brand" class="button-secondary">← Wróć do BRAND DEVELOPMENT</button></div><div id="ms-state" class="ms-status" role="status"></div></div>
     </div>
   </div>
   <div id="finance-preview" class="fp-shell" hidden aria-label="Financial Planning — etap 7">
@@ -1091,7 +1106,7 @@ body{font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",Arial,sa
       <section class="fp-pane" id="fp-pane-scenarios" hidden><h2>Porównanie wyników.</h2><p class="fp-pane-intro">Porównanie 12-miesięcznych przychodów, wyników operacyjnych, potrzebnego kapitału oraz stanu gotówki.</p><div id="fp-scenario-cards" class="fp-scenario-cards"></div><div class="fp-note">Wspólne założenia: te same koszty startowe, cena jednostkowa, koszt jednostkowy i koszty stałe. Różnią się tylko założenia popytu i wzrostu — nie są to prawdopodobieństwa.</div></section>
       <section class="fp-pane" id="fp-pane-cash" hidden><h2>Przepływy pieniężne i kapitał na start.</h2><p class="fp-pane-intro">Linia pokazuje skumulowaną gotówkę operacyjną po pokryciu kosztów uruchomienia, bez wpłat właściciela i bez finansowania. Ujemny stan oznacza potrzebę zapewnienia kapitału.</p><div class="fp-chart" style="overflow-x:auto"><div id="fp-cash-chart"></div></div><div class="fp-pair" style="margin-top:16px"><div class="fp-block" id="fp-capital-detail"></div><div class="fp-block"><h3>Jak rozumieć płynność?</h3><p>Prognoza zakłada natychmiastowe wpływy ze sprzedaży i natychmiastowe opłacanie kosztów. W rzeczywistej firmie terminy płatności, zwroty, podatki oraz sezonowość zmieniają cash flow.</p><p>Nie wyznaczamy „bezpiecznej” kwoty bez analizy rzeczywistych kosztów i dostępnych zasobów.</p></div></div></section>
       <div id="fp-report"></div>
-      <div class="fp-footer"><p class="fp-kicker">ETAP 07 / WYNIK AUTOMATYCZNY</p><h2>✧ Symulacja finansowa jest gotowa.</h2><p>Trzy scenariusze, założenia, rzeczy do sprawdzenia i wykresy są zapisane w projekcie. To plan do weryfikacji, nie ocena gwarantowanej rentowności. Wszystko znajdzie się w raporcie Premium.</p><div class="fp-actions"><button id="fp-next" type="button" class="button-primary">Dalej · BUSINESS LAUNCH ↗</button><button id="fp-back" type="button" class="button-secondary">← Wróć do MARKETING STRATEGY</button><button id="fp-export" type="button" class="button-secondary">↧ Eksport projektu JSON</button></div><div id="fp-status" class="fp-status" role="status"></div></div>
+      <div class="fp-footer"><p class="fp-kicker">ETAP 07 / WYNIK AUTOMATYCZNY</p><h2>✧ Symulacja finansowa jest gotowa.</h2><p>Trzy scenariusze, założenia, rzeczy do sprawdzenia i wykresy są zapisane w projekcie. To plan do weryfikacji, nie ocena gwarantowanej rentowności. Wszystko znajdzie się w raporcie Premium.</p><div class="fp-actions"><button id="fp-next" type="button" class="button-primary">Dalej · BUSINESS LAUNCH ↗</button><button id="fp-back" type="button" class="button-secondary">← Wróć do MARKETING STRATEGY</button></div><div id="fp-status" class="fp-status" role="status"></div></div>
     </div>
   </div>
   <div id="launch-preview" class="bl-shell" hidden aria-label="Business Launch — etap 8">
@@ -1115,7 +1130,7 @@ body{font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",Arial,sa
       <section class="bl-pane" id="bl-pane-resources" hidden><h2>Czego potrzebujesz do startu?</h2><p class="bl-intro">Kategorie narzędzi i zasobów na podstawie branży i modelu biznesowego. Nie są to zweryfikowane oferty zakupowe.</p><div id="bl-resources" class="bl-resources"></div><div id="bl-formalities" class="bl-note"></div></section>
       <section class="bl-pane" id="bl-pane-readiness" hidden><h2>Co jest opracowane, a co wymaga sprawdzenia?</h2><p class="bl-intro">Ocena kompletności planu, nie prawdopodobieństwa sukcesu ani formalnej gotowości firmy do działania.</p><div id="bl-readiness" class="bl-readiness"></div><div class="bl-note"><strong>Ważne:</strong> przygotowanie planu w DROP LAB nie oznacza, że produkty, dostawcy, finanse lub formalności zostały już rzeczywiście zweryfikowane. Zadania do wykonania pozostają w raporcie.</div></section>
       <div id="bl-report-inclusion"></div>
-      <div class="bl-footer"><p class="eyebrow">ETAP 08 / WYNIK AUTOMATYCZNY</p><h2>✧ Plan uruchomienia przygotowany.</h2><p>DROP LAB opracował harmonogram, checklistę i zakres prac do weryfikacji. Te materiały trafią do <strong>Complete Business Blueprint — Premium Edition</strong>. Po przejściu do podsumowania możesz otworzyć raport A4 i zapisać go jako PDF.</p><div class="bl-actions"><button type="button" class="button-primary" id="bl-final">Zobacz podsumowanie 11 etapów ↗</button><button type="button" class="button-secondary" id="launch-back">← Wróć do FINANCIAL PLANNING</button><button type="button" class="button-secondary" id="launch-export">↧ Eksport projektu JSON</button></div><div id="bl-state" class="bl-state" role="status"></div></div>
+      <div class="bl-footer"><p class="eyebrow">ETAP 08 / WYNIK AUTOMATYCZNY</p><h2>✧ Plan uruchomienia przygotowany.</h2><p>DROP LAB opracował harmonogram, checklistę i zakres prac do weryfikacji. Te materiały trafią do <strong>Complete Business Blueprint — Premium Edition</strong>. Po przejściu do podsumowania możesz otworzyć raport A4 i zapisać go jako PDF.</p><div class="bl-actions"><button type="button" class="button-primary" id="bl-final">Zobacz podsumowanie 11 etapów ↗</button><button type="button" class="button-secondary" id="launch-back">← Wróć do FINANCIAL PLANNING</button></div><div id="bl-state" class="bl-state" role="status"></div></div>
     </div>
   </div>
 
@@ -1133,7 +1148,7 @@ body{font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",Arial,sa
   </section>
   <div id="final-blueprint-preview" class="bl-shell" hidden aria-label="Podsumowanie wszystkich 11 etapów">
     <div class="eyebrow">DROP LAB / COMPLETE BUSINESS BLUEPRINT</div>
-    <div class="bl-report"><span class="eyebrow">PREMIUM EDITION / GOTOWY RAPORT</span><h1>Od pomysłu<br>do kompletnego planu.</h1><p class="bl-report-sub" id="bl-final-intro"></p><div id="bl-chapters" class="bl-chapters"></div><div class="bl-report-warning"><strong>RAPORT PREMIUM · EKSPORT I NOWY PROJEKT</strong><br>Raport PDF zawiera wszystkie jedenaście etapów. Na darmowym hostingu skorzystaj z „Podgląd A4 / drukowanie” i zapisz dokument jako PDF w przeglądarce. Projekt zachowaj również jako JSON — dane znajdują się w tej przeglądarce.</div><div class="bl-actions"><button type="button" class="button-secondary" id="bl-final-back">← Powrót do BUSINESS LAUNCH</button><button type="button" class="button-primary" id="bl-final-pdf">↧ Pobierz gotowy PDF</button><button type="button" class="button-secondary" id="bl-final-preview">Podgląd A4 / drukowanie</button><button type="button" class="button-secondary" id="bl-final-export">↧ Kopia projektu JSON</button><button type="button" class="button-primary dl-new-project" id="bl-final-new-project">✦ Utwórz nowy projekt ↗</button></div><p id="bl-final-pdf-status" role="status" aria-live="polite" style="font-size:13px;color:#d1b47c;margin-top:12px"></p></div>
+    <div class="bl-report"><span class="eyebrow">PREMIUM EDITION / GOTOWY RAPORT</span><h1>Od pomysłu<br>do kompletnego planu.</h1><p class="bl-report-sub" id="bl-final-intro"></p><div id="bl-chapters" class="bl-chapters"></div><div class="bl-report-warning"><strong>RAPORT PREMIUM · UKOŃCZONY</strong><br>Twój raport jest gotowy. Wersję finalną pobierzesz w oknie końcowym. Edycja ukończonego projektu jest zablokowana. Historia projektów w chmurze zostanie dodana w przyszłej wersji.</div><div class="bl-actions"><button type="button" class="button-primary" id="bl-final-pdf">↧ Pobierz gotowy PDF</button><button type="button" class="button-secondary" id="bl-final-preview">Podgląd A4 / drukowanie</button></div><p id="bl-final-pdf-status" role="status" aria-live="polite" style="font-size:13px;color:#d1b47c;margin-top:12px"></p></div>
   </div>
   </main>
 </div>
@@ -1141,6 +1156,22 @@ body{font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",Arial,sa
 <div class="summary-overlay" id="summary-overlay" role="dialog" aria-modal="true" aria-label="Podsumowanie IDEA DISCOVERY" aria-hidden="true">
  <div class="summary-card"><div class="summary-bar"><span>DROP LAB / IDEA DISCOVERY / PODSUMOWANIE</span><button class="summary-close" type="button" id="summary-close" aria-label="Zamknij podsumowanie">✕</button></div><div class="summary-body" id="summary-body"></div></div>
 </div>
+
+<section id="dl-finish-overlay" class="dl-finish-overlay" role="dialog" aria-modal="true" aria-labelledby="dl-finish-title" hidden>
+  <div class="dl-finish-card">
+    <div class="dl-finish-symbol" aria-hidden="true">✦</div>
+    <p class="dl-finish-kicker">DROP LAB / COMPLETE BUSINESS BLUEPRINT</p>
+    <h2 id="dl-finish-title">Twój raport jest gotowy.</h2>
+    <p class="dl-finish-intro">Czy chcesz pobrać finalną wersję lub utworzyć nowy projekt?</p>
+    <p class="dl-finish-warning">Ukończenie raportu blokuje możliwość edycji poprzednich etapów.</p>
+    <p class="dl-finish-later">Zakładkę „Moje projekty” i dostęp do raportów na różnych urządzeniach dodamy wraz z bazą danych. Na razie pobierz PDF — utworzenie nowego projektu zastąpi bieżący zapis na tym urządzeniu.</p>
+    <div class="dl-finish-buttons">
+      <button id="dl-finish-download" class="button-primary" type="button">↧ Pobierz</button>
+      <button id="dl-finish-new" class="button-secondary" type="button">Utwórz nowy projekt ↗</button>
+    </div>
+    <p id="dl-finish-status" class="dl-finish-status" role="status" aria-live="polite"></p>
+  </div>
+</section>
 
 <script>
 (() => {
@@ -1217,6 +1248,42 @@ function blank(){return{version:'2.2',id:'drop-'+Date.now().toString(36),created
 // Zachowujemy istniejący klucz, aby aktualizacja nie usuwała poprzednich projektów.
 const storageKey='drop_lab_dev_v60_ai_isolated';
 let data=blank(),busy=false,selected=null,stagedValue='',stagedStatus='confirmed',helpOpen=false,toastTimeout=null,summaryOpen=false;
+// Finalization is persisted with the active project. No cloud archive exists yet.
+function isProjectFinalized(){return !!data.finalizedAt;}
+function showFinishDialog(){
+  const overlay=$('#dl-finish-overlay');overlay.hidden=false;
+  $('#mode-status').textContent='Projekt ukończony · tylko odczyt';
+  $('#dl-finish-download').focus();
+}
+function finalizeReport(){
+  if(!isDeepReady())return false;
+  if(!data.finalizedAt){
+    data.finalizedAt=new Date().toISOString();
+    delete data.finalPdfDownloadedAt; // Only the finished 11-stage report qualifies as downloaded.
+    data.activeStage=11;
+    if(!persist()) {delete data.finalizedAt;notify('Nie udało się zapisać zakończenia projektu.');return false;}
+  }
+  showFinishDialog();return true;
+}
+// Modal permanently guards the completed project against normal UI edits.
+for(const kind of ['click','input','change','submit']){
+ document.addEventListener(kind,event=>{
+  if(!isProjectFinalized())return;
+  if(event.target.closest?.('#dl-finish-overlay'))return;
+  event.preventDefault();event.stopImmediatePropagation();
+ },true);
+}
+document.addEventListener('keydown',event=>{
+ if(!isProjectFinalized()||$('#dl-finish-overlay').hidden)return;
+ if(event.key==='Escape'){event.preventDefault();event.stopImmediatePropagation();}
+ if(event.key==='Tab'){
+   const buttons=[...$('#dl-finish-overlay').querySelectorAll('button:not([disabled])')];
+   if(!buttons.length)return;
+   const i=buttons.indexOf(document.activeElement),next=i<0?0:(i+(event.shiftKey?-1:1)+buttons.length)%buttons.length;
+   event.preventDefault();buttons[next].focus();
+ }
+},true);
+
 let mapHasRendered=false,renderedMapIds=new Set(),mapSequence=0,mapActivityTimeout=null;
 let ideaBackendMode='offline',ideaBackendAvailable=false,ideaAiPending=false,ideaAiError='';
 async function checkIdeaBackend(){
@@ -1242,7 +1309,7 @@ async function checkIdeaBackend(){
 const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)').matches;
 function trace(action,detail={}){data.updatedAt=new Date().toISOString();data.events.push({at:data.updatedAt,action,...detail});if(data.events.length>300)data.events.shift();}
 function notify(msg){let el=$('#toast');el.textContent=msg;el.classList.add('show');clearTimeout(toastTimeout);toastTimeout=setTimeout(()=>el.classList.remove('show'),3400);}
-function persist(){try{localStorage.setItem(storageKey,JSON.stringify(data));return true;}catch{notify('Nie udało się zapisać projektu w przeglądarce — użyj Eksport.');return false;}}
+function persist(){try{localStorage.setItem(storageKey,JSON.stringify(data));return true;}catch{notify('Nie udało się zapisać projektu w przeglądarce. Sprawdź dostępną pamięć.');return false;}}
 function load(){try{const raw=localStorage.getItem(storageKey);if(!raw)return;const o=JSON.parse(raw);if(o?.version==='2.2'&&Array.isArray(o.questions)&&o.answers&&typeof o.answers==='object'){data=o;const existingActive=data.questions.filter(q=>q.status!=='archived').length;data.aiTargetCount=Math.min(80,Math.max(20,Number(data.aiTargetCount)||20,20+5*Math.ceil(Math.max(0,existingActive-20)/5)));data.aiQuestionFinished=false;reconcile(false);}}catch{notify('Nie udało się odczytać wcześniejszego zapisu.');}}
 const getAnswer=id=>data.answers[id]?.value??'';
 function category(){
@@ -1393,7 +1460,7 @@ function saveAnswer(id,value,infoStatus){const wasApproved=data.stageApproved;if
  else notify(wasApproved?'Wprowadzono zmianę — etap wymaga ponownego zatwierdzenia.':old?'Zapisano aktualizację.':'Zapisano odpowiedź.');
  return result;
 }
-function reset(){currentView='idea';$('#autopilot-view').hidden=true;$('.content').hidden=false;$('#market-view').hidden=true;$('#model-view').hidden=true;$('#product-preview').hidden=true;$('#brand-preview').hidden=true;$('#brand-showcase').hidden=true;$('#marketing-preview').hidden=true;$('#finance-preview').hidden=true;$('#launch-preview').hidden=true;$('#final-blueprint-preview').hidden=true;data=blank();resetMapTimeline();selected=null;helpOpen=false;stagedValue='';stagedStatus='confirmed';closeSummary();persist();render();notify('Utworzono nowy projekt.');}
+function reset(){if(isProjectFinalized()){showFinishDialog();return;}currentView='idea';$('#autopilot-view').hidden=true;$('.content').hidden=false;$('#market-view').hidden=true;$('#model-view').hidden=true;$('#product-preview').hidden=true;$('#brand-preview').hidden=true;$('#brand-showcase').hidden=true;$('#marketing-preview').hidden=true;$('#finance-preview').hidden=true;$('#launch-preview').hidden=true;$('#final-blueprint-preview').hidden=true;data=blank();resetMapTimeline();selected=null;helpOpen=false;stagedValue='';stagedStatus='confirmed';closeSummary();persist();render();notify('Utworzono nowy projekt.');}
 function run(fn){if(busy)return;busy=true;$('#busy-cover').classList.add('show');try{fn();render();}catch(e){notify('Błąd: '+(e?.message||e));}finally{busy=false;$('#busy-cover').classList.remove('show');}}
 function syncSelection(){const qs=activeQuestions();const allowed=q=>Boolean(data.answers[q.id])||getVisibleQuestions().some(x=>x.id===q.id);
  if(selected&&!qs.some(q=>q.id===selected&&allowed(q)))selected=null;
@@ -1401,7 +1468,7 @@ function syncSelection(){const qs=activeQuestions();const allowed=q=>Boolean(dat
  if(selected)syncStaged();}
 let lastStageId='';
 function syncStaged(){if(!selected)return;if(lastStageId!==selected){stagedValue=getAnswer(selected);stagedStatus=data.answers[selected]?.informationStatus||'confirmed';lastStageId=selected;}}
-function setQuestion(id){const item=activeQuestions().find(q=>q.id===id);if(!item)return;
+function setQuestion(id){if(isProjectFinalized()){showFinishDialog();return;}const item=activeQuestions().find(q=>q.id===id);if(!item)return;
  if(!data.answers[id]&&!getVisibleQuestions().some(q=>q.id===id)){notify('Najpierw odpowiedz na aktywne pytania.');return;}
  selected=id;lastStageId='';syncStaged();helpOpen=false;render();focusMapNode(id);
  if(innerWidth<1020)$('#question-panel').scrollIntoView({behavior:reducedMotion?'instant':'smooth',block:'start'});
@@ -1608,9 +1675,9 @@ function startNetwork(){const canvas=$('#network-canvas'),ctx=canvas.getContext(
 // exposed strictly for local UI smoke tests; does not store secrets.
 window.DROP_LAB_TEST={getState:()=>JSON.parse(JSON.stringify(data)),generateNext,generateExtra,saveAnswer,score:scored,blueprint};
 $('#stage-summary-btn').addEventListener('click',showSummary);
-$('#export-btn').addEventListener('click',exportProject);
-$('#import-btn').addEventListener('click',()=>$('#import-file').click());
-$('#import-file').addEventListener('change',e=>{importProject(e.target.files?.[0]);e.target.value='';});
+
+
+
 $('#summary-close').addEventListener('click',closeSummary);
 $('#summary-overlay').addEventListener('click',event=>{if(event.target.id==='summary-overlay')closeSummary();});
 document.addEventListener('keydown',event=>{if(event.key==='Escape'&&summaryOpen)closeSummary();});
@@ -1659,7 +1726,7 @@ function initMarketFields(){const m=getMarket();if(!m.scope)m.scope=marketInferr
  $('#market-scope').value=m.scope||'';$('#market-region').value=m.region||'';
 }
 function marketScopeLabel(){return ({local:'Lokalny',national:'Polska',international:'Międzynarodowy',unknown:'Do ustalenia'})[getMarket().scope]||'Do ustalenia';}
-function enterStage(index){
+function enterStage(index){if(isProjectFinalized()){showFinishDialog();return;}
  if(index===0){data.activeStage=0;persist();currentView='idea';$('#model-view').hidden=true;$('#market-view').hidden=true;$('#product-preview').hidden=true;$('#brand-preview').hidden=true;$('#brand-showcase').hidden=true;$('#marketing-preview').hidden=true;$('#finance-preview').hidden=true;$('#launch-preview').hidden=true;$('#final-blueprint-preview').hidden=true;$('#autopilot-view').hidden=true;$('.content').hidden=false;$('.breadcrumb strong').textContent='Idea Discovery';$('.breadcrumb').lastElementChild.textContent='Mapa projektu';render();scrollTo({top:0,behavior:'smooth'});return;}
  if(index===1){if(!data.stageApproved){notify('Najpierw zatwierdź IDEA DISCOVERY.');return;}data.activeStage=1;persist();currentView='market';$('#autopilot-view').hidden=true;$('.content').hidden=true;$('#model-view').hidden=true;$('#product-preview').hidden=true;$('#brand-preview').hidden=true;$('#brand-showcase').hidden=true;$('#marketing-preview').hidden=true;$('#finance-preview').hidden=true;$('#launch-preview').hidden=true;$('#final-blueprint-preview').hidden=true;$('#market-view').hidden=false;$('.breadcrumb strong').textContent='Market Intelligence';$('.breadcrumb').lastElementChild.textContent='Analiza rynku';initMarketFields();renderMarket();renderStages();scrollTo({top:0,behavior:'smooth'});return;}
  if(index===2){enterModel();return;}
@@ -1768,7 +1835,7 @@ function approveMarket(){
 }
 function onMarketInput(){const m=getMarket();m.scope=$('#market-scope').value;m.region=$('#market-region').value.trim();if(m.analysis){m.needsRefresh=true;m.approved=false;}persist();renderMarket();}
 $('#market-scope').addEventListener('change',onMarketInput);$('#market-region').addEventListener('change',onMarketInput);
-$('#market-run').addEventListener('click',beginMarketAnalysis);$('#market-return').addEventListener('click',()=>enterStage(0));$('#market-approve').addEventListener('click',approveMarket);$('#market-export').addEventListener('click',exportProject);
+$('#market-run').addEventListener('click',beginMarketAnalysis);$('#market-return').addEventListener('click',()=>enterStage(0));$('#market-approve').addEventListener('click',approveMarket);
 document.querySelectorAll('[data-market-tab]').forEach(b=>b.addEventListener('click',()=>{if(!getMarket().analysis)return;marketTab=b.dataset.marketTab;renderMarketReport();}));
 window.DROP_LAB_MARKET_TEST={getState:()=>JSON.parse(JSON.stringify(getMarket())),enter:()=>enterStage(1),run:beginMarketAnalysis,approve:approveMarket};
 
@@ -2336,8 +2403,8 @@ $('#ms-daygrid').addEventListener('click',e=>{const b=e.target.closest('[data-ms
 $('#ms-day-detail').addEventListener('click',e=>{const b=e.target.closest('[data-ms-open-asset]');if(!b)return;msAssetCard(Number(b.dataset.msOpenAsset));msShowTab('assets');});
 $('.ms-nav').addEventListener('click',e=>{const b=e.target.closest('[data-ms-tab]');if(b)msShowTab(b.dataset.msTab);});
 $('#ms-assets-nav').addEventListener('click',e=>{const b=e.target.closest('[data-ms-asset]');if(b)msAssetCard(Number(b.dataset.msAsset));});
-$('#ms-script').addEventListener('click',e=>{if(!e.target.closest('#ms-copy-asset'))return;const slot=getMarketing().plan?.slots[msAsset];if(!slot)return;const text=`Dzień ${slot.day}${slot.time?' · '+slot.time:''} · ${slot.channel}\n${slot.topic}\n\nSCENARIUSZ\n${slot.script}\n\nTEKST PUBLIKACJI\n${slot.caption}\n\nCTA\n${slot.cta}\n\nGRAFIKA\n${slot.visual}`;if(navigator.clipboard?.writeText)navigator.clipboard.writeText(text).then(()=>notify('Skopiowano treść do schowka.')).catch(()=>notify('Nie można skopiować w tej przeglądarce.'));else notify('Schowek jest niedostępny — użyj eksportu JSON.');});
-$('#ms-back-brand').addEventListener('click',()=>{msContinueToFinance=false;enterBrandPreview();});$('#ms-next').addEventListener('click',enterFinancePreview);$('#ms-export').addEventListener('click',exportProject);
+$('#ms-script').addEventListener('click',e=>{if(!e.target.closest('#ms-copy-asset'))return;const slot=getMarketing().plan?.slots[msAsset];if(!slot)return;const text=`Dzień ${slot.day}${slot.time?' · '+slot.time:''} · ${slot.channel}\n${slot.topic}\n\nSCENARIUSZ\n${slot.script}\n\nTEKST PUBLIKACJI\n${slot.caption}\n\nCTA\n${slot.cta}\n\nGRAFIKA\n${slot.visual}`;if(navigator.clipboard?.writeText)navigator.clipboard.writeText(text).then(()=>notify('Skopiowano treść do schowka.')).catch(()=>notify('Nie można skopiować w tej przeglądarce.'));else notify('Schowek jest niedostępny w tej przeglądarce.');});
+$('#ms-back-brand').addEventListener('click',()=>{msContinueToFinance=false;enterBrandPreview();});$('#ms-next').addEventListener('click',enterFinancePreview);
 window.DROP_LAB_MARKETING_TEST={enter:enterMarketingPreview,generate:prepareMarketing,getState:()=>JSON.parse(JSON.stringify(getMarketing())),isReady:isMarketingReady,chooseDay:msDayCard,showTab:msShowTab};
 let bdAiBusy=false,bdAiError='';
 async function beginBrandAI(){
@@ -2409,11 +2476,11 @@ $('#pd-save-edit').addEventListener('click',saveProductEdit);
 $('#pd-tasks').addEventListener('click',e=>{const el=e.target.closest('[data-pd-task]');if(!el)return;const idx=el.dataset.pdTask;const p=getProduct();p.tasks[idx]=!p.tasks[idx];trace('stage_4_task_toggled',{task:Number(idx),done:p.tasks[idx]});persist();renderProduct();});
 $('#pd-approve').addEventListener('click',approveProduct);
 $('#brand-back-product').addEventListener('click',()=>enterStage(3));
-$('#brand-export').addEventListener('click',exportProject);
+
 window.DROP_LAB_PRODUCT_TEST={getState:()=>JSON.parse(JSON.stringify(getProduct())),enter:enterProductDevelopment,generate:createProductDemo,generateAI:beginProductAI,approve:approveProduct,stale:isProductStale};
 $('#model-adjust').addEventListener('click',()=>{modelAdvancedOpen=!modelAdvancedOpen;renderModelSimple();if(modelAdvancedOpen)$('#model-advanced').scrollIntoView({behavior:reducedMotion?'instant':'smooth',block:'nearest'});});
 $('#product-back-model').addEventListener('click',()=>enterStage(2));
-$('#product-export').addEventListener('click',exportProject);
+
 $('#model-generate').addEventListener('click',()=>{
  const m=getModel();if(modelAiBusy)return;if(m.generated&&Object.values(m.edited||{}).some(Boolean)&&!confirm('Odświeżenie zastąpi ręczne zmiany w sześciu sekcjach. Zachowasz informacje o zasobach i budżecie. Kontynuować?'))return;
  if(ideaBackendMode==='gemini')void beginModelAI();else beginModelDemo();
@@ -2422,7 +2489,7 @@ $('#model-back').addEventListener('click',()=>enterStage(1));
 $('#model-assets').addEventListener('input',e=>modelUpdateContext('assets',e.target.value));
 $('#model-budget').addEventListener('input',e=>modelUpdateContext('budget',e.target.value));
 $('#model-team').addEventListener('change',e=>{modelUpdateContext('team',e.target.value);renderModelSummary();});
-$('#model-export').addEventListener('click',exportProject);$('#model-approve').addEventListener('click',approveModel);
+$('#model-approve').addEventListener('click',approveModel);
 window.DROP_LAB_MODEL_TEST={getState:()=>JSON.parse(JSON.stringify(getModel())),enter:enterModel,generate:beginModelDemo,approve:approveModel,select:modelApplyVariant,source:modelChangeSource,edit:modelEditComponent};
 
 
@@ -2670,7 +2737,7 @@ function enterLaunchPreview(){
  const changed=blPrepare();$('#bl-output').hidden=false;blRender();renderStages();
  if(changed){$('#bl-loading').hidden=false;$('#bl-output').hidden=true;const steps=[['Dopasowanie planu demonstracyjnego',24],['Ustalanie kolejności działań',54],['Lista kontrolna i zasoby',80],['Zapis planu',100]];let i=0;const next=()=>{if(run!==blRunId||currentView!=='launch')return;const [label,progress]=steps[i++];$('#bl-loading-title').textContent=label;$('#bl-loading-bar').style.width=progress+'%';if(i<steps.length)setTimeout(next,reducedMotion?10:220);else setTimeout(()=>{if(run!==blRunId||currentView!=='launch')return;$('#bl-loading').hidden=true;$('#bl-output').hidden=false;blRender();},reducedMotion?10:170);};next();}
 }
-function enterBlueprintPreview(){if(!isLaunchReady()){notify('Najpierw przygotuj aktualny BUSINESS LAUNCH.');return;}
+function enterBlueprintPreview(){if(isProjectFinalized()){showFinishDialog();return;}if(!isDeepReady()){notify('Najpierw ukończ automatyczne etapy 09–11.');enterAutopilot(false);return;}
  ++msRunId;++fpRunId;++blRunId;data.activeStage=8;persist();currentView='finalblueprint';$('#autopilot-view').hidden=true;$('.content').hidden=true;$('#market-view').hidden=true;$('#model-view').hidden=true;$('#product-preview').hidden=true;$('#brand-preview').hidden=true;$('#brand-showcase').hidden=true;$('#marketing-preview').hidden=true;$('#finance-preview').hidden=true;$('#launch-preview').hidden=true;$('#final-blueprint-preview').hidden=false;$('.breadcrumb strong').textContent='Business Blueprint';$('.breadcrumb').lastElementChild.textContent='Podsumowanie jedenastu etapów';$('#mode-status').textContent=getLaunch().mode==='gemini'?'11 etapów · plan AI':'11 etapów · demo';
  const plan=getLaunch().plan;$('#bl-final-intro').textContent=`Projekt: ${plan.brandName}. Obszar: ${plan.region}. Opracowano kompletny plan z audytem, wariantami ulepszeń i instrukcją wdrożenia. Gotowy do raportu Premium A4.`;
  const sections=stages.map(x=>x[0]);
@@ -2678,9 +2745,9 @@ function enterBlueprintPreview(){if(!isLaunchReady()){notify('Najpierw przygotuj
 }
 $('.bl-tabs').addEventListener('click',e=>{const b=e.target.closest('[data-bl-tab]');if(b)blShowTab(b.dataset.blTab);});
 $('#bl-final').addEventListener('click',enterBlueprintPreview);
-$('#bl-final-back').addEventListener('click',enterLaunchPreview);
-$('#bl-final-export').addEventListener('click',exportProject);
-$('#bl-final-new-project').addEventListener('click',()=>{if(!confirm('Utworzyć nowy projekt? Bieżące odpowiedzi i gotowe analizy zostaną usunięte z tej przeglądarki. Jeśli chcesz je zachować, najpierw pobierz kopię JSON.'))return;localStorage.removeItem(storageKey);location.assign('/');});
+
+
+
 
 let reportPrintBusy=false;
 let directPdfEnabled=true;
@@ -2692,10 +2759,9 @@ function blueprintReportSource(){
   marketing:getMarketing(),finance:getFinance(),launch:getLaunch(),deepStages:data.deepStages||{}
  };
 }
-async function downloadBlueprintPDF(){
- if(reportPrintBusy)return;
- if(!isLaunchReady()){notify('Najpierw dokończ aktualny etap BUSINESS LAUNCH.');return;}
- const button=$('#bl-final-pdf'),status=$('#bl-final-pdf-status');
+async function downloadBlueprintPDF(button=$('#bl-final-pdf'),status=$('#bl-final-pdf-status')){
+ if(reportPrintBusy)return false;
+ if(!isLaunchReady()){notify('Najpierw dokończ aktualny etap BUSINESS LAUNCH.');return false;}
  reportPrintBusy=true;button.disabled=true;button.textContent='Przygotowywanie PDF…';
  status.textContent='Tworzenie gotowego PDF bezpośrednio na Twoim komputerze…';
  try{
@@ -2714,12 +2780,13 @@ async function downloadBlueprintPDF(){
   a.href=file;a.download='DROP_LAB_Complete_Business_Blueprint.pdf';document.body.appendChild(a);a.click();a.remove();
   setTimeout(()=>URL.revokeObjectURL(file),60000);
   status.textContent=`Gotowy PDF (${(blob.size/1024).toFixed(0)} KB) został przekazany do pobrania. Otwórz plik z folderu Pobrane.`;
-  trace('premium_report_pdf_downloaded',{sourceStages:11,bytes:blob.size});persist();
+  data.finalPdfDownloadedAt=new Date().toISOString();trace('premium_report_pdf_downloaded',{sourceStages:11,bytes:blob.size});persist();
+  return true;
  }catch(err){
   const message=String(err?.message||err);
   status.textContent=`Nie udało się pobrać PDF: ${message}. Możesz też użyć „Podgląd A4 / drukowanie”.`;
-  notify('Eksport PDF: '+message.slice(0,150));
- }finally{reportPrintBusy=false;button.disabled=false;button.textContent='↧ Pobierz gotowy PDF';}
+  notify('Eksport PDF: '+message.slice(0,150));return false;
+ }finally{reportPrintBusy=false;button.disabled=false;button.textContent=button.id==='dl-finish-download'?'↧ Pobierz':'↧ Pobierz gotowy PDF';}
 }
 async function openBlueprintReport(){
  if(!isLaunchReady()){notify('Najpierw dokończ aktualny etap BUSINESS LAUNCH.');return;}
@@ -2735,7 +2802,23 @@ async function openBlueprintReport(){
   notify('Nie udało się przygotować podglądu PDF: '+String(err?.message||err).slice(0,120));
  }
 }
-$('#bl-final-pdf').addEventListener('click',downloadBlueprintPDF);
+$('#bl-final-pdf').addEventListener('click',()=>void downloadBlueprintPDF());
+$('#dl-finish-download').addEventListener('click',()=>void downloadBlueprintPDF($('#dl-finish-download'),$('#dl-finish-status')));
+$('#dl-finish-new').addEventListener('click',async()=>{
+ if(!isProjectFinalized())return;
+ const status=$('#dl-finish-status'),button=$('#dl-finish-new');
+ if(!data.finalPdfDownloadedAt){
+  status.textContent='Najpierw pobierz gotowy PDF — kopie w chmurze będą dostępne dopiero w przyszłej wersji.';
+  const ok=await downloadBlueprintPDF($('#dl-finish-download'),status);
+  if(!ok)return;
+ }
+ if(!confirm('Utworzyć nowy projekt? Ten ukończony projekt nie jest jeszcze zapisany w chmurze. Bieżący zapis w przeglądarce zostanie zastąpiony. Sprawdź, czy PDF znajduje się w folderze Pobrane.'))return;
+ button.disabled=true;
+ localStorage.removeItem(storageKey);
+ location.assign('/');
+});
+window.DROP_LAB_FINISH_TEST={isFinalized:isProjectFinalized,finalize:finalizeReport};
+
 $('#bl-final-preview').addEventListener('click',openBlueprintReport);
 window.DROP_LAB_PDF_TEST={open:openBlueprintReport,download:downloadBlueprintPDF,isReady:isLaunchReady};
 
@@ -2743,7 +2826,7 @@ $('#bl-retry').addEventListener('click',()=>{if(!blApiBusy&&ideaBackendMode==='g
 window.DROP_LAB_LAUNCH_TEST={enter:enterLaunchPreview,generate:blPrepare,getState:()=>JSON.parse(JSON.stringify(getLaunch())),isReady:isLaunchReady,final:enterBlueprintPreview,context:blContext};
 $('.fp-scenario-switch').addEventListener('click',e=>{const b=e.target.closest('[data-fp-scenario]');if(!b||!fpScenarios[b.dataset.fpScenario])return;fpScenario=b.dataset.fpScenario;fpRender();});
 $('.fp-tabs').addEventListener('click',e=>{const b=e.target.closest('[data-fp-tab]');if(b)fpShowTab(b.dataset.fpTab);});
-$('#fp-next').addEventListener('click',enterLaunchPreview);$('#fp-back').addEventListener('click',enterMarketingPreview);$('#fp-export').addEventListener('click',exportProject);$('#launch-back').addEventListener('click',enterFinancePreview);$('#launch-export').addEventListener('click',exportProject);
+$('#fp-next').addEventListener('click',enterLaunchPreview);$('#fp-back').addEventListener('click',enterMarketingPreview);$('#launch-back').addEventListener('click',enterFinancePreview);
 window.DROP_LAB_FINANCE_TEST={enter:enterFinancePreview,generate:fpPrepare,getState:()=>JSON.parse(JSON.stringify(getFinance())),isReady:isFinancialReady,chooseScenario:key=>{fpScenario=key;fpRender();},compute:fpCompute};
 
 
@@ -2785,7 +2868,7 @@ function drawAutopilot(){const completed=autoCount();$('#dl-auto-count').textCon
   return `<article class="dl-auto-result"><small>0${i+9} / ${escapeHtml(autoNames[i+3])}</small><h3>${escapeHtml(r.headline)}</h3><p>${escapeHtml(r.summary)}</p><details><summary>Zobacz szczegóły ↘</summary>${rows}</details></article>`;
  }).join('');$('#dl-auto-results').hidden=!isDeepReady();
  renderStages();}
-function enterAutopilot(start=false,focus=null){
+function enterAutopilot(start=false,focus=null){if(isProjectFinalized()){showFinishDialog();return;}
  if(!getBrand().approved||isBrandStale()){notify('Najpierw zatwierdź markę w etapie 05.');return;}
  currentView='autopilot';data.activeStage=8+autoCount();persist();
  for(const id of ['.content','#market-view','#model-view','#product-preview','#brand-preview','#brand-showcase','#marketing-preview','#finance-preview','#launch-preview','#final-blueprint-preview'])$(id).hidden=true;
@@ -2796,7 +2879,7 @@ function enterAutopilot(start=false,focus=null){
  if(start&&!autoBusy)void runAutopilot();
 }
 async function autoPost(url,context){const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(context),signal:AbortSignal.timeout(240000)});const data=await r.json().catch(()=>({}));if(!r.ok)throw Error(data.error||'Serwer nie zwrócił poprawnego wyniku.');return data;}
-async function runAutopilot(){
+async function runAutopilot(){if(isProjectFinalized())return;
  if(autoBusy||!getBrand().approved)return;
  if(ideaBackendMode!=='gemini'){$('#dl-auto-error').textContent='Tryb AI jest nieaktywny. Sprawdź GEMINI_API_KEY w ustawieniach serwera.';$('#dl-auto-error').hidden=false;return;}
  autoBusy=true;$('#dl-auto-error').hidden=true;let active=-1;
@@ -2827,7 +2910,7 @@ async function runAutopilot(){
    }
    persist();drawAutopilot();
   }
-  if(isDeepReady()){$('#dl-auto-current').textContent='11 etapów gotowych. Możesz otworzyć raport.';}
+  if(isDeepReady()){$('#dl-auto-current').textContent='11 etapów gotowych. Raport jest przygotowany.';finalizeReport();}
  }catch(e){$('#dl-auto-error').textContent='Etap '+String(active+6).padStart(2,'0')+': '+String(e?.message||e).slice(0,350)+' Ukończone analizy są zapisane — możesz wznowić bez ich ponownego generowania.';$('#dl-auto-error').hidden=false;}
  finally{autoBusy=false;drawAutopilot();}
 }
@@ -2841,7 +2924,7 @@ function init(){load();
  // Istniejące zapisy z v4.4: jeśli seria była ukończona i wymagała
  // kliknięcia „Odkryj”, teraz rozwijamy ją automatycznie po wczytaniu.
  // Nie włączaj szablonów przed sprawdzeniem dostępności lokalnego serwera AI.
- renderStages();startNetwork();syncSelection();render();if(data.stageApproved&&data.activeStage>=8&&getBrand().approved&&!isBrandStale()){if(isDeepReady())enterBlueprintPreview();else enterAutopilot(false);}else if(data.stageApproved&&data.activeStage===7&&isFinancialReady())enterStage(7);else if(data.stageApproved&&data.activeStage===6&&isMarketingReady())enterStage(6);else if(data.stageApproved&&data.activeStage===5&&getBrand().approved&&!isBrandStale())enterStage(5);else if(data.stageApproved&&data.activeStage===4&&getProduct().approved&&!isProductStale()){enterStage(4);}else if(data.stageApproved&&data.activeStage===3&&getModel().approved&&!isModelStale())enterStage(3);else if(data.stageApproved&&data.activeStage===2&&isMarketReady())enterStage(2);else if(data.stageApproved&&data.activeStage>=1)enterStage(1);else if(data.stageApproved)notify('IDEA DISCOVERY jest zatwierdzony — możesz otworzyć MARKET INTELLIGENCE.');}
+ renderStages();startNetwork();syncSelection();render();if(isProjectFinalized()){showFinishDialog();return;}if(data.stageApproved&&data.activeStage>=8&&getBrand().approved&&!isBrandStale()){if(isDeepReady())finalizeReport();else enterAutopilot(false);}else if(data.stageApproved&&data.activeStage===7&&isFinancialReady())enterStage(7);else if(data.stageApproved&&data.activeStage===6&&isMarketingReady())enterStage(6);else if(data.stageApproved&&data.activeStage===5&&getBrand().approved&&!isBrandStale())enterStage(5);else if(data.stageApproved&&data.activeStage===4&&getProduct().approved&&!isProductStale()){enterStage(4);}else if(data.stageApproved&&data.activeStage===3&&getModel().approved&&!isModelStale())enterStage(3);else if(data.stageApproved&&data.activeStage===2&&isMarketReady())enterStage(2);else if(data.stageApproved&&data.activeStage>=1)enterStage(1);else if(data.stageApproved)notify('IDEA DISCOVERY jest zatwierdzony — możesz otworzyć MARKET INTELLIGENCE.');}
 init();
 void checkIdeaBackend();
 })();

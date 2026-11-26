@@ -1,0 +1,23 @@
+DROP LAB v4.6 — ZAKOŃCZENIE PROJEKTU
+
+Zmiany interfejsu:
+- Po pomyślnym ukończeniu etapu 11 automatycznie pojawia się centralne okno „Twój raport jest gotowy”.
+- Okno ma dwa przyciski: „Pobierz” oraz „Utwórz nowy projekt”.
+- Po ukończeniu etapu 11 projekt jest blokowany do edycji. Stan blokady pozostaje po odświeżeniu.
+- Z interfejsu usunięto przyciski Import/Eksport/Kopia projektu JSON.
+- Nie dodano jeszcze zakładki „Moje projekty”, kont użytkowników ani zewnętrznej bazy danych.
+- Przycisk „Utwórz nowy projekt” pobiera najpierw finalny PDF (jeśli dotąd nie został pobrany),
+  następnie wymaga potwierdzenia wyczyszczenia lokalnego zapisu. Sprawdź folder Pobrane.
+
+INSTALACJA NA GITHUB + RENDER:
+- Jeśli masz działającą wersję v4.5.3: wystarczy podmienić plik index.html w repozytorium i wykonać Commit.
+- Jeżeli potrzebujesz pełnej kopii: wgraj zawartość ZIP bezpośrednio do katalogu repozytorium.
+- Nie usuwaj istniejącego projektu ani usługi Render. Po commit wykonaj Deploy latest commit, jeżeli deploy nie ruszy automatycznie.
+- Nie ma nowych zmiennych .env, nie zmieniaj kluczy API.
+- Przed testem wypełnij cały projekt i ukończ etap 11; wyświetli się nowy ekran końcowy.
+
+WAŻNE DLA TESTÓW:
+- Zapis działa na razie w lokalnym localStorage, nie jest synchronizowany między urządzeniami.
+- Po kliknięciu „Utwórz nowy projekt” poprzednie dane na tym urządzeniu zostają zastąpione.
+- Nie wdrażaj publicznej sprzedaży jako gotowej usługi kont klientów przed dodaniem bazy i autoryzacji.
+- Testy automatyczne silnika i PDF przeszły. Test przeglądarkowy nie mógł zostać zakończony w środowisku testowym.
