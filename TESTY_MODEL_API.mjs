@@ -7,7 +7,14 @@ process.env.DROP_LAB_MAX_CALLS='3';
 const nativeFetch=globalThis.fetch;
 const base={project:{answers:{idea_description:{value:'Chcę otworzyć piekarnię z chlebem na zakwasie.'}}},market:{approved:true,scope:'local',region:'Lublin',report:{research:{summary:'Świeżość chleba'},customer:{summary:'Mieszkańcy'},opportunity:{summary:'Przedsprzedaż'},swot:{strengths:['Lokalność'],weaknesses:['Zapas'],opportunities:['Zamówienia'],threats:['Straty']}}},assets:'',budget:'',team:'unknown'};
 const keys=['revenue','pricing','costs','channels','operations','resources'];
-const v=i=>Object.fromEntries(keys.map(k=>[k,`${k}: produkcja i sprzedaż chleba w piekarni, świeżość oraz lokalny rynek. ${i}`]));
+const v=i=>Object.fromEntries(keys.map(k=>[k,{
+ revenue:'Sprzedaż chleba przez zamówienia i w lokalu piekarni.',
+ pricing:'Cena na podstawie zużytej mąki, opakowań i strat produkcyjnych.',
+ costs:['','Koszt mąki i zużycie własnego pieca przy krótkich partiach.','Koszt dodatkowej zmiany pieczenia i opakowań do zamówień.','Koszt zapasów i koordynowania większej liczby punktów odbioru.'][i],
+ channels:['','Odbiór w piekarni po telefonicznym zamówieniu bochenka.','Odbiór w lokalu oraz zamówienie przez formularz internetowy.','Odbiór w lokalu i sieć partnerskich punktów wydawania chleba.'][i],
+ operations:['','Mały poranny wypiek i odbiór osobisty w piekarni.','Dwie partie wypieku i podział chleba na wcześniejsze rezerwacje.','Planowanie większej produkcji i koordynowanie zewnętrznych odbiorów.'][i],
+ resources:['','Założyciel używa posiadanego pieca i sam obsługuje odbiór.','Założyciel i warunkowe wsparcie przy wydawaniu zamówień.','Partnerzy odbioru i dodatkowa obsługa po weryfikacji popytu.'][i]
+ }[k]]));
 const report={recommended:'standard',reason:'Klient szuka rozsądnego kompromisu między kosztami a codzienną sprzedażą pieczywa w lokalnej piekarni.',assumptions:['Lokalizacja i wydatki na urządzenia nie zostały jeszcze sprawdzone.'],variants:{minimal:v(1),standard:v(2),ambitious:v(3)}};
 let realCalls=0,bad=false;
 globalThis.fetch=async(url,options={})=>{

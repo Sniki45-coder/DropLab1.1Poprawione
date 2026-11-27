@@ -9,6 +9,76 @@ const wordCount=s=>String(s||'').trim().split(/\s+/).filter(Boolean).length;
 const noise=new Set('jak jaki jaka jakie czy to co jest ma na dla o do z ze w we i a ale nie byc bedzie chcesz planujesz twoj twoja twoje swoja swoich ktory które przez gdy gdzie'.split(' '));
 function terms(prompt){return new Set(norm(prompt).normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9 ]/g,' ').split(' ').filter(w=>w.length>=3&&!noise.has(w)));}
 function similar(a,b){const x=terms(a),y=terms(b);if(!x.size||!y.size)return false;const shared=[...x].filter(w=>y.has(w)).length;return shared>=4 && shared/Math.min(x.size,y.size)>=0.84;}
+// Wewnętrzny brief dla AI: fakty pochodzą tylko z odpowiedzi klienta.
+// Nie dodajemy pól do wynikowego JSON, interfejsu ani PDF.
+const ascii=v=>norm(v).normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/ł/g,'l');
+const unknownValue=v=>/^(?:do ustalenia|jeszcze nie wiem|nie wiem|nie dotyczy|brak danych|nieokreslone|nieokreslony)(?:[.!?])?$/.test(ascii(v));
+const briefFields={
+  idea_business_type:'model działalności',idea_industry:'branża',idea_maturity:'etap pomysłu',idea_description:'opis pomysłu',
+  target_customer:'odbiorca',customer_problem:'potrzeba klienta',first_offer:'pierwsza oferta',target_market:'rynek',
+  starting_budget:'budżet na start',existing_resources:'posiadane zasoby',team_plan:'realizacja',start_timing:'termin startu',
+  physical_location:'lokalizacja',online_channel:'kanał online',biggest_uncertainty:'największa niewiadoma'
+};
+// Rozpoznajemy tylko jednoznaczne, zadeklarowane konflikty. Nie szacujemy kosztów branży.
+function budgetCeiling(value){
+  const t=ascii(value).replace(/[\u00a0\u202f]/g,' ').replace(/\s+/g,' ');
+  if(/0\s*[–-]\s*1\s*000|0\s*[–-]\s*1000/.test(t))return 1000;
+  if(/1\s*000\s*[–-]\s*5\s*000|1000\s*[–-]\s*5000/.test(t))return 5000;
+  if(/5\s*000\s*[–-]\s*20\s*000|5000\s*[–-]\s*20000/.test(t))return 20000;
+  return null; // "ponad 20 000" nie ma górnej granicy.
+}
+function explicitStartingRequirement(text){
+  const source=ascii(text);
+  const expression=/(?:potrzebuj\w*|wymaga\w*|koszt\w*|minimum|minimaln\w*|inwestycj\w*)[^.!?\n]{0,90}?(\d[\d\s.,]{0,12})\s*(tys\.?\s*)?(?:zl|pln)\b/g;
+  let m;
+  while((m=expression.exec(source))!==null){
+    const nearby=source.slice(Math.max(0,m.index-12),Math.min(source.length,m.index+m[0].length+35));
+    if(!/(?:start|uruchom|rozpocz|otwarc|wejsc|inwestycj)/.test(nearby))continue;
+    const digits=m[1].replace(/[\s.,]/g,'');
+    const amount=Number(digits)*(m[2]?1000:1);
+    if(Number.isFinite(amount)&&amount>0&&amount<1e10)return amount;
+  }
+  return null;
+}
+function questionIntent(prompt){
+  const p=ascii(prompt);
+  if(/\b(ile|jaki|jaka|jakim|kwot|wielk)\w*/.test(p)&&/(budzet|kapital|srodk|pieniedz|pieniadz)/.test(p)&&/(start|rozpocz|uruchom|poczatek|przeznacz)/.test(p))return 'startup_budget_amount';
+  if(/\b(kiedy|jak szybko|w jakim terminie)\b/.test(p)&&/(start|uruchom|rozpocz|sprzedaz|dzialalnosc)/.test(p))return 'start_date';
+  if(/\b(jaki|jakiego|jaka|w jakiej)\b/.test(p)&&/(branz|nisz)/.test(p))return 'industry';
+  return null;
+}
+export function buildIdeaBrief(context){
+  const {questions=[],answers={},answerStates={}}=context;
+  const known={},unknown=[],needsReview=[];
+  for(const [id,title] of Object.entries(briefFields)){
+    const value=answers[id];
+    if(value===undefined)continue;
+    if(!value||unknownValue(value)||answerStates[id]==='to_be_determined')unknown.push(id);
+    else if(answerStates[id]==='needs_review')needsReview.push(id);
+    else known[title]={answerId:id,value:value.slice(0,id==='idea_description'?300:180)}; // pełna odpowiedź pozostaje w customer_answers
+  }
+  const possibleConflicts=[];
+  const type=ascii(answers.idea_business_type||'');
+  const description=ascii(answers.idea_description||'');
+  if(answerStates.idea_description==='confirmed'&&answerStates.idea_business_type==='confirmed'&&type==='internetowa'&&/(?:tylko|wylacznie|jedynie)\s+(?:stacjonarnie|offline|na miejscu|w lokalu)/.test(description))
+    possibleConflicts.push({topic:'model działalności',answerIds:['idea_business_type','idea_description'],reason:'wybrano działalność internetową, ale opis wskazuje wyłącznie działanie stacjonarne'});
+  if(answerStates.idea_description==='confirmed'&&answerStates.idea_business_type==='confirmed'&&type==='stacjonarna / fizyczna'&&/(?:tylko|wylacznie|jedynie)\s+(?:online|w internecie|przez internet|zdalnie)/.test(description))
+    possibleConflicts.push({topic:'model działalności',answerIds:['idea_business_type','idea_description'],reason:'wybrano działalność stacjonarną, ale opis wskazuje wyłącznie działanie online'});
+  const ceiling=budgetCeiling(answers.starting_budget||'');
+  if(ceiling!==null && answerStates.starting_budget!=='to_be_determined'){
+    for(const id of ['idea_description','existing_resources','biggest_uncertainty']){
+      if(answerStates[id]!== 'confirmed')continue;
+      const min=explicitStartingRequirement(answers[id]||'');
+      if(min!==null&&min>ceiling){
+        possibleConflicts.push({topic:'budżet na start',answerIds:['starting_budget',id],reason:`zadeklarowany koszt uruchomienia (${min} zł) przekracza maksymalny dostępny budżet (${ceiling} zł)`});
+        break;
+      }
+    }
+  }
+  const alreadyAnsweredTopics=[...new Set(questions.filter(q=>q.status==='answered'&&answers[q.id]&&!unknownValue(answers[q.id])&&answerStates[q.id]!=='to_be_determined').map(q=>questionIntent(q.prompt)).filter(Boolean))];
+  return {known,unknown,needsReview,possibleConflicts,alreadyAnsweredTopics};
+}
+
 export function getContext(project){
   if(!project || typeof project!=='object'||Array.isArray(project))throw Error('Nieprawidłowy projekt.');
   const rawQuestions=Array.isArray(project.questions)?project.questions:[];
@@ -16,18 +86,23 @@ export function getContext(project){
   if(rawQuestions.length>90||Object.keys(rawAnswers).length>100)throw Error('Projekt przekracza dopuszczalny rozmiar.');
   const questions=rawQuestions.filter(q=>q&&typeof q.id==='string'&&typeof q.prompt==='string')
     .map(q=>({id:q.id.slice(0,80),prompt:q.prompt.slice(0,450),kind:String(q.kind||'main').slice(0,16),status:String(q.status||'open').slice(0,20)}));
-  const answers={};const ids=new Set(questions.filter(q=>q.status!=='archived').map(q=>q.id));
+  const answers={},answerStates={};const ids=new Set(questions.filter(q=>q.status!=='archived').map(q=>q.id));
   for(const [id,obj] of Object.entries(rawAnswers)){
     if(!/^[a-z0-9_-]{2,80}$/i.test(id)||!ids.has(id))continue;
     const val=typeof obj==='string'?obj:obj?.value;
-    if(typeof val==='string')answers[id]=val.trim().slice(0,4000);
+    if(typeof val==='string'){answers[id]=val.trim().slice(0,4000);
+      const currentQuestion=questions.find(q=>q.id===id);
+      answerStates[id]=currentQuestion?.status==='needs_review'?'needs_review':obj?.informationStatus==='to_be_determined'?'to_be_determined':'confirmed';
+    }
   }
   if(!INITIAL_IDS.every(id=>answers[id]?.length))throw Error('Najpierw odpowiedz na cztery pytania początkowe.');
   const asked=questions.filter(q=>q.status!=='archived').length;
   const requested=Number(project.aiTargetCount);
   const target=Number.isFinite(requested)?Math.min(MAX_QUESTIONS,Math.max(MIN_QUESTIONS,MIN_QUESTIONS+EXTRA_BATCH*Math.floor((requested-MIN_QUESTIONS)/EXTRA_BATCH))):MIN_QUESTIONS;
   const remaining=Math.max(0,target-asked);
-  return {questions,answers,asked,target,remaining};
+  const context={questions,answers,answerStates,asked,target,remaining};
+  context.internalBrief=buildIdeaBrief(context);
+  return context;
 }
 function normalizeQuestion(value){
   let prompt=String(value||'').replace(/\s+/g,' ').trim();
@@ -54,7 +129,9 @@ export function validateResult(result,context){
     const prompt=normalizeQuestion(q.prompt);
     if(prompt.length<18||prompt.length>360||wordCount(prompt)<4||!prompt.endsWith('?'))
       throw Error(`Pytanie ${i+1} jest niepoprawnie sformułowane. Krótkie, konkretne pytanie po polsku musi kończyć się znakiem zapytania.`);
-    if(previous.some(p=>norm(p)===norm(prompt)||similar(p,prompt)))throw Error(`Pytanie ${i+1} jest zbyt podobne do już zadanego.`);
+    const intent=questionIntent(prompt);
+    if(previous.some(p=>norm(p)===norm(prompt)||similar(p,prompt)||(intent&&intent===questionIntent(p)&&!context.internalBrief?.possibleConflicts?.some(c=>c.topic==='budżet na start'&&intent==='startup_budget_amount'))))
+      throw Error(`Pytanie ${i+1} jest zbyt podobne do już zadanego.`);
     previous.push(prompt);
     const type=['single_choice','open','long_text'].includes(q.type)?q.type:'open';
     const options=type==='single_choice'?[...new Set((Array.isArray(q.options)?q.options:[]).filter(x=>typeof x==='string').map(x=>x.trim()).filter(x=>x.length>=2&&x.length<=100))].slice(0,5):[];
@@ -69,6 +146,7 @@ export function validateResult(result,context){
 export const SYSTEM_PROMPT=`Jesteś modułem IDEA DISCOVERY systemu DROP LAB. Odpowiadasz WYŁĄCZNIE poprawnym obiektem JSON, bez markdownu i dopisków.
 CEL: pomóc osobie bez wiedzy biznesowej zamienić własny pomysł w wyraźną koncepcję firmy. Nie pytaj o rzeczy, które AI może zaplanować za użytkownika.
 PROTOKÓŁ: początkowe cztery pytania są już zapisane. ŁĄCZNIE musi być co najmniej 20 różnych pytań przed ekranem podsumowania. Po 20 klient MOŻE wybrać kolejną serię 5. Dopóki remaining_questions jest dodatnie, ustaw done=false i zwracaj 1–3 nowe pytania; nigdy nie przerywaj przed osiągnięciem celu. Gdy w porcji pozostały 1–2, wygeneruj dokładnie tyle. Nie wolno powtarzać tematów wcześniej wyjaśnionych.
+SYNTEZA (wewnętrzna, bez dodatkowych pól): przed ułożeniem pytań wykorzystaj internal_brief. Jego known zawiera WYŁĄCZNIE potwierdzone deklaracje klienta, unknown to rzeczy do ustalenia, a needsReview to odpowiedzi zmienione i wymagające ponownego potwierdzenia. Nie zamieniaj przypuszczeń w fakty. PossibleConflicts to tylko sygnały możliwych sprzeczności: w pierwszej kolejności wyjaśnij je JEDNYM neutralnym pytaniem, bez sugerowania odpowiedzi. Jeśli odpowiedź została już udzielona, nie pytaj o nią ponownie innymi słowami. Zamiast tego wybieraj pytania, których odpowiedzi rzeczywiście pomogą w późniejszych analizach rynku, finansów i wykonania. Nie zakładaj kraju, budżetu, personelu ani posiadanych zasobów.
 DOPASOWANIE: pytania muszą wynikać z konkretnej branży, wizji i wcześniejszych odpowiedzi. Gdy klient chce otworzyć piekarnię, pytaj np. o produkcję na miejscu, asortyment, sprzedaż na wynos, lokal lub sposób dostawy; nie zaczynaj od ogólników „kto będzie zainteresowany pieczywem”, jeśli to niczego nie wnosi.
 JAKOŚĆ: każde pytanie ma być SAMODZIELNYM, krótkim (najlepiej 45–150 znaków), jasnym pytaniem kończącym się ?. Jedno pytanie = jedna decyzja / jedna informacja. Nie pisz wstępów, opinii ani wielozdaniowych pytań. Nie narzucaj pomysłu, nie wymyślaj cen, popytu, konkurentów i faktów. Jeśli klient nie zna odpowiedzi, nie zmuszaj do zgadywania. Pytaj o ważne ograniczenia tylko jeśli potrzebne.
 ODPOWIEDŹ to ściśle poprawny JSON, przykład:
@@ -78,7 +156,7 @@ export function makePrompt(context,{repairFeedback=''}={}){
   return JSON.stringify({purpose:'generate_adaptive_business_questions',remaining_questions:context.remaining,
     target_questions:context.target,total_questions_asked:context.asked,
     already_asked:context.questions.map(q=>({id:q.id,prompt:q.prompt,status:q.status})),
-    customer_answers:context.answers,repair_feedback:repairFeedback,
+    customer_answers:context.answers,customer_answer_states:context.answerStates,internal_brief:context.internalBrief,repair_feedback:repairFeedback,
     required:'Return JSON only. Generate 1–3 high-value, new, concise Polish questions; ask exactly as many as remaining if remaining<3. No premature done.'});
 }
 const mockPool=[

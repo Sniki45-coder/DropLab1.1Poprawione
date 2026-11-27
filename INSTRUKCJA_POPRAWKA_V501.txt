@@ -1,0 +1,12 @@
+DROP LAB v5.0.1 — poprawka przycisku kredytów testowych
+
+1. Zatrzymaj lokalny serwer Ctrl+C.
+2. Skopiuj plik portal.mjs z tego archiwum do folderu swojej aplikacji DROP LAB.
+3. Zastąp poprzedni plik portal.mjs.
+4. Uruchom node server.mjs.
+5. Otwórz http://127.0.0.1:8765/ i naciśnij Ctrl+F5, następnie zaloguj się.
+6. Przycisk "+ Kredyt testowy (lokalnie)" powinien pojawić się w sekcji TWÓJ PORTFEL, gdy /api/platform/config podaje localCredit: true.
+
+UWAGA: Jeżeli Supabase nadal zgłasza błąd przy odczycie portfela albo przy dodawaniu kredytu, trzeba go naprawić osobno. Ta poprawka nie omija weryfikacji logowania ani nie wyłącza ograniczeń lokalnych kredytów.
+
+Ważne: nie wgrywaj .env ani tajnych kluczy do GitHuba.

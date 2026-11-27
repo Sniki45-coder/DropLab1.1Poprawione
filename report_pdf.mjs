@@ -8,6 +8,7 @@ import path from 'node:path';
 import os from 'node:os';
 import {spawn} from 'node:child_process';
 import {createReportHTML} from './report_print.mjs';
+import {chapterPageNumbers} from './pdf_toc.mjs';
 
 const scenePattern=/\/generated\/([a-f0-9]{40})\/([a-z]{2,20})\.jpg/g;
 const MAX_PDF_SIZE=30*1024*1024;
@@ -118,7 +119,15 @@ async function renderCDPPdf(executable,{html,profileDir,expectedChapters,timeout
   const verified=await cdp.call('Runtime.evaluate',{expression:checkExpression,returnByValue:true});
   const verification=verified.result?.value;
   if(!verification?.ok)throw Error(`Niekompletny raport: oczekiwano ${verification?.expected??expectedChapters.length} rozdziałów, znaleziono ${verification?.found??'?'}. PDF nie został pobrany.`);
-  const response=await withTimeout(cdp.call('Page.printToPDF',{printBackground:true,preferCSSPageSize:true,displayHeaderFooter:false,transferMode:'ReturnAsBase64'}),timeoutMs,'Przekroczono czas tworzenia PDF.');
+  // Measure tall cards in print media so they can break at their fields rather than clip.
+  await cdp.call('Emulation.setEmulatedMedia',{media:'print'});
+  await cdp.call('Runtime.evaluate',{expression:`(() => {
+    const pageBodyPx = 960; // A4 height minus header/footer print margins
+    document.querySelectorAll('.content-card,.week,.field,.quad>.panel').forEach(el => {
+      if(el.getBoundingClientRect().height > pageBodyPx) el.classList.add('pdf-oversized');
+    });
+  })()`,returnByValue:true});
+  const response=await withTimeout(cdp.call('Page.printToPDF',{printBackground:true,preferCSSPageSize:true,displayHeaderFooter:false,generateTaggedPDF:true,generateDocumentOutline:true,transferMode:'ReturnAsBase64'}),timeoutMs,'Przekroczono czas tworzenia PDF.');
   if(!response.data)throw Error('Silnik przeglądarki nie zwrócił danych PDF.');
   return Buffer.from(response.data,'base64');
  }finally{
@@ -133,7 +142,8 @@ export async function generateDirectPDF(source,{imageCacheRoot,browserExecutable
  const folder=await fs.mkdtemp(path.join(os.tmpdir(),'droplab-pdf-'));
  const profileDir=path.join(folder,'browser-profile');
  try{
-  const html=await embedLocalImages(createReportHTML(source),{imageCacheRoot});
+  const makeHtml=async pages=>embedLocalImages(createReportHTML(source,{tocPageNumbers:pages}),{imageCacheRoot});
+  const html=await makeHtml({});
   if(Buffer.byteLength(html,'utf8')>19_000_000)throw Error('Raport jest zbyt duży do automatycznego eksportu.');
   const deep=source.deepStages||{};
   const expectedChapters=[
@@ -143,7 +153,20 @@ export async function generateDirectPDF(source,{imageCacheRoot,browserExecutable
    ...(deep.guide?.report?['chapter-11']:[]),
    'chapter-A'
   ];
-  const pdf=await renderCDPPdf(executable,{html,profileDir,expectedChapters});
+  // Render once to find real page numbers from Chrome's named destinations;
+  // render again with the correct TOC. No guessing or static page mapping.
+  let pdf=await renderCDPPdf(executable,{html,profileDir:profileDir+'-first',expectedChapters});
+  let found=chapterPageNumbers(pdf).chapters;
+  if(expectedChapters.some(id=>!found[id]))throw Error('Nie udało się ustalić numerów stron spisu treści.');
+  for(let pass=0;pass<2;pass++){
+   const nextHTML=await makeHtml(found);
+   const nextPDF=await renderCDPPdf(executable,{html:nextHTML,profileDir:profileDir+'-pass'+pass,expectedChapters});
+   const nextFound=chapterPageNumbers(nextPDF).chapters;
+   pdf=nextPDF;
+   if(expectedChapters.every(id=>found[id]===nextFound[id]))break;
+   if(pass===1)throw Error('Numeracja stron spisu treści zmienia się między wydrukami.');
+   found=nextFound;
+  }
   if(pdf.length<1000||pdf.length>MAX_PDF_SIZE||pdf.subarray(0,5).toString('latin1')!=='%PDF-'||
      !pdf.subarray(Math.max(0,pdf.length-1024)).toString('latin1').includes('%%EOF')){
     throw Error('Wygenerowany plik nie jest poprawnym dokumentem PDF.');

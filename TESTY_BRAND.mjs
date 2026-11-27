@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {brandContext, normalizeBrandOutput,queryBrandGemini} from './brand_ai.mjs';
 let checks=0;const check=(label,fn)=>{fn();console.log('✓',label);checks++;};
 const words=(s)=>s+' · Konkretny kierunek identyfikacji dopasowany do lokalnego produktu i pierwszych klientów.';
-const dir=(k)=>({title:'Marka ' +k,description:words('Opis'),rationale:words('Uzasadnienie'),positioning:words('Pozycjonowanie'),tagline:words('Hasło'),values:words('Trwałość i wygoda'),font:'sans',tone:'friendly',logoStyle:'monogram',palette:{accent:'#c48833',secondary:'#fff4de',surface:'#182020'},applications:['Pudełko i etykieta','Strona i wizytówka','Materiały w lokalu']});
+const dir=(k)=>({title:'Marka ' +k,description:words('Opis '+k),rationale:words('Uzasadnienie '+k),positioning:words('Pozycjonowanie '+k),tagline:words('Hasło '+k),values:words('Trwałość i wygoda'),font:'sans',tone:'friendly',logoStyle:'monogram',palette:{accent:'#c48833',secondary:'#fff4de',surface:'#182020'},applications:['Pudełko i etykieta','Strona i wizytówka','Materiały w lokalu']});
 const report={recommended:'clean',reason:words('Zrównoważony styl jest dopasowany do odbiorcy'),nameIdeas:['Marka Próbna','Dobre Rzeczy'],directions:{luxe:dir('luxe'),clean:dir('clean'),bold:dir('bold')}};
 check('Weryfikacja trzech kierunków',()=>assert.equal(Object.keys(normalizeBrandOutput(report).directions).length,3));
 check('Nazwa nie jest sugerowana bez zgody',()=>assert.equal(normalizeBrandOutput(report).nameIdeas.length,0));

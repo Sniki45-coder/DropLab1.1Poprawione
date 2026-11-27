@@ -1,0 +1,149 @@
+import crypto from 'node:crypto';
+import {shouldRecover} from './snapshot_recovery.mjs';
+
+function send(res,code,data){res.writeHead(code,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});res.end(JSON.stringify(data));}
+const reqBody=async(req,max=12_000_000)=>{let chunks=[],size=0;for await(const c of req){size+=c.length;if(size>max)throw Error('PAYLOAD_TOO_LARGE');chunks.push(c);}return Buffer.concat(chunks);};
+function safeEqual(a,b){const x=Buffer.from(String(a),'hex'),y=Buffer.from(String(b),'hex');return x.length===y.length&&crypto.timingSafeEqual(x,y);}
+export function verifyStripeSignature(raw,header,secret,at=Date.now()){
+ if(!header||!secret)return false;
+ const t=String(header).match(/(?:^|,)t=(\d+)/)?.[1];
+ const v=[...String(header).matchAll(/(?:^|,)v1=([0-9a-f]{64})/g)].map(x=>x[1]);
+ if(!t||!v.length||Math.abs(at/1000-Number(t))>300)return false;
+ const expected=crypto.createHmac('sha256',secret).update(`${t}.${raw.toString('utf8')}`).digest('hex');
+ return v.some(x=>safeEqual(expected,x));
+}
+export class DropLabPlatform{
+ constructor(env=process.env,fetcher=fetch){
+  this.env=env;this.fetcher=fetcher;this.enabled=env.DROP_LAB_PLATFORM==='1';
+  this.url=(env.SUPABASE_URL||'').replace(/\/$/,'');
+  this.pub=env.SUPABASE_PUBLISHABLE_KEY||env.SUPABASE_ANON_KEY||'';
+  this.secret=env.SUPABASE_SECRET_KEY||env.SUPABASE_SERVICE_ROLE_KEY||'';
+  this.ready=this.enabled&&!!this.url&&!!this.pub&&!!this.secret;
+  this.localCredit=env.DROP_LAB_DEV_CREDITS==='1'&&env.DROP_LAB_PUBLIC!=='1'&&env.RENDER!=='true'&&env.NODE_ENV!=='production'&&!['0.0.0.0','::'].includes(env.HOST||'127.0.0.1');
+ }
+ async http(method,endpoint,{body,secret=false,token,prefer}={}){
+  const k=secret?this.secret:this.pub;
+  const headers={'apikey':k,'Accept':'application/json'};
+  if(prefer)headers.Prefer=prefer;
+  if(token)headers.Authorization=`Bearer ${token}`;
+  else if(secret&&!k.startsWith('sb_secret_'))headers.Authorization=`Bearer ${k}`; // legacy service_role JWT only
+  if(body!==undefined)headers['Content-Type']='application/json';
+  const r=await this.fetcher(this.url+endpoint,{method,headers,body:body===undefined?undefined:JSON.stringify(body),signal:AbortSignal.timeout(15000)});
+  const text=await r.text();let parsed;try{parsed=text?JSON.parse(text):null;}catch{parsed={message:text.slice(0,300)};}
+  if(!r.ok){const err=new Error(parsed?.message||parsed?.error||parsed?.hint||`Database HTTP ${r.status}`);err.status=r.status;throw err;}
+  return parsed;
+ }
+ async auth(req){
+  const m=String(req.headers.authorization||'').match(/^Bearer\s+(.+)$/i);
+  if(!m)return null;
+  try{const u=await this.http('GET','/auth/v1/user',{token:m[1]});return u?.id?u:null;}catch{return null;}
+ }
+ async rpc(name,body){return this.http('POST',`/rest/v1/rpc/${name}`,{secret:true,body});}
+ async select(table,params){return this.http('GET',`/rest/v1/${table}?${params}`,{secret:true});}
+ async deleteProject(user,id){
+  const rows=await this.http('DELETE',`/rest/v1/dl_projects?id=eq.${encodeURIComponent(id)}&user_id=eq.${encodeURIComponent(user)}`,{secret:true,prefer:'return=representation'});
+  if(!Array.isArray(rows)||rows.length!==1||rows[0].id!==id)throw Error('Nie udało się potwierdzić usunięcia projektu.');
+  return true;
+ }
+ async getProject(user,id){
+  if(!/^[0-9a-f-]{36}$/i.test(id))return null;
+  const p=await this.select('dl_projects',`select=*&id=eq.${encodeURIComponent(id)}&user_id=eq.${encodeURIComponent(user)}&limit=1`);
+  return p?.[0]||null;
+ }
+ async ownerForApi(req,res){const user=await this.auth(req);if(!user){send(res,401,{error:'Zaloguj się, aby korzystać z DROP LAB.'});return null;}return user;}
+ async authorizePaid(req,res){
+  const user=await this.ownerForApi(req,res);if(!user)return false;
+  const id=String(req.headers['x-drop-lab-project-id']||'');
+  const project=await this.getProject(user.id,id);
+  if(!project){send(res,403,{error:'Nie masz dostępu do tego projektu lub nie został opłacony kredytem.'});return false;}
+  if(project.status==='finalized'&&!req.url.startsWith('/api/report/pdf')){send(res,423,{error:'Raport został ukończony. Edycja jest zablokowana.'});return false;}
+  return {user,project};
+ }
+ stripeEnabled(){return !!(this.env.STRIPE_SECRET_KEY&&this.env.STRIPE_PRICE_1_CREDIT&&this.env.STRIPE_WEBHOOK_SECRET);}
+ async handle(req,res,url,publicMode){
+  if(url.pathname==='/api/platform/config'&&req.method==='GET')return send(res,200,{enabled:this.enabled,configured:this.ready,supabaseUrl:this.ready?this.url:null,supabasePublishableKey:this.ready?this.pub:null,creditCost:1,stripeEnabled:this.stripeEnabled(),localCredit:this.localCredit});
+  if(!this.ready)return send(res,503,{error:'Platforma wymaga konfiguracji Supabase (SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, SUPABASE_SECRET_KEY).'});
+  if(url.pathname==='/api/platform/stripe/webhook'&&req.method==='POST'){
+   if(!this.stripeEnabled())return send(res,503,{error:'Stripe nie został skonfigurowany.'});
+   const raw=await reqBody(req,400000);
+   if(!verifyStripeSignature(raw,req.headers['stripe-signature'],this.env.STRIPE_WEBHOOK_SECRET))return send(res,400,{error:'Nieprawidłowy podpis webhooka.'});
+   let event;try{event=JSON.parse(raw.toString('utf8'));}catch{return send(res,400,{error:'Błędne dane webhooka.'});}
+   if(['checkout.session.completed','checkout.session.async_payment_succeeded'].includes(event.type)){
+    const s=event.data?.object;
+    if(s?.mode==='payment'&&s.payment_status==='paid'&&s.client_reference_id&&s.metadata?.purpose==='drop_lab_1_credit'){
+     await this.rpc('dl_credit_grant',{p_user:s.client_reference_id,p_amount:1,p_reference:`stripe:${s.id}`});
+    }
+   }
+   return send(res,200,{received:true});
+  }
+  const user=await this.ownerForApi(req,res);if(!user)return;
+  const segments=url.pathname.split('/').filter(Boolean);
+  if(url.pathname==='/api/platform/me'&&req.method==='GET'){
+   const w=await this.select('dl_wallets',`select=balance&user_id=eq.${user.id}`);
+   const l=await this.select('dl_wallet_ledger',`select=credits,kind,created_at&user_id=eq.${user.id}&order=created_at.desc&limit=20`);
+   return send(res,200,{user:{id:user.id,email:user.email},balance:w?.[0]?.balance||0,history:l||[]});
+  }
+  if(url.pathname==='/api/platform/projects'&&req.method==='GET'){
+   const p=await this.select('dl_projects',`select=id,title,status,stage,revision,created_at,updated_at,finalized_at&user_id=eq.${user.id}&order=updated_at.desc&limit=100`);
+   return send(res,200,{projects:p||[]});
+  }
+  if(url.pathname==='/api/platform/projects'&&req.method==='POST'){
+   const body=JSON.parse((await reqBody(req,5000)).toString('utf8')||'{}');
+   try{return send(res,201,{project:await this.rpc('dl_create_project',{p_user:user.id,p_title:String(body.title||'Nowy biznesplan').slice(0,110)})});}
+   catch(e){return send(res,e.message.includes('NO_CREDITS')?402:409,{error:e.message.includes('NO_CREDITS')?'Brak kredytów. Kup kredyt, aby rozpocząć projekt.':e.message});}
+  }
+  if(segments[2]==='projects'&&segments[3]){
+   const id=segments[3],p=await this.getProject(user.id,id);
+   if(!p)return send(res,404,{error:'Nie znaleziono projektu.'});
+   if(segments.length===4&&req.method==='GET')return send(res,200,{project:p});
+   if(segments.length===4&&req.method==='DELETE'){
+    try{await this.deleteProject(user.id,id);return send(res,200,{deleted:true,id,creditsRefunded:false});}
+    catch(e){return send(res,503,{error:'Nie udało się usunąć projektu: '+String(e.message||e)});}
+   }
+   if(segments.length===4&&req.method==='PATCH'){
+    const body=JSON.parse((await reqBody(req)).toString('utf8'));
+    if(p.status==='finalized')return send(res,423,{error:'Nie można edytować ukończonego projektu.'});
+    if(!Number.isInteger(body.revision)||!body.snapshot||typeof body.snapshot!=='object'||Array.isArray(body.snapshot))return send(res,400,{error:'Brak danych lub wersji projektu.'});
+    try{return send(res,200,{project:await this.rpc('dl_save_project',{p_user:user.id,p_id:id,p_snapshot:body.snapshot,p_revision:body.revision,p_title:String(body.title||p.title),p_stage:Number(body.stage)||1})});}
+    catch(e){return send(res,409,{error:'Projekt zmienił się w innej karcie lub został ukończony. Odśwież go przed kolejną edycją.'});}
+   }
+   if(segments.length===5&&segments[4]==='recover-finalized'&&req.method==='POST'){
+    const body=JSON.parse((await reqBody(req)).toString('utf8')||'{}');
+    const restored=body.snapshot;
+    if(p.status!=='finalized'||!Number.isInteger(body.revision)||body.revision!==p.revision)
+     return send(res,409,{error:'Nieaktualna wersja ukończonego projektu — odśwież listę.'});
+    if(!restored?.finalizedAt||!restored?.businessLaunch?.plan||!restored?.deepStages?.guide?.report||!shouldRecover(p.snapshot,restored))
+     return send(res,422,{error:'Kopia nie jest pełniejszym zapisem tego samego ukończonego projektu.'});
+    try{
+     const rows=await this.http('PATCH',`/rest/v1/dl_projects?id=eq.${encodeURIComponent(id)}&user_id=eq.${encodeURIComponent(user.id)}&status=eq.finalized&revision=eq.${p.revision}`,{
+      secret:true,prefer:'return=representation',body:{snapshot:restored,revision:p.revision+1,stage:11,updated_at:new Date().toISOString()}
+     });
+     if(!Array.isArray(rows)||rows.length!==1)return send(res,409,{error:'Projekt zmienił się podczas przywracania.'});
+     return send(res,200,{project:{id,revision:rows[0].revision,status:'finalized',restored:true}});
+    }catch(e){return send(res,503,{error:'Nie można przywrócić kopii w Supabase: '+String(e.message||e)});}
+   }
+   if(segments.length===5&&segments[4]==='finalize'&&req.method==='POST'){
+    const body=JSON.parse((await reqBody(req)).toString('utf8'));
+    if(p.status==='finalized')return send(res,200,{project:{id,status:'finalized',revision:p.revision}});
+    if(!body.snapshot?.finalizedAt)return send(res,400,{error:'Nie ukończono wszystkich etapów raportu.'});
+    try{return send(res,200,{project:await this.rpc('dl_finalize_project',{p_user:user.id,p_id:id,p_revision:body.revision,p_snapshot:body.snapshot})});}
+    catch{return send(res,409,{error:'Projekt nie został finalizowany — sprawdź najnowszy zapis i spróbuj ponownie.'});}
+   }
+  }
+  if(url.pathname==='/api/platform/checkout'&&req.method==='POST'){
+   if(!this.stripeEnabled())return send(res,503,{error:'Płatności nie są jeszcze skonfigurowane. Możesz testować lokalnie kredyty testowe.'});
+   if(!this.env.DROP_LAB_APP_URL)return send(res,503,{error:'Dodaj DROP_LAB_APP_URL, aby bezpiecznie uruchomić płatności.'});
+   const base=this.env.DROP_LAB_APP_URL.replace(/\/$/,'');
+   const args=new URLSearchParams({mode:'payment','line_items[0][price]':this.env.STRIPE_PRICE_1_CREDIT,'line_items[0][quantity]':'1',client_reference_id:user.id,'metadata[purpose]':'drop_lab_1_credit',success_url:`${base}/?payment=success`,cancel_url:`${base}/?payment=cancel`,'payment_method_types[0]':'card'});
+   const r=await this.fetcher('https://api.stripe.com/v1/checkout/sessions',{method:'POST',headers:{Authorization:`Bearer ${this.env.STRIPE_SECRET_KEY}`,'Content-Type':'application/x-www-form-urlencoded'},body:args,signal:AbortSignal.timeout(15000)});
+   const result=await r.json();if(!r.ok||!result.url)return send(res,502,{error:result?.error?.message||'Nie udało się utworzyć płatności.'});
+   return send(res,200,{url:result.url});
+  }
+  if(url.pathname==='/api/platform/dev-credit'&&req.method==='POST'){
+   if(!this.localCredit||!['127.0.0.1','::1','::ffff:127.0.0.1'].includes(req.socket?.remoteAddress))return send(res,403,{error:'Kredyty testowe są dostępne wyłącznie na lokalnym serwerze deweloperskim.'});
+   const ref=`dev:${user.id}:${crypto.randomUUID()}`;
+   return send(res,200,{balance:await this.rpc('dl_credit_grant',{p_user:user.id,p_amount:1,p_reference:ref})});
+  }
+  return send(res,404,{error:'Nieznana operacja platformy.'});
+ }
+}

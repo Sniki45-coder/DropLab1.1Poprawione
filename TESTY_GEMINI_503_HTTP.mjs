@@ -8,7 +8,7 @@ process.env.DROP_LAB_MAX_CALLS='10';
 const {server}=await import('./server.mjs');
 const oldFetch=globalThis.fetch;
 const urls=[];
-const direction=k=>({title:'Lokalny styl '+k,description:'Ten kierunek pasuje do lokalnego biznesu i podkreśla charakter pierwszej kolekcji chleba.',rationale:'Dobre dopasowanie do odbiorców i prosty sposób dotarcia do ich potrzeb.',positioning:'Lokalna piekarnia z wyróżniającym się produktem i przewidywalną ofertą.',tagline:'Wyraźnie lokalnie, każdego dnia.',values:'Czytelne zasady, lokalne zamówienia i jakość wypieku.',font:'sans',tone:'friendly',logoStyle:'round',palette:{accent:'#cf9454',secondary:'#fff8e1',surface:'#2a2524'},applications:['Wizytówki marki','Etykiety na chleb','Strona internetowa']});
+const direction=k=>({title:'Lokalny styl '+k,description:`Ten kierunek ${k} pasuje do lokalnego biznesu i podkreśla charakter pierwszej kolekcji chleba.`,rationale:`Wariant ${k} dopasowuje się do odbiorców i proponuje sposób dotarcia do ich potrzeb.`,positioning:`Piekarnia ${k}: lokalna oferta wypieków i konkretnych sposobów odbioru.`,tagline:`Kierunek ${k}: świeżo i lokalnie.`,values:'Czytelne zasady, lokalne zamówienia i jakość wypieku.',font:'sans',tone:'friendly',logoStyle:'round',palette:{accent:'#cf9454',secondary:'#fff8e1',surface:'#2a2524'},applications:['Wizytówki marki','Etykiety na chleb','Strona internetowa']});
 const payload={recommended:'clean',reason:'Wariant lokalny daje czytelną pozycję i prostą komunikację.',nameIdeas:[],directions:{luxe:direction('luxe'),clean:direction('clean'),bold:direction('bold')}};
 globalThis.fetch=async(url,options)=>{
  if(String(url).includes('generativelanguage.googleapis.com')){

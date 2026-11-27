@@ -11,7 +11,14 @@ const example={
  report:{research:{summary:'Piekarnia będzie konkurować lokalnie, szczególnie rano.'},customer:{summary:'Mieszkańcy kupujący pieczywo do domu.'},opportunity:{summary:'Niszowy asortyment.'},swot:{strengths:['Własne wypieki'],weaknesses:['Brak urządzeń'],opportunities:['Sprzedaż na miejscu'],threats:['Straty niesprzedanego pieczywa']},limitations:['Brak weryfikacji lokalnych cen']},sources:[{title:'Przykład źródła',url:'https://example.org'}]},
  assets:'Piec, komputer',budget:'nie wiem',team:'solo'
 };
-function generated(){const variant=i=>Object.fromEntries(domains.map(d=>[d,({revenue:'Sprzedaż chleba na zakwasie na miejscu i przez zamówienia.',pricing:'Ustalanie ceny na podstawie kosztu surowców i strat pieczywa.',costs:'Mąka, wynajem lokalu, energia pieca i transport surowców.',channels:'Sprzedaż rano w piekarni i przez rezerwacje w okolicy.',operations:'Codzienne wypieki, odbiór pieczywa oraz kontrola strat.',resources:'Założyciel, istniejący piec oraz pomoc w okresach wzmożonego popytu.'})[d]+` Wariant ${i}.`]));return {recommended:'minimal',reason:'Piekarnia ma ograniczone zasoby, więc na początek rozsądniejsze są mniejsze serie i ograniczony asortyment.',assumptions:['Koszt lokalu nie jest znany; wymaga zbadania.'],variants:{minimal:variant(1),standard:variant(2),ambitious:variant(3)}};}
+function generated(){const variant=i=>({
+  revenue:'Sprzedaż chleba na zakwasie na miejscu i przez zamówienia.',
+  pricing:'Ustalanie ceny na podstawie kosztu surowców i strat pieczywa.',
+  costs:[null,'Mąka i energia już posiadanego pieca, opakowania i straty krótkich serii.','Surowce, dodatkowa obsługa lokalnych zamówień i energia większej produkcji.','Zakup większych ilości surowca i koszty dodatkowych punktów dystrybucji.'][i],
+  channels:[null,'Bezpośredni odbiór zamówionych bochenków przez klientów piekarni.','Odbiór zamówień i rezerwacje internetowe w wybranych godzinach.','Odbiór osobisty oraz dodatkowe punkty partnerskie, pod warunkiem popytu.'][i],
+  operations:[null,'Wypiek dwóch niewielkich partii na zamówienie oraz spis strat każdego dnia.','Codzienne większe partie z rezerwacją i kontrolą zwrotów niesprzedanego pieczywa.','Koordynowanie wypieków i rozdzielenie dziennej produkcji między punkty odbioru.'][i],
+  resources:[null,'Sam założyciel i istniejący piec, bez zatrudniania pracowników.','Założyciel z warunkowym dodatkowym wsparciem w godzinach szczytu.','Zewnętrzni partnerzy odbioru i dopiero po weryfikacji dodatkowy pracownik.'][i]
+ });return {recommended:'minimal',reason:'Piekarnia ma ograniczone zasoby, więc na początek rozsądniejsze są mniejsze serie i ograniczony asortyment.',assumptions:['Koszt lokalu nie jest znany; wymaga zbadania.'],variants:{minimal:variant(1),standard:variant(2),ambitious:variant(3)}};}
 const ctx=modelContext(example);
 verify('Dane własne piekarni i rynku są dostępne w kontekście',()=>{assert.equal(ctx.assets,'Piec, komputer');assert.equal(ctx.market.region,'Lublin, Polska');assert.equal(ctx.answers.length,2);});
 verify('Brak opisu pomysłu jest odrzucany',()=>assert.throws(()=>modelContext({project:{answers:{}},market:example.market})));

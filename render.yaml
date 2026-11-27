@@ -1,4 +1,4 @@
-# DROP LAB v4.5.3 — JEDNA USLUGA RENDER (bez Environment Groups)
+# DROP LAB v5.0 — konta, projekty, kredyty (bez Environment Groups)
 # Wgraj ten plik do GLOWNEGO katalogu repozytorium na GitHubie.
 # Render -> New -> Blueprint -> wybierz repo -> Deploy Blueprint.
 # Podczas PIERWSZEGO tworzenia Blueprintu Render poprosi o wartosci pol sync: false.
@@ -16,14 +16,18 @@ services:
         value: 22.16.0
       - key: DROP_LAB_PUBLIC
         value: "1"
+      - key: DROP_LAB_PLATFORM
+        value: "1"
+      - key: DROP_LAB_DEV_CREDITS
+        value: "0"
       - key: DROP_LAB_PROVIDER
         value: gemini
       - key: DROP_LAB_DIRECT_PDF
-        value: "0"
+        value: "0" # przed publikacją uruchomić i przetestować Chromium na produkcji
       - key: DROP_LAB_MAX_CALLS
         value: "90"
       - key: DROP_LAB_REQUESTS_PER_HOUR
-        value: "24"
+        value: "80"
       - key: DROP_LAB_MARKET_SEARCH
         value: "1"
       - key: DROP_LAB_MARKET_SEARCH_PROVIDER
@@ -57,5 +61,13 @@ services:
         sync: false
       - key: TAVILY_API_KEY
         sync: false
-      - key: DROP_LAB_ACCESS_CODE
+      - key: SUPABASE_URL
         sync: false
+      - key: SUPABASE_PUBLISHABLE_KEY
+        sync: false
+      - key: SUPABASE_SECRET_KEY
+        sync: false
+      # Pliki Stripe można dodać później: płatności nie będą udawane.
+      # STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET, STRIPE_PRICE_1_CREDIT,
+      # DROP_LAB_APP_URL (prawdziwy adres strony) 
+

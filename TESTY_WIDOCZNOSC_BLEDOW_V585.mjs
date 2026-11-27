@@ -1,0 +1,18 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import {fileURLToPath} from 'node:url';
+const root=path.dirname(fileURLToPath(import.meta.url));
+const html=fs.readFileSync(path.join(root,'index.html'),'utf8');
+assert.doesNotMatch(html,/backdrop-filter:\s*blur\(/i,'No blur may remain on any overlay');
+assert.match(html,/\.toast\{[^}]*z-index:10000/,'Toast needs topmost stacking');
+assert.match(html,/\.toast\.is-error\{/);
+assert.match(html,/\.dl-finish-status\.is-error\{/);
+assert.match(html,/el\.setAttribute\('role',isError\?'alert':'status'\)/);
+assert.match(html,/isError\?12000:3400/);
+assert.match(html,/status\.classList\.add\('is-error'\)/);
+assert.match(html,/id="dl-finish-overlay"/);
+assert.match(html,/id="dl-finish-projects"/);
+assert.match(html,/id="dl-finish-new"/);
+assert.match(html,/id="dl-finish-download"/);
+console.log('PASS: no overlay blur, errors above finish dialog, readable notices, unchanged finish actions');
