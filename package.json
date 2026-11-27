@@ -1,8 +1,18 @@
 {
-  "name": "drop-lab-test",
+  "name": "drop-lab-platform",
   "private": true,
-  "version": "0.1.0-test",
+  "version": "0.5.15-beta",
   "type": "module",
-  "engines": {"node": ">=22"},
-  "scripts": {"start": "node server.mjs", "test:core": "node TESTY.mjs", "test:resilience": "node TESTY_GEMINI_503.mjs", "test:judge": "node TESTY_TROJMODELOWE.mjs", "test:pdf": "node TESTY_WIZUALNE_PDF.mjs"}
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "start": "node server.mjs",
+    "test:core": "node TESTY.mjs",
+    "test:resilience": "node TESTY_GEMINI_503.mjs",
+    "test:judge": "node TESTY_TROJMODELOWE.mjs",
+    "test:pdf": "node TESTY_WIZUALNE_PDF.mjs",
+    "test:platform": "node TESTY_PLATFORM.mjs",
+    "test:final": "node TESTY_V515_FINAL.mjs && node TESTY_V5_14_SCALE.mjs && node TESTY_V511_INTEGRITY.mjs"
+  }
 }

@@ -1,0 +1,16 @@
+import assert from 'node:assert/strict';
+import {auditCompletedProject} from './integrity_engine.mjs';
+import {auditFinanceArithmetic,auditMarketingCalendar,auditFinancialCoverage} from './final_quality.mjs';
+const month=(i)=>({month:i,units:10,revenue:1250,variable:590,fixed:422,operating:238,cumulative:238*i});
+const sample=()=>({financialPlanning:{plan:{base:{startup:[['Urządzenia',10000]],fixed:[['Najem',422]],price:125,unitCost:59},scenarios:{realistic:{monthly:Array.from({length:12},(_,i)=>month(i+1)),revenue:15000,operating:2856}}}},marketingStrategy:{plan:{slots:[{day:1},{day:8}],calendar:[{day:1,kind:'publication'},{day:8,kind:'publication'}]}}});
+let x=sample();assert.equal(auditFinanceArithmetic(x).length,0);
+assert.equal(auditMarketingCalendar(x).length,0);
+const before=JSON.stringify(x);assert.equal(auditCompletedProject(x).issues.some(i=>i.severity==='blocking'),false);assert.equal(JSON.stringify(x),before);
+x=sample();x.financialPlanning.plan.scenarios.realistic.monthly[0].operating=250;assert(auditFinanceArithmetic(x).some(i=>i.code==='finance_monthly_arithmetic'&&i.severity==='blocking'));
+x=sample();x.financialPlanning.plan.scenarios.realistic.revenue=16000;assert(auditFinanceArithmetic(x).some(i=>i.code==='finance_annual_revenue'));
+x=sample();x.financialPlanning.plan.scenarios.realistic.monthly.pop();assert(auditFinanceArithmetic(x).some(i=>i.code==='finance_months_mismatch'));
+x=sample();x.marketingStrategy.plan.calendar.pop();assert(auditMarketingCalendar(x).some(i=>i.code==='marketing_calendar_mismatch'&&i.severity==='warning'));
+x=sample();assert(auditFinancialCoverage(x).some(i=>i.code==='owner_compensation_unmodelled'&&i.severity==='warning'));
+x=sample();x.financialPlanning.plan.base.fixed.push(['Wynagrodzenie właściciela',3000]);assert(!auditFinancialCoverage(x).some(i=>i.code==='owner_compensation_unmodelled'));
+x=sample();x.financialPlanning.plan.scenarios.realistic.monthly[2].fixed=0;x.financialPlanning.plan.scenarios.realistic.monthly[2].operating=660;x.financialPlanning.plan.scenarios.realistic.operating=3278;assert.equal(auditFinanceArithmetic(x).length,0);
+console.log('PASS 8 testów v5.15 — audyt obliczeń, ostrzeżenia, kalendarz, niezmienność projektu');
