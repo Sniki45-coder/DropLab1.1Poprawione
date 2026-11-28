@@ -1,4 +1,4 @@
-# DROP LAB v5.0 — konta, projekty, kredyty (bez Environment Groups)
+# DROP LAB v5.15.2 — kredyty, konta i bezposredni PDF (bez Environment Groups)
 # Wgraj ten plik do GLOWNEGO katalogu repozytorium na GitHubie.
 # Render -> New -> Blueprint -> wybierz repo -> Deploy Blueprint.
 # Podczas PIERWSZEGO tworzenia Blueprintu Render poprosi o wartosci pol sync: false.
@@ -8,7 +8,7 @@ services:
     name: drop-lab-test
     runtime: node
     plan: free
-    buildCommand: node --version
+    buildCommand: node --version && npx --yes @puppeteer/browsers@2.10.4 install chrome-headless-shell@stable --path ./browser_cache
     startCommand: node server.mjs
     healthCheckPath: /health
     envVars:
@@ -23,7 +23,7 @@ services:
       - key: DROP_LAB_PROVIDER
         value: gemini
       - key: DROP_LAB_DIRECT_PDF
-        value: "0" # przed publikacją uruchomić i przetestować Chromium na produkcji
+        value: "1" # PDF po instalacji Chrome Headless Shell w buildCommand
       - key: DROP_LAB_MAX_CALLS
         value: "90"
       - key: DROP_LAB_REQUESTS_PER_HOUR

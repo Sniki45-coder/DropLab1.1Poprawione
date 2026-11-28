@@ -7,6 +7,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
 import {spawn} from 'node:child_process';
+import {fileURLToPath} from 'node:url';
 import {createReportHTML} from './report_print.mjs';
 import {chapterPageNumbers} from './pdf_toc.mjs';
 
@@ -16,6 +17,15 @@ const MAX_PDF_SIZE=30*1024*1024;
 export async function findPdfBrowser({platform=process.platform,env=process.env}={}){
  const candidates=[];
  if(env.DROP_LAB_PDF_BROWSER)candidates.push(env.DROP_LAB_PDF_BROWSER);
+ // Render: browser installed at build time inside the deployable project directory.
+ // Do not assume a system-wide /usr/bin/chromium exists on a Node web service.
+ if(platform==='linux'){
+  const cache=path.join(path.dirname(fileURLToPath(import.meta.url)),'browser_cache','chrome-headless-shell');
+  const builds=await fs.readdir(cache,{withFileTypes:true}).catch(()=>[]);
+  for(const build of builds.filter(entry=>entry.isDirectory()).sort((a,b)=>b.name.localeCompare(a.name))){
+   candidates.push(path.join(cache,build.name,'chrome-headless-shell-linux64','chrome-headless-shell'));
+  }
+ }
  if(platform==='win32'){
   for(const base of [env['PROGRAMFILES(X86)'],env['ProgramFiles(x86)'],env.ProgramFiles,env.LOCALAPPDATA].filter(Boolean)){
    for(const relative of ['Microsoft/Edge/Application/msedge.exe','Google/Chrome/Application/chrome.exe','Chromium/Application/chrome.exe'])candidates.push(path.join(base,relative));
