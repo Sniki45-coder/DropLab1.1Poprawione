@@ -63,13 +63,14 @@ async function refresh(){
  $('#buyCredit').textContent=config.stripeEnabled?'Kup kredyt':'Płatności w przygotowaniu';
  $('#buyCredit').disabled=!config.stripeEnabled;
  try{const [w,p]=await Promise.all([api('me'),api('projects')]);$('#balance').textContent=w.balance;$('#projectCount').textContent=p.projects.length;
+ $('#adminPanel').hidden=!w.isAdmin;
  const box=$('#projects');box.replaceChildren();
  if(!p.projects.length){const empty=document.createElement('div');empty.className='empty';empty.innerHTML='<div style="font-size:30px">✧</div><strong>Jeszcze nie masz projektu</strong><p>Utwórz pierwszy biznesplan, aby zacząć pracę z DROP LAB.</p>';box.append(empty);}
  for(const x of p.projects){const btn=document.createElement('button');btn.className='project';btn.type='button';const div=document.createElement('div');const meta=document.createElement('div');meta.className='project-meta';const tag=document.createElement('span');tag.className='tag'+(x.status==='finalized'?' done':'');tag.textContent=x.status==='finalized'?'Ukończony':'W trakcie';const date=document.createElement('span');date.className='muted';date.style.fontSize='10px';date.textContent='Aktualizacja: '+fmt(x.updated_at);meta.append(tag,date);const title=document.createElement('h3');title.textContent=x.title;const desc=document.createElement('p');desc.textContent=x.status==='finalized'?'11 etapów • raport do pobrania':`Etap ${String(x.stage).padStart(2,'0')} / 11`;div.append(meta,title,desc);const action=document.createElement('span');action.className='action';action.textContent=x.status==='finalized'?'Otwórz raport ↗':'Kontynuuj ↗';btn.append(div,action);btn.addEventListener('click',()=>{window.location.href='/studio?project='+encodeURIComponent(x.id);});
  const row=document.createElement('div');row.className='project-row';row.append(btn);
  const remove=document.createElement('button');remove.type='button';remove.className='project-delete';remove.textContent='Usuń';remove.title='Usuń projekt „'+x.title+'”';remove.setAttribute('aria-label','Usuń projekt: '+x.title);
  remove.addEventListener('click',()=>showDeleteDialog(x));row.append(remove);box.append(row);}
- const ledger=$('#ledger');ledger.replaceChildren();if(!w.history.length){const p=document.createElement('p');p.className='muted';p.textContent='Brak operacji.';ledger.append(p);}else for(const x of w.history.slice(0,6)){const row=document.createElement('div');row.className='ledger-row';const span=document.createElement('span');span.textContent=x.kind==='purchase'?'Zakup kredytu':'Rozpoczęcie raportu';const strong=document.createElement('strong');strong.textContent=(x.credits>0?'+':'')+x.credits;row.append(span,strong);ledger.append(row);}
+ const ledger=$('#ledger');ledger.replaceChildren();if(!w.history.length){const p=document.createElement('p');p.className='muted';p.textContent='Brak operacji.';ledger.append(p);}else for(const x of w.history.slice(0,6)){const row=document.createElement('div');row.className='ledger-row';const span=document.createElement('span');span.textContent=x.reference?.startsWith('admin-test:')?'Kredyt testowy':x.kind==='purchase'?'Zakup kredytu':'Rozpoczęcie raportu';const strong=document.createElement('strong');strong.textContent=(x.credits>0?'+':'')+x.credits;row.append(span,strong);ledger.append(row);}
  }catch(e){alert('Nie udało się odczytać projektów: '+e.message);}
 }
 $('#recoverForm').addEventListener('submit',async(e)=>{
@@ -89,6 +90,27 @@ $('#resetPassword').addEventListener('click',()=>mode('reset'));
 $('#googleLogin').addEventListener('click',async()=>{message('');const {error}=await supabase.auth.signInWithOAuth({provider:'google',options:{redirectTo:location.origin+'/'}});if(error)message(error.message);});
 $('#signOut').addEventListener('click',async()=>{await supabase.auth.signOut();user=null;show('authPanel');});
 $('#createProject').addEventListener('click',async()=>{if(busy)return;const title=prompt('Nazwa nowego projektu (możesz ją później zmienić):','Nowy biznesplan');if(title===null)return;busy=true;$('#createProject').disabled=true;try{const data=await api('projects',{method:'POST',body:JSON.stringify({title:title||'Nowy biznesplan'})});window.location.href='/studio?project='+encodeURIComponent(data.project.id);}catch(e){alert(e.message);}finally{busy=false;$('#createProject').disabled=false;}});
+let adminPendingRequest=null;
+$('#adminGrantForm').addEventListener('submit',async e=>{
+ e.preventDefault();
+ const emails=$('#adminEmails').value.split(/[\n,;]+/).map(x=>x.trim()).filter(Boolean);
+ const amount=Number($('#adminAmount').value);
+ const output=$('#adminGrantResult'),button=$('#adminGrantButton');
+ if(!emails.length||emails.length>25||!Number.isInteger(amount)||amount<1||amount>10){output.textContent='Podaj od 1 do 25 e-maili i liczbę kredytów 1–10.';return;}
+ const fingerprint=emails.map(x=>x.toLowerCase()).sort().join('|')+'|'+amount;
+ if(!adminPendingRequest||adminPendingRequest.fingerprint!==fingerprint)adminPendingRequest={fingerprint,id:crypto.randomUUID()};
+ button.disabled=true;output.textContent='Przyznawanie kredytów…';
+ try{
+  const r=await api('admin/grant-credits',{method:'POST',body:JSON.stringify({emails,amount,requestId:adminPendingRequest.id})});
+  const lines=[`Dodano kredyty: ${r.added.length}.`];
+  if(r.added.length)lines.push(r.added.map(x=>`${x.email}: saldo ${x.balance}`).join(' | '));
+  if(r.notFound.length)lines.push('Nie znaleziono kont: '+r.notFound.join(', ')+'. Osoby muszą najpierw się zarejestrować.');
+  if(r.failed.length)lines.push('Nie udało się przyznać kredytów: '+r.failed.map(x=>x.email).join(', ')+'.');
+  output.textContent=lines.join(' ');adminPendingRequest=null;
+  await refresh();
+ }catch(err){output.textContent=err.message+' Ponowne kliknięcie przy niezmienionych danych nie naliczy drugi raz już przyznanych kredytów.';}
+ finally{button.disabled=false;}
+});
 $('#devCredit').addEventListener('click',async()=>{try{await api('dev-credit',{method:'POST',body:'{}'});await refresh();}catch(e){alert(e.message);}});
 $('#buyCredit').addEventListener('click',async()=>{try{const result=await api('checkout',{method:'POST',body:'{}'});if(result.url)location.href=result.url;}catch(e){alert(e.message);}});
 void setup();

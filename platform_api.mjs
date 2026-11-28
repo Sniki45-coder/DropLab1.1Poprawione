@@ -19,7 +19,30 @@ export class DropLabPlatform{
   this.pub=env.SUPABASE_PUBLISHABLE_KEY||env.SUPABASE_ANON_KEY||'';
   this.secret=env.SUPABASE_SECRET_KEY||env.SUPABASE_SERVICE_ROLE_KEY||'';
   this.ready=this.enabled&&!!this.url&&!!this.pub&&!!this.secret;
+  this.adminUserId=String(env.DROP_LAB_ADMIN_USER_ID||'').trim().toLowerCase();
   this.localCredit=env.DROP_LAB_DEV_CREDITS==='1'&&env.DROP_LAB_PUBLIC!=='1'&&env.RENDER!=='true'&&env.NODE_ENV!=='production'&&!['0.0.0.0','::'].includes(env.HOST||'127.0.0.1');
+ }
+ isAdmin(user){return !!(user?.id&&this.adminUserId&&/^[0-9a-f]{8}-[0-9a-f-]{27,}$/i.test(this.adminUserId)&&user.id.toLowerCase()===this.adminUserId);}
+ async grantCreditsToTesters(emails,amount,requestId){
+  const wanted=new Map(emails.map(e=>[e.toLowerCase(),null]));
+  const pageSize=200;
+  for(let page=1;page<=50&&[...wanted.values()].some(v=>!v);page++){
+   const response=await this.http('GET',`/auth/v1/admin/users?page=${page}&per_page=${pageSize}`,{secret:true});
+   if(!Array.isArray(response?.users))throw Error('Nie można odczytać listy użytkowników Supabase.');
+   for(const user of response.users){const email=String(user?.email||'').trim().toLowerCase();if(wanted.has(email)&&user?.id)wanted.set(email,user);}
+   if(response.users.length<pageSize)break;
+  }
+  const added=[],notFound=[],failed=[];
+  for(const [email,user] of wanted){
+   if(!user){notFound.push(email);continue;}
+   try{
+    const balance=await this.rpc('dl_credit_grant',{
+     p_user:user.id,p_amount:amount,p_reference:`admin-test:${requestId}:${user.id}`
+    });
+    added.push({email,balance});
+   }catch(e){failed.push({email,error:'Nie udało się dodać kredytów.'});}
+  }
+  return {added,notFound,failed};
  }
  async http(method,endpoint,{body,secret=false,token,prefer}={}){
   const k=secret?this.secret:this.pub;
@@ -77,11 +100,24 @@ export class DropLabPlatform{
    return send(res,200,{received:true});
   }
   const user=await this.ownerForApi(req,res);if(!user)return;
+  if(url.pathname==='/api/platform/admin/grant-credits'&&req.method==='POST'){
+   if(!this.isAdmin(user))return send(res,403,{error:'Brak uprawnień administratora.'});
+   let body;
+   try{body=JSON.parse((await reqBody(req,8000)).toString('utf8')||'{}');}
+   catch{return send(res,400,{error:'Nieprawidłowe dane żądania.'});}
+   const emails=Array.isArray(body.emails)?[...new Set(body.emails.map(e=>String(e||'').trim().toLowerCase()))]:[];
+   const amount=body.amount;
+   const requestId=String(body.requestId||'');
+   if(!emails.length||emails.length>25||emails.some(e=>e.length>254||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e))||!Number.isInteger(amount)||amount<1||amount>10||!/^[0-9a-f]{8}-[0-9a-f-]{27,}$/i.test(requestId))
+    return send(res,400,{error:'Podaj do 25 poprawnych adresów e-mail, 1–10 kredytów i identyfikator operacji.'});
+   try{return send(res,200,await this.grantCreditsToTesters(emails,amount,requestId));}
+   catch(e){return send(res,503,{error:'Nie można połączyć się z listą użytkowników Supabase. Sprawdź klucz secret i połączenie.'});}
+  }
   const segments=url.pathname.split('/').filter(Boolean);
   if(url.pathname==='/api/platform/me'&&req.method==='GET'){
    const w=await this.select('dl_wallets',`select=balance&user_id=eq.${user.id}`);
-   const l=await this.select('dl_wallet_ledger',`select=credits,kind,created_at&user_id=eq.${user.id}&order=created_at.desc&limit=20`);
-   return send(res,200,{user:{id:user.id,email:user.email},balance:w?.[0]?.balance||0,history:l||[]});
+   const l=await this.select('dl_wallet_ledger',`select=credits,kind,reference,created_at&user_id=eq.${user.id}&order=created_at.desc&limit=20`);
+   return send(res,200,{user:{id:user.id,email:user.email},isAdmin:this.isAdmin(user),balance:w?.[0]?.balance||0,history:l||[]});
   }
   if(url.pathname==='/api/platform/projects'&&req.method==='GET'){
    const p=await this.select('dl_projects',`select=id,title,status,stage,revision,created_at,updated_at,finalized_at&user_id=eq.${user.id}&order=updated_at.desc&limit=100`);

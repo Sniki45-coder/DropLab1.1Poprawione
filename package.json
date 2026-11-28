@@ -1,7 +1,7 @@
 {
   "name": "drop-lab-platform",
   "private": true,
-  "version": "0.5.15-beta",
+  "version": "0.5.15.1-beta",
   "type": "module",
   "engines": {
     "node": ">=22"

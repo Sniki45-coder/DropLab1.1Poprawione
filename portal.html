@@ -12,6 +12,19 @@
  <section id="resetView" class="auth-grid" hidden><div class="intro"><div class="eyebrow">BEZPIECZEŃSTWO KONTA</div><h1>Nowe <em>hasło.</em></h1><p>Ustaw nowe hasło, aby odzyskać dostęp do projektów.</p></div><div class="auth-card"><div class="eyebrow">RESET HASŁA</div><h2>Ustaw nowe hasło</h2><form id="recoverForm"><label for="newPassword">Nowe hasło</label><input id="newPassword" type="password" minlength="8" required autocomplete="new-password" placeholder="Minimum 8 znaków"><button class="gold" type="submit">Zapisz nowe hasło</button></form><p id="recoverMessage" class="message" role="status"></p></div></section>
  <section id="dashboard" hidden><div class="dashboard-head"><div><div class="eyebrow">TWOJA PRZESTRZEŃ ROBOCZA</div><h1>Moje <em>projekty.</em></h1><p>Wszystkie Twoje biznesplany w jednym miejscu.</p></div><div class="dashboard-actions"><button id="signOut" type="button" class="outline">Wyloguj</button></div></div>
   <div class="dashboard-grid"><div class="content-area"><div class="section-head"><div><h2>Projekty <span id="projectCount">0</span></h2><p>Wznów pracę dokładnie tam, gdzie ją przerwano.</p></div><button id="createProject" class="gold" type="button">+ Nowy projekt</button></div><div id="projects" class="project-list"></div></div><aside class="wallet"><div class="eyebrow">TWÓJ PORTFEL</div><div class="balance"><span id="balance">0</span><small>kredytów</small></div><p>1 kredyt pozwala rozpocząć 1 biznesplan. Powrót do rozpoczętego projektu jest bezpłatny.</p><button id="buyCredit" class="gold" type="button">Kup kredyt</button><button id="devCredit" class="outline" type="button" hidden>+ Kredyt testowy (lokalnie)</button><div class="divider"></div><h3>Ostatnie operacje</h3><div id="ledger" class="ledger"><p class="muted">Brak operacji.</p></div></aside></div>
+  <section id="adminPanel" class="admin-panel" hidden>
+   <div class="eyebrow">TYLKO DLA ADMINISTRATORA</div><h2>Kredyty dla testerów</h2>
+   <p>Wpisz adresy e-mail testerów, którzy <strong>założyli już konta</strong> w DROP LAB. Jeden adres w każdej linii. Przyznawane kredyty nie wymagają płatności.</p>
+   <form id="adminGrantForm">
+    <label for="adminEmails">E-maile testerów (maks. 25)</label>
+    <textarea id="adminEmails" rows="5" placeholder="osoba1@example.com
+osoba2@example.com" required></textarea>
+    <label for="adminAmount">Kredytów na jedną osobę</label>
+    <input id="adminAmount" type="number" min="1" max="10" step="1" value="1" required>
+    <button id="adminGrantButton" type="submit" class="gold">Przyznaj kredyty</button>
+   </form>
+   <p id="adminGrantResult" class="admin-result" role="status" aria-live="polite"></p>
+  </section>
   <div class="note"><strong>Zapis automatyczny</strong><span>Projekty są przechowywane w bazie danych. Jeśli zatrzymasz pracę, możesz wrócić do niej na innym urządzeniu po zalogowaniu na to samo konto.</span></div>
  </section>
  <div id="deleteDialog" class="delete-shade" hidden>

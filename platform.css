@@ -13,3 +13,16 @@
 .danger{border-radius:8px;border:1px solid #a34942;color:#fff4f1;background:#7d2f29;padding:12px 17px;font-size:12px;font-weight:800}
 .danger:hover{background:#a43b33}.danger:disabled{opacity:.5}
 @media(max-width:530px){.project-row{align-items:stretch}.project-delete{min-width:65px}.delete-card{padding:21px}}
+
+/* v5.15.1 — zabezpieczony panel przyznawania kredytów testerom */
+.admin-panel{margin:28px 0 16px;padding:27px;border:1px solid #6a5538;border-radius:13px;background:linear-gradient(145deg,#222018,#161815);max-width:740px}
+.admin-panel h2{margin:11px 0;font-size:23px}
+.admin-panel p{font-size:12px;max-width:620px}
+.admin-panel form{display:grid;grid-template-columns:1fr 130px;gap:12px 18px;align-items:end}
+.admin-panel label{grid-column:1/-1;color:#cbb99b;font-size:12px;font-weight:650;margin-bottom:-8px}
+.admin-panel textarea,.admin-panel input{background:#0e0f0e;color:#f8efd9;border:1px solid #5b513d;border-radius:8px;padding:12px;font:inherit;width:100%;outline:none}
+.admin-panel textarea{grid-column:1/-1;resize:vertical;min-height:110px}
+.admin-panel input{max-width:130px}
+.admin-panel .gold{min-height:44px}
+.admin-result{white-space:pre-wrap;overflow-wrap:anywhere;color:#f0d7a4}
+@media(max-width:530px){.admin-panel{padding:18px}.admin-panel form{grid-template-columns:1fr}.admin-panel input{max-width:none}}
