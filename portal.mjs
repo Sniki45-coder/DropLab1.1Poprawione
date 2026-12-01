@@ -229,28 +229,31 @@ function startIntro(){
  skip.addEventListener('click',finish);
  if(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches||isRecoveryURL()){finish();return;}
  const run=async()=>{
-  await new Promise(resolve=>setTimeout(resolve,1100));
+  await new Promise(resolve=>setTimeout(resolve,1050));
   if(finished)return;
   const a=mark.getBoundingClientRect(),b=target.getBoundingClientRect();
   if(!a.width||!b.width||typeof mark.animate!=='function'){finish();return;}
   mark.style.animation='none';
   mark.style.opacity='1';
-  intro.classList.add('entry-fading');
-  document.body.classList.add('ui-revealing','ui-logo-hidden');
+  document.body.classList.add('ui-logo-hidden');
+  intro.classList.add('entry-flight');
   const dx=b.left+b.width/2-(a.left+a.width/2),dy=b.top+b.height/2-(a.top+a.height/2);
   const scale=b.width/a.width;
-  const midScale=1-(1-scale)*.52;
-  const nearScale=scale*1.06;
+  const midScale=1-(1-scale)*.46;
+  const nearScale=scale*1.035;
   flight=mark.animate([
    {transform:'translate(0px,0px) scale(1)',opacity:1,offset:0},
-   {transform:`translate(${dx*.58}px,${dy*.58}px) scale(${midScale})`,opacity:1,offset:.62},
-   {transform:`translate(${dx*1.02}px,${dy*1.02}px) scale(${nearScale})`,opacity:1,offset:.9},
+   {transform:`translate(${dx*.22}px,${dy*.08}px) scale(.992)`,opacity:1,offset:.18},
+   {transform:`translate(${dx*.56}px,${dy*.34}px) scale(${midScale})`,opacity:1,offset:.58},
+   {transform:`translate(${dx*.88}px,${dy*.92}px) scale(${nearScale})`,opacity:1,offset:.9},
    {transform:`translate(${dx}px,${dy}px) scale(${scale})`,opacity:1,offset:1}
-  ],{duration:1120,easing:'cubic-bezier(.65,.03,.18,1)',fill:'forwards'});
+  ],{duration:980,easing:'cubic-bezier(.22,.72,.18,1)',fill:'forwards'});
   try{await flight.finished;}catch{return;}
   if(finished)return;
   document.body.classList.remove('ui-logo-hidden');
+  intro.classList.add('entry-fading');
   mark.style.opacity='0';
+  await new Promise(resolve=>setTimeout(resolve,120));
   finish();
  };
  void run().catch(finish);
