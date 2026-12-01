@@ -1,3 +1,4 @@
+import {auditReliability} from './report_reliability.mjs';
 /** DROP LAB / Complete Business Blueprint - offline A4 printable report.
  * No AI calls, paid dependencies or external assets. The source project stays local.
  * All user/AI text is escaped before entering HTML.
@@ -124,6 +125,12 @@ function makeSections(p){
  const r=marketReport;
  const sources=Array.isArray(market.analysis?.sources)?market.analysis.sources:[];
  const sourceRows=sources.slice(0,20).map((s,i)=>[i+1,s.title||s.name||'Źródło',(typeof s.url==='string'?s.url:s.url?.uri)||s.uri||'Brak adresu']);
+
+ const sourceLinks=Array.isArray(market.analysis?.claimReferences)?market.analysis.claimReferences:[];
+ const sourceClaims=sourceLinks.slice(0,12).map(x=>[x.section||'Rynek',x.claim||'Twierdzenie wymagające weryfikacji',x.sourceTitle||'Nieokreślono',x.sourceUrl||'Brak adresu']);
+ const trustWarnings=auditReliability(d).filter(x=>x.severity==='warning').slice(0,12);
+ const warningLines=[...new Set(trustWarnings.map(x=>x.code==='B009_task_too_generic'?`Niektóre kroki Execution Guide wymagają konkretniejszych instrukcji — sprawdź ich zadania, czynności i rezultaty.`:x.message))];
+
  const c2=chapter(2,'MARKET INTELLIGENCE','Analiza rynku i odbiorców oraz jawne ograniczenia źródeł.',
   genericPair(block('Otoczenie rynkowe',text(r.research?.summary)+bullets(r.research?.signals)),block('Konkurencja i alternatywy',bullets(r.research?.competition)))+
   block('Odbiorcy',text(r.customer?.summary)+((r.customer?.segments||[]).length?table(['Segment klientów','Potrzeba / problem'],r.customer.segments.map(s=>[s.name||'Segment',s.need||'Do ustalenia'])):''))+
@@ -199,6 +206,8 @@ function makeSections(p){
  const appendix=chapter('A','ŹRÓDŁA I ZASTRZEŻENIA','Jak należy korzystać z raportu.',
   block('Charakter dokumentu',text('Raport łączy odpowiedzi klienta oraz robocze propozycje DROP LAB. Jego treść nie jest gwarancją sukcesu, analizą księgową ani poradą prawną. Hipotezy rynkowe, ceny, wymagania formalne i założenia finansowe wymagają niezależnej weryfikacji przed podjęciem decyzji.'))+
   block('Ograniczenia analizy rynku i źródła',bullets(r.limitations,'Źródła nie potwierdzają jeszcze wszystkich założeń.')+(sourceRows.length?table(['#','Źródło','Adres'],sourceRows):text('Brak zapisanych zewnętrznych źródeł. Analiza zawiera hipotezy do weryfikacji.')))+
+  block('Powiązanie twierdzeń ze źródłami',sourceClaims.length?table(['Sekcja','Twierdzenie','Powiązany wynik wyszukiwarki','Adres'],sourceClaims,'longtable')+text('Dopasowanie oparte na fragmencie wyniku wyszukiwania. Nie zastępuje otwarcia i sprawdzenia źródła.') : text('Brak wiarygodnych powiązań poszczególnych twierdzeń ze źródłami. Powyższa bibliografia nie jest dowodem dla każdego zdania.'))+
+  (warningLines.length?block('Kontrola brakujących założeń',bullets(warningLines),'longtable'):'')+
   block('Pochodzenie treści',table(['Etap','Zapisany tryb'],[['01','Odpowiedzi klienta'],['02',readableMode(market.analysis?.mode)],['03',readableMode(model.mode)],['04',readableMode(product.mode)],['05',brand.aiResult?'Gemini + wybory klienta':'Projekt własny / demo'],['06',readableMode(ms.mode)],['07',readableMode(fin.mode)],['08',readableMode(launch.mode)],['09',readableMode(deep.reality?.review?.mode)],['10',readableMode(deep.optimization?.review?.mode)],['11',readableMode(deep.guide?.review?.mode)]]))+
   block('Data przygotowania',text(displayDate(d.meta?.generatedAt))));
  const insightData={
@@ -269,7 +278,7 @@ export function createReportHTML(payload,{tocPageNumbers={}}={}){
  .tagline{color:#a58048;letter-spacing:.1em;font-size:9px;font-weight:850;margin-bottom:7px}.content-card,.week{background:var(--pale);padding:13px;border-left:3px solid #b69660;margin-bottom:11px;break-inside:avoid-page}.content-card .field{margin:9px 0}.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:12px 0}.stat{padding:14px;background:var(--dark);color:white;border-radius:7px}.stat small{display:block;color:#d6b780}.stat strong{display:block;color:white;font-size:17px;margin-top:7px}.stat span{font-size:10px;color:#ddd6ca}.finance-graph{margin:0;break-inside:avoid-page}.finance-graph svg{width:100%;height:auto}.finance-graph figcaption{font-size:10px;text-align:center;color:#6f675f}.dot{display:inline-block;height:8px;width:8px;border-radius:2px;margin-left:12px}.dot.gold{background:#c5a366}.dot.slate{background:#606d77}
  .ending{border-top:1px solid var(--border);margin-top:22px;padding-top:12px;font-size:9px;color:#757268}.print-only{display:none}
  @page{size:A4;margin:16mm 14mm 16mm 14mm;@bottom-left{content:"DROP LAB · PREMIUM EDITION";font-size:8pt;color:#827b70}@bottom-right{content:counter(page);font-size:8pt;color:#827b70}}
- @media print{body{background:#fff;-webkit-print-color-adjust:exact;print-color-adjust:exact}.toolbar{display:none!important}.paper{width:auto;max-width:none;box-shadow:none;margin:0;padding:0;min-height:0}.cover{margin:-16mm -14mm 0;padding:25mm 19mm;height:265mm;min-height:265mm;break-after:page;page-break-after:always}.toc{margin-top:0;break-before:page}.chapter{break-before:page}.print-only{display:block}.panel{box-shadow:none}.brand-banner,.stats,.warning,.finance-graph{break-inside:avoid-page}}
+ @media print{body{background:#fff;-webkit-print-color-adjust:exact;print-color-adjust:exact}.toolbar{display:none!important}.paper{width:auto;max-width:none;box-shadow:none;margin:0;padding:0;min-height:0}.cover{margin:-16mm -14mm 0;padding:25mm 19mm;height:265mm;min-height:265mm;break-after:page;page-break-after:always}.toc{margin-top:0;break-before:page}.chapter{break-before:page;orphans:3;widows:3}.print-only{display:block}.panel{box-shadow:none}.brand-banner,.stats,.warning,.finance-graph{break-inside:avoid-page}}
  @media(max-width:670px){.paper{padding:20px;min-height:0}.cover{padding:40px 26px;margin:-20px}.cover h1{font-size:32px}.twocol,.quad,.stats{grid-template-columns:1fr}.toolbar{align-items:flex-start}.toc{margin-top:0}}
 
  /* V4.3 - editorial hierarchy / tables / readable report */
@@ -310,7 +319,7 @@ export function createReportHTML(payload,{tocPageNumbers={}}={}){
  .cover-brand{margin-top:37mm;position:relative;z-index:1}.cover .edition{font-size:10px}
  .toc h2{margin:20px 0 8px}.toc-row{padding:9px 8px 9px 3px}.toc-row:nth-child(2n){background:#f8f7f4}
  .toc .toc-row{color:#353533;text-decoration:none}.toc-arrow{margin-left:auto;color:#b3955b}.toc-group{font-size:9px;color:#ad8852;font-weight:800;letter-spacing:.16em;margin-top:16px;margin-bottom:3px}.toc-group:first-child{margin-top:5px}
- .executive{break-before:page;break-after:page;min-height:245mm}
+ .executive{break-before:page;min-height:0}
  .executive-hero{margin:22px 0 16px}.executive-hero .eyebrow,.overview-label{font-size:9px;font-weight:800;letter-spacing:.16em;color:#a07d48}
  .executive-hero h2{font-size:31px;line-height:1.17;margin:7px 0 12px}.executive-hero h2 em{font-style:normal;color:#a88857}
  .executive-hero p{font-size:12px;color:#74736e;max-width:136mm}
@@ -325,7 +334,7 @@ export function createReportHTML(payload,{tocPageNumbers={}}={}){
  @media(max-width:670px){.overview-grid{grid-template-columns:1fr}.executive{min-height:0}.chapter-index{min-width:46px;height:46px}.overview-checks{columns:1}}
 
  /* DROP LAB v4.4 — visual business intelligence; print-first and data-bound */
- .strategy-spread{break-before:page;break-after:page;min-height:239mm}
+ .strategy-spread{break-before:page;min-height:0}
  .strategy-head{margin:20px 0 21px}.strategy-head span,.visual-heading span,.strategy-actions>small,.strategy-decision>small,.strategy-checks>span,.breakeven>div>span{font-size:9px;font-weight:850;letter-spacing:.16em;color:#9b7d4b}
  .strategy-head h2{font-size:34px;line-height:1.12;margin:7px 0 10px;color:#1a201e}.strategy-head h2 em{font-style:normal;color:#aa8958}.strategy-head p{max-width:142mm;font-size:12px;color:#75736e}
  .biz-flow{display:flex;gap:6px;align-items:stretch;padding:19px 10px;background:#222725;border:1px solid #4e4b43;border-radius:6px;break-inside:avoid-page}
@@ -345,7 +354,7 @@ export function createReportHTML(payload,{tocPageNumbers={}}={}){
  #chapter-11 .panel:has(>.week) .field{margin:9px 0}
  #chapter-11 .panel:has(>.week) .field-body p{font-size:10px;line-height:1.45}
  #chapter-11 .panel:has(>.week) .tagline{font-size:8px}
- @media print{.strategy-spread{break-before:page;break-after:page;min-height:0}.biz-flow,.scenario-visual,.roadmap,.chapter-insight,.breakeven,.strategy-two{break-inside:avoid-page}.executive-verdict{break-inside:avoid-page}.roadmap-week{break-inside:avoid-page}.roadmap{margin-top:7px}.cover{max-height:297mm;overflow:hidden}}
+ @media print{.strategy-spread{break-before:page;min-height:0}.biz-flow,.scenario-visual,.roadmap,.chapter-insight,.breakeven,.strategy-two{break-inside:avoid-page}.executive-verdict{break-inside:avoid-page}.roadmap-week{break-inside:avoid-page}.roadmap{margin-top:7px}.cover{max-height:297mm;overflow:hidden}}
  @media(max-width:670px){.biz-flow{flex-wrap:wrap}.biz-node{flex:1 1 40%;min-height:100px}.strategy-two,.insight-grid,.breakeven{grid-template-columns:1fr}.roadmap-grid{grid-template-columns:1fr}.scenario-line{grid-template-columns:73px 1fr 89px;gap:5px}.scenario-line>strong{font-size:9px}.strategy-spread{min-height:0}}
 
 
@@ -370,8 +379,9 @@ export function createReportHTML(payload,{tocPageNumbers={}}={}){
   td,th{overflow-wrap:anywhere;word-break:normal}
   .chapter-insight,.scenario-visual,.roadmap,.biz-flow,.breakeven{break-inside:avoid-page!important}
   p,li{orphans:3;widows:3}
-  .strategy-spread{break-before:page;break-after:page}
+  .strategy-spread{break-before:page}
   .ending{break-inside:avoid-page}
+  .paper>footer.ending{display:none!important} /* The @page footer already shows branding. Avoid a nearly empty last sheet. */
   .toc-row{break-inside:avoid-page}
   #chapter-6 .content-card{padding:10px 13px;margin:0 0 7px}
   #chapter-6 .content-card .field{margin:5px 0}

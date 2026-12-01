@@ -1895,7 +1895,7 @@ async function beginMarketAnalysis(){
   if(!response.ok)throw Error(payload.error||'DROP LAB nie mógł ukończyć analizy.');
   if(!payload.report?.research||!payload.report?.swot)throw Error('Nie udało się przygotować wszystkich wymaganych sekcji.');
   const stillCurrent=fingerprint===marketFingerprint();
-  m.analysis={fingerprint,generatedAt:new Date().toISOString(),mode:payload.mode,report:payload.report,sources:payload.sources||[],marketDataVerified:false,searchUsed:!!payload.searchUsed};
+  m.analysis={fingerprint,generatedAt:new Date().toISOString(),mode:payload.mode,report:payload.report,sources:payload.sources||[],claimReferences:payload.claimReferences||[],marketDataVerified:false,searchUsed:!!payload.searchUsed};
   m.approved=false;m.needsRefresh=!stillCurrent;m.visited=[];m.startedAt=new Date().toISOString();marketTab='research';
   trace('stage_2_gemini_generated',{sources:m.analysis.sources.length,search:m.analysis.searchUsed});persist();
   notify(stillCurrent?'Analiza DROP LAB jest gotowa. Sprawdź źródła i ograniczenia.':'Analiza gotowa, ale dane wejściowe zmieniły się — uruchom ją jeszcze raz.');
@@ -2251,7 +2251,7 @@ async function beginProductAI(){
   const response=await fetch('/api/product/generate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
    project:{answers:data.answers},
    businessModel:{approved:m.approved,selected:m.selected,sections:m.sections,assets:m.assets,budget:m.budget,team:m.team,assumptions:m.aiAssumptions||[]},
-   market:{approved:market.approved,scope:market.scope,region:market.region,searchUsed:market.analysis?.searchUsed,sources:market.analysis?.sources||[],report:market.analysis?.report}
+   market:{approved:market.approved,scope:market.scope,region:market.region,searchUsed:market.analysis?.searchUsed,sources:market.analysis?.sources||[],claimReferences:market.analysis?.claimReferences||[],report:market.analysis?.report}
   })});
   const result=await response.json().catch(()=>({}));
   if(!response.ok)throw Error(result.error||'DROP LAB nie mógł opracować oferty.');

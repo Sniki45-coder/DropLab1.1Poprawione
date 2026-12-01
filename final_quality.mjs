@@ -1,3 +1,4 @@
+import {auditReliability} from './report_reliability.mjs';
 /** DROP LAB v5.15 — deterministic final checks against SAVED values.
  * No AI calls, no assumptions promoted to verified facts. Only objectively
  * inconsistent arithmetic blocks PDF; missing costs are advisory warnings.
@@ -60,6 +61,6 @@ export function auditFinancialCoverage(project){
  return issues;
 }
 export function auditFinalQuality(project){
- const issues=[...auditFinanceArithmetic(project),...auditMarketingCalendar(project),...auditFinancialCoverage(project)];
+ const issues=[...auditFinanceArithmetic(project),...auditMarketingCalendar(project),...auditFinancialCoverage(project),...auditReliability(project)];
  return {issues,blocking:issues.filter(x=>x.severity==='blocking').length,warnings:issues.filter(x=>x.severity==='warning').length};
 }

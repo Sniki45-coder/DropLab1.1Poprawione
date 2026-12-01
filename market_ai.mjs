@@ -166,6 +166,32 @@ export function groundingSources(metadata){
   return sources;
 }
 
+
+/** Conservative Tavily provenance. A matching excerpt is a lead to verify,
+ * never proof of a competitor's attributes or an independent fact-check.
+ */
+export function associateMarketClaims(report,externalResults=[]){
+ if(!Array.isArray(externalResults)||!externalResults.length)return [];
+ const claims=[...(report?.research?.signals||[]).map((text,index)=>({section:'Sygnały rynku',index,text})),
+  ...(report?.research?.competition||[]).map((text,index)=>({section:'Konkurencja',index,text}))];
+ const clean=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/ł/g,'l').toLowerCase();
+ const stop=new Set('jako oraz jest sa dla przez oraz ale pod tym tej tego takich ktora ktore wedlug brak danych rynek cena ceny konkurencja konkurent oferta produkt produktow uslugi uslug klient klientow sprzedaz firma sklep lokalny lokalnie porownanie bez na do i o a z w od po sie nie lub'.split(' '));
+ const words=s=>new Set(clean(s).split(/[^a-z0-9]+/).filter(w=>w.length>=5&&!stop.has(w)));
+ const numbers=s=>[...String(s||'').matchAll(/\b\d+(?:[,.]\d+)?\s*(?:zł|pln|%|eur|usd)(?=$|[\s,.;:!?])/gi)].map(m=>m[0].replace(/\s/g,'').replace(',','.').toLowerCase());
+ const results=[];
+ for(const claim of claims){
+  const claimWords=words(claim.text),claimNumbers=numbers(claim.text);
+  if(claimWords.size<2)continue;
+  for(const [i,source] of externalResults.entries()){
+   const sourceText=String(source.title||'')+' '+String(source.snippet||'');
+   const sourceWords=words(sourceText),hits=[...claimWords].filter(w=>sourceWords.has(w));
+   if(hits.length<2 || (claimNumbers.length && !claimNumbers.every(n=>numbers(sourceText).includes(n))))continue;
+   results.push({section:claim.section,index:claim.index,claim:clip(claim.text,300),sourceIndex:i+1,sourceTitle:clip(source.title,130),sourceUrl:clip(source.url,400),status:'Powiązany fragment wyszukiwania; wymaga otwarcia i sprawdzenia źródła'});
+   break; // single best provisional link per claim; never manufacture a citation
+  }
+ }
+ return results.slice(0,12);
+}
 export async function queryMarketGemini(context,{apiKey,modelName='gemini-3-flash-preview',searchEnabled=false,externalResults=[],fetchFn=fetch}={}){
   if(!apiKey)throw Error('Brak klucza GEMINI_API_KEY.');
   const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),65000);
@@ -189,7 +215,8 @@ export async function queryMarketGemini(context,{apiKey,modelName='gemini-3-flas
     const parsed=parseMarketJson(rawText),report=auditMarketReport(normalizeMarketReport(parsed),{hasEvidence:externalResults.length>0,evidence:externalResults.length?externalResults:null});
     const external=Array.isArray(externalResults)?externalResults.filter(r=>r&&typeof r.url==='string'):[];
     const sources=external.length?external.map(({title,url})=>({title,url})):searchEnabled?groundingSources(candidate?.groundingMetadata):[];
-    return {report,sources,mode:external.length?'tavily_search':searchEnabled?'gemini_search':'gemini_no_search',
+    const claimReferences=external.length?associateMarketClaims(report,external):[];
+    return {report,sources,claimReferences,mode:external.length?'tavily_search':searchEnabled?'gemini_search':'gemini_no_search',
       searchUsed:external.length>0 || (searchEnabled && !!(candidate?.groundingMetadata?.webSearchQueries?.length)),
       usage:{inputTokens:body.usageMetadata?.promptTokenCount||0,outputTokens:body.usageMetadata?.candidatesTokenCount||0}};
   }finally{clearTimeout(timer);}
