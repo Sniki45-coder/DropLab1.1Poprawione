@@ -190,26 +190,40 @@ async function navigate(view,{push=true}={}){
 function startIntro(){
  const intro=$('#entrySequence'),mark=$('#entryMark'),target=$('#brandLogo'),skip=$('#skipIntro');
  let finished=false,flight=null;
- function finish(){if(finished)return;finished=true;flight?.cancel();document.body.classList.remove('ui-entering');document.body.classList.add('ui-revealing');intro.remove();}
+ function finish(){
+  if(finished)return;
+  finished=true;
+  flight?.cancel();
+  document.body.classList.remove('ui-entering','ui-logo-hidden');
+  document.body.classList.add('ui-revealing');
+  intro.remove();
+ }
  skip.addEventListener('click',finish);
  if(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches||isRecoveryURL()){finish();return;}
  const run=async()=>{
-  await new Promise(resolve=>setTimeout(resolve,1100));if(finished)return;
+  await new Promise(resolve=>setTimeout(resolve,1100));
+  if(finished)return;
   const a=mark.getBoundingClientRect(),b=target.getBoundingClientRect();
   if(!a.width||!b.width||typeof mark.animate!=='function'){finish();return;}
-  mark.style.animation='none';mark.style.opacity='1';
+  mark.style.animation='none';
+  mark.style.opacity='1';
   intro.classList.add('entry-fading');
-  document.body.classList.add('ui-revealing');
+  document.body.classList.add('ui-revealing','ui-logo-hidden');
   const dx=b.left+b.width/2-(a.left+a.width/2),dy=b.top+b.height/2-(a.top+a.height/2);
   const scale=b.width/a.width;
+  const midScale=1-(1-scale)*.52;
+  const nearScale=scale*1.06;
   flight=mark.animate([
    {transform:'translate(0px,0px) scale(1)',opacity:1,offset:0},
-   {transform:`translate(${dx*.56}px,${dy*.56}px) scale(${1-(1-scale)*.62})`,opacity:1,offset:.60},
+   {transform:`translate(${dx*.58}px,${dy*.58}px) scale(${midScale})`,opacity:1,offset:.62},
+   {transform:`translate(${dx*1.02}px,${dy*1.02}px) scale(${nearScale})`,opacity:1,offset:.9},
    {transform:`translate(${dx}px,${dy}px) scale(${scale})`,opacity:1,offset:1}
-  ],{duration:1060,easing:'cubic-bezier(.68,.02,.21,1)',fill:'forwards'});
+  ],{duration:1120,easing:'cubic-bezier(.65,.03,.18,1)',fill:'forwards'});
   try{await flight.finished;}catch{return;}
   if(finished)return;
-  mark.style.opacity='0';finish();
+  document.body.classList.remove('ui-logo-hidden');
+  mark.style.opacity='0';
+  finish();
  };
  void run().catch(finish);
 }

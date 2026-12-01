@@ -4,8 +4,9 @@ html { scroll-behavior:smooth; }
 body.ui-entering { overflow:hidden; }
 body.ui-entering .page { opacity:0; }
 body.ui-revealing .page { opacity:1; transition:opacity .82s ease; }
-body.ui-entering #brandLogo { visibility:hidden; }
-body.ui-revealing #brandLogo { visibility:visible; }
+body.ui-entering #brandLogo { visibility:hidden; opacity:0; }
+body.ui-revealing #brandLogo { visibility:visible; opacity:1; transition:opacity .2s ease; }
+body.ui-logo-hidden #brandLogo { visibility:hidden !important; opacity:0 !important; }
 /* Entrance: center mark travels to its actual destination in header (WAAPI coordinates). */
 .entry-sequence { position:fixed; inset:0; z-index:9999; background:radial-gradient(circle at 50% 38%,rgba(148,106,46,.12),transparent 26%), radial-gradient(circle at 50% 50%,rgba(196,156,82,.08),transparent 48%), #090a09; overflow:hidden; display:grid; place-items:center; isolation:isolate; transition:background-color 1.08s cubic-bezier(.15,.55,.2,1), opacity .5s ease; }
 .entry-sequence::before { content:""; pointer-events:none; position:absolute; inset:0; opacity:.58; background:radial-gradient(circle at 50% 48%,rgba(201,165,102,.11),transparent 25%),linear-gradient(90deg,transparent 49.92%,rgba(201,165,102,.075) 50%,transparent 50.08%),linear-gradient(transparent 49.92%,rgba(201,165,102,.06) 50%,transparent 50.08%); background-size:auto,100% 100%,100% 100%; }
