@@ -216,44 +216,31 @@ async function navigate(view,{push=true}={}){
  window.scrollTo({top:0,behavior:'instant'});
 }
 function startIntro(){
- const intro=$('#entrySequence'),mark=$('#entryMark'),target=$('#brandLogo'),skip=$('#skipIntro');
- let finished=false,flight=null;
+ const intro=$('#entrySequence'),skip=$('#skipIntro');
+ if(!intro)return;
+ let finished=false;
  function finish(){
   if(finished)return;
   finished=true;
-  flight?.cancel();
-  document.body.classList.remove('ui-entering','ui-logo-hidden');
-  document.body.classList.add('ui-revealing');
   intro.remove();
+  document.body.classList.remove('ui-entering','ui-intro-fading');
+  document.body.classList.add('ui-revealing');
  }
- skip.addEventListener('click',finish);
- if(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches||isRecoveryURL()){finish();return;}
+ skip?.addEventListener('click',finish);
+ if(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches||isRecoveryURL()){
+  finish();
+  return;
+ }
  const run=async()=>{
-  await new Promise(resolve=>setTimeout(resolve,1050));
+  // Hold the complete opening composition, then fade the ENTIRE overlay together.
+  await new Promise(resolve=>setTimeout(resolve,1500));
   if(finished)return;
-  const a=mark.getBoundingClientRect(),b=target.getBoundingClientRect();
-  if(!a.width||!b.width||typeof mark.animate!=='function'){finish();return;}
-  mark.style.animation='none';
-  mark.style.opacity='1';
-  document.body.classList.add('ui-logo-hidden');
-  intro.classList.add('entry-flight');
-  const dx=b.left+b.width/2-(a.left+a.width/2),dy=b.top+b.height/2-(a.top+a.height/2);
-  const scale=b.width/a.width;
-  const midScale=1-(1-scale)*.46;
-  const nearScale=scale*1.035;
-  flight=mark.animate([
-   {transform:'translate(0px,0px) scale(1)',opacity:1,offset:0},
-   {transform:`translate(${dx*.22}px,${dy*.08}px) scale(.992)`,opacity:1,offset:.18},
-   {transform:`translate(${dx*.56}px,${dy*.34}px) scale(${midScale})`,opacity:1,offset:.58},
-   {transform:`translate(${dx*.88}px,${dy*.92}px) scale(${nearScale})`,opacity:1,offset:.9},
-   {transform:`translate(${dx}px,${dy}px) scale(${scale})`,opacity:1,offset:1}
-  ],{duration:980,easing:'cubic-bezier(.22,.72,.18,1)',fill:'forwards'});
-  try{await flight.finished;}catch{return;}
-  if(finished)return;
-  document.body.classList.remove('ui-logo-hidden');
+  document.body.classList.add('ui-intro-fading');
   intro.classList.add('entry-fading');
-  mark.style.opacity='0';
-  await new Promise(resolve=>setTimeout(resolve,120));
+  document.body.classList.remove('ui-entering');
+  document.body.classList.add('ui-revealing');
+  // Remove only after opacity has reached zero; no moving or duplicate logos.
+  await new Promise(resolve=>setTimeout(resolve,1050));
   finish();
  };
  void run().catch(finish);

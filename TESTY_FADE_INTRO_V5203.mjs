@@ -1,0 +1,18 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+const html=readFileSync(new URL('./portal.html',import.meta.url),'utf8');
+const js=readFileSync(new URL('./portal.mjs',import.meta.url),'utf8');
+const css=readFileSync(new URL('./landing.css',import.meta.url),'utf8');
+const intro=js.split('function startIntro(){')[1]?.split('\nstartIntro();')[0]||'';
+assert.ok(intro,'Missing intro sequence');
+assert.match(intro,/entry-fading/);
+assert.match(intro,/ui-intro-fading/);
+assert.match(intro,/prefers-reduced-motion/);
+assert.match(intro,/skip\?\.addEventListener\('click',finish\)/);
+assert.doesNotMatch(intro,/getBoundingClientRect|\.animate\(|entry-flight|scale\(/);
+assert.ok(intro.indexOf("intro.classList.add('entry-fading')")<intro.indexOf('finish();', intro.indexOf('const run=')), 'Fade should begin before the overlay is removed');
+assert.match(css,/\.entry-sequence\.entry-fading\s*\{\s*opacity:0/);
+assert.doesNotMatch(css,/\.entry-sequence\.entry-fading\s+\.entry-word/);
+assert.match(html,/landing\.css\?v=5\.20\.3/);
+assert.match(html,/portal\.mjs\?v=5\.20\.3/);
+console.log('PASS v5.20.3: intro fades as a whole; no flying logo or leftover text');
