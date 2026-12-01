@@ -1,6 +1,25 @@
 // UI-only localization: landing, pricing, contact, account and project-list screens.
 // The 11-stage studio, AI engines and PDF content are intentionally unchanged.
 const EN_STATIC={
+ "#entryTag": "FROM IDEA TO EXECUTION",
+ ".entry-chip-row span:nth-child(1)": "IDEA",
+ ".entry-chip-row span:nth-child(2)": "STRATEGY",
+ ".entry-chip-row span:nth-child(3)": "EXECUTION",
+ "#home .landing-kicker": "<span class=\"landing-kicker-dot\"></span> DROP LAB / YOUR BUSINESS ROADMAP",
+ ".visual-note.note-a small": "01 / DISCOVER",
+ ".visual-note.note-b small": "07 / FINANCE",
+ ".visual-note.note-c small": "11 / EXECUTE",
+ ".visual-caption": "IDEA → STRUCTURE → ACTION <span>✦</span>",
+ "#brandConcept .brand-concept-eyebrow": "DROP LAB® — BRAND CONCEPT",
+ "#brandConceptTitle": "Big ambitions.<br><em>Clear direction.</em>",
+ "#brandConcept .brand-concept-premise": "You don't need to be an entrepreneur to become one.",
+ "#brandConcept .brand-concept-signature p": "Your idea.<br>Your business.<br><strong>Your future.</strong>",
+ "#brandConcept .brand-principle-mission .brand-principle-no": "01 / PURPOSE",
+ "#brandConcept .brand-principle-vision .brand-principle-no": "02 / VISION",
+ "#brandConcept .brand-principle-promise .brand-principle-no": "03 / PROMISE",
+ "#authPanel .intro .eyebrow": "FROM IDEA TO EXECUTION",
+ "#authPanel .line-art .point:nth-of-type(1)": "01&nbsp; IDEA",
+ "#authPanel .line-art .point:nth-of-type(3)": "03&nbsp; LAUNCH",
  "#skipIntro": "Skip intro <span aria-hidden=\"true\">↗</span>",
  ".site-nav [data-view=\"home\"]": "Home",
  ".site-nav [data-view=\"pricing\"]": "Pricing",
@@ -24,6 +43,12 @@ const EN_STATIC={
  "#howItWorks .landing-step:nth-child(3) p": "Get a personal guide with clear priorities and a practical order of steps to launch.",
  ".landing-manifesto .eyebrow": "NOT JUST ANOTHER DOCUMENT",
  ".landing-manifesto p": "This is not a business plan written for a bank. <strong>It’s a guide you build for yourself.</strong>",
+ "#brandConcept .brand-principle-mission h3": "Mission",
+ "#brandConcept .brand-principle-mission p": "Making it easier for everyday people to start their own business, regardless of their previous experience.",
+ "#brandConcept .brand-principle-vision h3": "Vision",
+ "#brandConcept .brand-principle-vision p": "A world where a lack of business knowledge does not stand in the way of pursuing personal ambitions.",
+ "#brandConcept .brand-principle-promise h3": "Promise",
+ "#brandConcept .brand-principle-promise p": "A personalized guide to putting your idea into action, market analysis, estimated financial forecasts, and a clear path forward.",
  "#homePricing": "See how credits work <span aria-hidden=\"true\">↗</span>",
  "#pricing .landing-page-head .eyebrow": "SIMPLE TERMS / NO SUBSCRIPTION",
  "#pricing .landing-page-head h1": "Pay for <em>your plan.</em><br>Not another month.",
@@ -94,6 +119,9 @@ const EN_STATIC={
  ".pricing-side .pricing-stat:nth-of-type(3) span": "credit to start a project"
 };
 const EN_ATTRIBUTES={
+ "#brandConcept .brand-principles": {
+  "aria-label": "Brand mission, vision, and promise"
+ },
  "#contactMessage": {
   "placeholder": "What would you like to tell us?"
  },
