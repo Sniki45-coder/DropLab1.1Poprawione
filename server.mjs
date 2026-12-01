@@ -340,7 +340,7 @@ const server=http.createServer(async(req,res)=>{
     }
     if(req.method!=='GET')return json(res,405,{error:'Metoda niedozwolona.'});
     const requested=platform.enabled?(url.pathname==='/'?'/portal.html':url.pathname==='/studio'?'/index.html':url.pathname):(url.pathname==='/'?'/index.html':url.pathname);
-    if(!['/index.html','/portal.html','/portal.mjs','/cloud_bridge.mjs','/snapshot_recovery.mjs','/platform.css','/favicon.ico','/report_print.mjs','/assets/drop-lab-logo.png','/assets/drop-lab-mark.png','/assets/favicon.png','/assets/premium-architecture.png'].includes(requested)){return json(res,404,{error:'Nie znaleziono.'});}
+    if(!['/index.html','/portal.html','/portal.mjs','/cloud_bridge.mjs','/snapshot_recovery.mjs','/platform.css','/landing.css','/favicon.ico','/report_print.mjs','/assets/drop-lab-logo.png','/assets/drop-lab-mark.png','/assets/favicon.png','/assets/premium-architecture.png'].includes(requested)){return json(res,404,{error:'Nie znaleziono.'});}
     const file=path.join(root,requested.slice(1));
     if(!fs.existsSync(file))return json(res,404,{error:'Plik nie istnieje.'});
     res.writeHead(200,{'Content-Type':requested.endsWith('.html')?'text/html; charset=utf-8':requested.endsWith('.mjs')?'text/javascript; charset=utf-8':requested.endsWith('.css')?'text/css; charset=utf-8':requested.endsWith('.png')?'image/png':'image/x-icon','X-Content-Type-Options':'nosniff','Cache-Control':'no-store','Referrer-Policy':'no-referrer'});

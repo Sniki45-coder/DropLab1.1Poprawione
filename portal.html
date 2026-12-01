@@ -1,8 +1,69 @@
-<!doctype html><html lang="pl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#10100e"><title>DROP LAB — Twoje biznesplany</title><link rel="icon" href="/assets/favicon.png"><link rel="stylesheet" href="/platform.css"></head><body>
+<!doctype html><html lang="pl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#10100e"><title>DROP LAB — Twoje biznesplany</title><link rel="icon" href="/assets/favicon.png"><link rel="stylesheet" href="/platform.css"><link rel="stylesheet" href="/landing.css"></head><body class="ui-entering">
+<div id="entrySequence" class="entry-sequence" aria-hidden="true">
+ <div class="entry-halo"></div>
+ <div class="entry-stage">
+  <img id="entryMark" class="entry-mark" src="/assets/drop-lab-mark.png" alt="">
+  <div class="entry-word" id="entryWord">DROP <span>LAB</span></div>
+  <div class="entry-tag" id="entryTag">FROM IDEA TO EXECUTION</div>
+ </div>
+ <button id="skipIntro" class="entry-skip" type="button">Pomiń animację <span aria-hidden="true">↗</span></button>
+</div>
 <div class="ambient"></div>
 <div class="page">
- <header class="head"><a href="/" class="brand"><img src="/assets/drop-lab-mark.png" alt="" onerror="this.src='/assets/drop-lab-logo.png'"><strong>DROP <span>LAB</span></strong></a><nav><span class="status-dot"></span><span class="muted" id="topStatus">PLATFORM / BETA</span></nav></header>
- <main>
+ <header class="head">
+  <a href="/?view=home" class="brand" data-view="home" aria-label="DROP LAB — strona główna"><img id="brandLogo" src="/assets/drop-lab-mark.png" alt=""><strong>DROP <span>LAB</span></strong></a>
+  <nav class="site-nav" aria-label="Nawigacja główna">
+   <a href="/?view=home" data-view="home" class="nav-link">Strona główna</a>
+   <a href="/?view=pricing" data-view="pricing" class="nav-link">Cennik</a>
+   <a href="/?view=profile" data-view="profile" class="nav-link">Twój profil</a>
+   <a href="/?view=contact" data-view="contact" class="nav-link">Kontakt</a>
+  </nav>
+  <div class="head-meta"><span class="status-dot" aria-hidden="true"></span><span class="muted" id="topStatus">PLATFORM / BETA</span></div>
+ </header>
+ <main id="mainContent">
+ <section id="home" class="landing-home" hidden>
+  <div class="landing-hero">
+   <div class="landing-hero-copy">
+    <div class="landing-kicker"><span class="landing-kicker-dot"></span> DROP LAB / YOUR BUSINESS ROADMAP</div>
+    <h1>Wielkie rzeczy<br>zaczynają się<br>od <em>pomysłu.</em></h1>
+    <p class="landing-lead">Masz pomysł na własny biznes, ale nie wiesz, od czego zacząć? DROP LAB zamienia go w spersonalizowany plan działania — od sprawdzenia rynku po konkretne kroki do uruchomienia.</p>
+    <div class="landing-buttons">
+     <button id="homeStart" type="button" class="gold landing-primary">Rozpocznij swój projekt <span aria-hidden="true">↗</span></button>
+     <button id="homeHow" type="button" class="landing-secondary">Jak to działa <span aria-hidden="true">↓</span></button>
+    </div>
+    <div class="landing-hero-foot"><span>11 etapów prowadzących do działania</span><i aria-hidden="true"></i><span>Twój prywatny przewodnik</span></div>
+   </div>
+   <div class="landing-visual" aria-hidden="true">
+    <div class="visual-grid"></div><div class="visual-ring r1"></div><div class="visual-ring r2"></div>
+    <svg class="visual-connections" viewBox="0 0 540 540" fill="none"><path d="M270 118 380 175 406 286 315 377 179 362 117 248 183 167 270 118Z"/><path d="m183 167 132 210M117 248l289 38M270 118l45 259M179 362l201-187M183 167l223 119"/><circle cx="270" cy="118" r="5"/><circle cx="380" cy="175" r="6"/><circle cx="406" cy="286" r="5"/><circle cx="315" cy="377" r="5"/><circle cx="179" cy="362" r="6"/><circle cx="117" cy="248" r="5"/><circle cx="183" cy="167" r="5"/></svg>
+    <div class="visual-center"><img src="/assets/drop-lab-mark.png" alt=""></div>
+    <div class="visual-note note-a"><small>01 / DISCOVER</small><strong>Twój pomysł</strong></div>
+    <div class="visual-note note-b"><small>07 / FINANCE</small><strong>Twoje liczby</strong></div>
+    <div class="visual-note note-c"><small>11 / EXECUTE</small><strong>Twój plan</strong></div>
+    <div class="visual-caption">IDEA → STRUCTURE → ACTION <span>✦</span></div>
+   </div>
+  </div>
+  <div class="landing-section" id="howItWorks">
+   <div class="landing-section-heading"><div class="eyebrow">JAK DZIAŁA DROP LAB</div><h2>Od pierwszej myśli<br>do <em>konkretnego planu.</em></h2></div>
+   <div class="landing-steps">
+    <article class="landing-step"><div class="step-number">01 <span>↗</span></div><h3>Opowiedz o pomyśle</h3><p>Odpowiadasz na jasne pytania. Nie musisz znać terminologii biznesowej ani mieć gotowego planu.</p></article>
+    <article class="landing-step"><div class="step-number">02 <span>↗</span></div><h3>Poznaj realia</h3><p>System analizuje rynek, odbiorców, koszty, marketing i ryzyka związane z Twoim przedsięwzięciem.</p></article>
+    <article class="landing-step"><div class="step-number">03 <span>↗</span></div><h3>Zacznij działać</h3><p>Otrzymujesz osobisty przewodnik z priorytetami i kolejnością kroków potrzebnych do startu.</p></article>
+   </div>
+  </div>
+  <div class="landing-manifesto"><span class="eyebrow">NIE KOLEJNY DOKUMENT</span><p>To nie biznesplan pisany dla banku. <strong>To instrukcja, którą tworzysz dla siebie.</strong></p><button id="homePricing" class="landing-text-link" type="button">Zobacz, jak działa system kredytów <span>↗</span></button></div>
+ </section>
+ <section id="pricing" class="landing-page-section" hidden>
+  <div class="landing-page-head"><div class="eyebrow">JASNE ZASADY / BEZ ABONAMENTU</div><h1>Płacisz za <em>swój plan.</em><br>Nie za kolejny miesiąc.</h1><p>Jednorazowy kredyt pozwala rozpocząć jeden projekt DROP LAB. Po jego uruchomieniu możesz wracać do zapisanej pracy bez zużywania kolejnych kredytów.</p></div>
+  <div class="pricing-layout">
+   <div class="pricing-card"><div class="pricing-card-head"><span>DROP LAB / 1 PROJEKT</span><span class="pricing-star">✦</span></div><h2>1 kredyt</h2><p class="pricing-big">1 kompletny poradnik</p><div class="pricing-rule"></div><p>11 etapów, analiza rynku, scenariusze finansowe, strategia marketingowa, ocena ryzyk i instrukcja wdrożenia.</p><div class="price-notice">Cennik sprzedaży publicznej jest w przygotowaniu. Obecnie trwa etap testów.</div><button id="pricingProfile" type="button" class="gold">Przejdź do swojego konta <span aria-hidden="true">↗</span></button></div>
+   <div class="pricing-side"><div class="eyebrow">CO WARTO WIEDZIEĆ</div><h3>Twój projekt należy do Ciebie.</h3><p>DROP LAB służy do przygotowania osobistego planu działania. Prognozy są szacunkowe i wymagają sprawdzenia przed podjęciem wydatków.</p><div class="pricing-stat"><strong>11</strong><span>powiązanych etapów planowania</span></div><div class="pricing-stat"><strong>01</strong><span>kredyt na rozpoczęcie projektu</span></div></div>
+  </div>
+ </section>
+ <section id="contact" class="landing-page-section" hidden>
+  <div class="landing-page-head"><div class="eyebrow">DROP LAB / KONTAKT</div><h1>Porozmawiajmy o <em>pomysłach.</em></h1><p>Masz pytanie, uwagę do aplikacji lub chcesz zgłosić problem? Przygotuj wiadomość poniżej. Podczas testów możesz wkleić ją do naszej grupy kontaktowej.</p></div>
+  <div class="contact-layout"><div class="contact-card"><div class="eyebrow">TWOJA WIADOMOŚĆ</div><label for="contactMessage">Treść wiadomości</label><textarea id="contactMessage" rows="6" placeholder="Co chcesz nam przekazać?"></textarea><button type="button" class="gold" id="copyContact">Skopiuj wiadomość <span aria-hidden="true">↗</span></button><p class="contact-result" id="contactResult" role="status" aria-live="polite"></p></div><div class="contact-aside"><span>✦</span><h2>Budujemy z myślą<br>o prawdziwych pomysłach.</h2><p>Na tym etapie nie uruchomiliśmy jeszcze automatycznej skrzynki kontaktowej. Przycisk kopiuje tekst — nie wysyła go na serwer.</p></div></div>
+ </section>
  <section id="loading" class="loading"><div class="ring"></div>Ładowanie DROP LAB…</section>
  <section id="setup" class="shell" hidden><div class="eyebrow">PLATFORM / KONFIGURACJA</div><h1>Połącz bazę danych.</h1><p>Przed testem kont ustaw Supabase w lokalnym pliku <code>.env</code>. Instrukcja znajduje się w <code>START_LOKALNIE.md</code>.</p><div id="setupDetail" class="notice">Brak konfiguracji platformy.</div></section>
  <section id="authPanel" class="auth-grid" hidden>
