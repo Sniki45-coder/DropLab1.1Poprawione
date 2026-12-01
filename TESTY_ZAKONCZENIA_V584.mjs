@@ -52,7 +52,7 @@ function harness({cloud=true,saved=true,finalized=true,createError=null}={}){
 }
 {
  const h=harness();await h.click('#dl-finish-projects');
- assert.deepEqual(h.assigns,['/']);assert.equal(h.calls.flush,1);assert.equal(h.calls.create,0);
+ assert.deepEqual(h.assigns,['/?view=profile']);assert.equal(h.calls.flush,1);assert.equal(h.calls.create,0);
  console.log('PASS cloud: My projects returns without buying a credit or downloading PDF');
 }
 {

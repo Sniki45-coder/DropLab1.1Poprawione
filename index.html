@@ -1520,7 +1520,7 @@ function saveAnswer(id,value,infoStatus){const wasApproved=data.stageApproved;
  else notify(wasApproved?'Wprowadzono zmianę — etap wymaga ponownego zatwierdzenia.':old?'Zapisano aktualizację.':'Zapisano odpowiedź.');
  return result;
 }
-function reset(){if(window.DLCloud){location.assign('/');return;}if(isProjectFinalized()){showFinishDialog();return;}currentView='idea';$('#autopilot-view').hidden=true;$('.content').hidden=false;$('#market-view').hidden=true;$('#model-view').hidden=true;$('#product-preview').hidden=true;$('#brand-preview').hidden=true;$('#brand-showcase').hidden=true;$('#marketing-preview').hidden=true;$('#finance-preview').hidden=true;$('#launch-preview').hidden=true;$('#final-blueprint-preview').hidden=true;data=blank();resetMapTimeline();selected=null;helpOpen=false;stagedValue='';stagedStatus='confirmed';closeSummary();persist();render();notify('Utworzono nowy projekt.');}
+function reset(){if(window.DLCloud){location.assign('/?view=profile');return;}if(isProjectFinalized()){showFinishDialog();return;}currentView='idea';$('#autopilot-view').hidden=true;$('.content').hidden=false;$('#market-view').hidden=true;$('#model-view').hidden=true;$('#product-preview').hidden=true;$('#brand-preview').hidden=true;$('#brand-showcase').hidden=true;$('#marketing-preview').hidden=true;$('#finance-preview').hidden=true;$('#launch-preview').hidden=true;$('#final-blueprint-preview').hidden=true;data=blank();resetMapTimeline();selected=null;helpOpen=false;stagedValue='';stagedStatus='confirmed';closeSummary();persist();render();notify('Utworzono nowy projekt.');}
 function run(fn){if(busy)return;busy=true;$('#busy-cover').classList.add('show');try{fn();render();}catch(e){notify('Błąd: '+(e?.message||e));}finally{busy=false;$('#busy-cover').classList.remove('show');}}
 function syncSelection(){const qs=activeQuestions();const allowed=q=>Boolean(data.answers[q.id])||getVisibleQuestions().some(x=>x.id===q.id);
  if(selected&&!qs.some(q=>q.id===selected&&allowed(q)))selected=null;
@@ -1660,7 +1660,7 @@ function renderActions(foot){const stack=document.createElement('div');stack.cla
   stack.append(addButton('Zobacz podsumowanie etapu ↗',showSummary));
   if(canExtra())stack.append(addButton('Chcę doprecyzować — zadaj kolejne 5 pytań',()=>{generateExtra();selected=null;lastStageId='';syncSelection();render();},false));
  }
- stack.append(addButton(window.DLCloud?'← Moje projekty':'Rozpocznij nowy projekt',()=>{if(window.DLCloud){location.assign('/');return;}if(confirm('Czy na pewno usunąć obecny projekt?'))reset();},false));
+ stack.append(addButton(window.DLCloud?'← Moje projekty':'Rozpocznij nowy projekt',()=>{if(window.DLCloud){location.assign('/?view=profile');return;}if(confirm('Czy na pewno usunąć obecny projekt?'))reset();},false));
  const tip=document.createElement('div');tip.className='question-footnote';tip.textContent=ideaBackendMode==='gemini'?'◈ Pytania modelu AI są generowane na bieżąco.':'◈ Tryb demo: pytania przykładowe. Zapisz odpowiedź, aby kontynuować.';stack.append(tip);foot.append(stack);
 }
 function render(){syncSelection();renderStages();const active=activeQuestions(),completed=active.filter(q=>q.status==='answered').length;const total=active.length;const test=scored();
@@ -2979,7 +2979,7 @@ $('#dl-finish-projects').addEventListener('click',async()=>{
  try{
   status.textContent='Sprawdzanie zapisu ukończonego biznesplanu…';
   if(!(await confirmFinishedProjectSaved(status)))return;
-  location.assign('/');
+  location.assign('/?view=profile');
  }finally{button.disabled=false;}
 });
 $('#dl-finish-new').addEventListener('click',async()=>{
@@ -3132,7 +3132,7 @@ async function init(){
    if(window.DLCloud.finalized())data.finalizedAt=data.finalizedAt||new Date().toISOString();
   }else load();
  }catch(e){
-  document.body.innerHTML='<main style="background:#111;color:#e6c78a;min-height:100vh;padding:12vh 8%;font:17px Arial"><h1>Nie można otworzyć projektu</h1><p id="dl-init-error"></p><a style="color:#e8c482" href="/">← Moje projekty</a></main>';
+  document.body.innerHTML='<main style="background:#111;color:#e6c78a;min-height:100vh;padding:12vh 8%;font:17px Arial"><h1>Nie można otworzyć projektu</h1><p id="dl-init-error"></p><a style="color:#e8c482" href="/?view=profile">← Moje projekty</a></main>';
   document.querySelector('#dl-init-error').textContent=String(e.message||e);return;
  }
 

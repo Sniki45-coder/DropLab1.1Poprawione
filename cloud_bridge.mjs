@@ -6,11 +6,11 @@ export async function createCloudBridge(){
  if(!config.enabled)return null;
  if(!config.configured)throw Error('Brak konfiguracji Supabase na serwerze.');
  const id=new URLSearchParams(location.search).get('project');
- if(!id||!/^[0-9a-f-]{36}$/i.test(id)){location.replace('/');throw Error('Wybierz projekt z zakładki Moje projekty.');}
+ if(!id||!/^[0-9a-f-]{36}$/i.test(id)){location.replace('/?view=profile');throw Error('Wybierz projekt z zakładki Moje projekty.');}
  const {createClient}=await import('https://esm.sh/@supabase/supabase-js@2.49.8');
  const sb=createClient(config.supabaseUrl,config.supabasePublishableKey,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:false}});
  const {data:{session}}=await sb.auth.getSession();
- if(!session?.access_token){location.replace('/');throw Error('Zaloguj się, aby otworzyć projekt.');}
+ if(!session?.access_token){location.replace('/?view=profile');throw Error('Zaloguj się, aby otworzyć projekt.');}
  const rawFetch=window.fetch.bind(window);
  async function authed(url,options={}){
   const {data:{session:s}}=await sb.auth.getSession();
@@ -36,7 +36,7 @@ export async function createCloudBridge(){
  let pending=null,processing=null,timeout=null,synced=true;
  let recovering=false,storageWarning=false,conflict=false;
  const status=document.createElement('div');status.id='dl-cloud-status';status.style.cssText='display:flex;align-items:center;gap:10px;font-size:10px;color:#d6bf91;white-space:nowrap';
- const back=document.createElement('a');back.href='/';back.textContent='← Moje projekty';back.style.cssText='color:#e4c688;text-decoration:none;font-size:11px;font-weight:700';
+ const back=document.createElement('a');back.href='/?view=profile';back.textContent='← Moje projekty';back.style.cssText='color:#e4c688;text-decoration:none;font-size:11px;font-weight:700';
  const toolbar=document.createElement('div');toolbar.style.cssText='display:flex;gap:14px;align-items:center;flex-wrap:wrap';toolbar.append(back,status);
  const top=document.querySelector('.top-actions')||document.querySelector('.topbar');if(top)top.prepend(toolbar);
  const text=s=>status.textContent=s;
