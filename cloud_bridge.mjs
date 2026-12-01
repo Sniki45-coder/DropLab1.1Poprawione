@@ -178,5 +178,5 @@ export async function createCloudBridge(){
  window.addEventListener('beforeunload',e=>{if(pending&&!finalized){void flush();e.preventDefault();e.returnValue='';}});
  // No background task promise on page unload: the per-project backup is what ensures recovery.
  if(pending&&!finalized){text('Odzyskano lokalnie niezapisany postęp · synchronizacja…');setTimeout(()=>void sync(),0);}
- return {id,revision:()=>revision,finalized:()=>finalized,snapshot,queueSave,flush,createNewProject,synced:()=>synced&&!pending&&!conflict,recovered:()=>recovering,debugProgress:()=>progressScore(snapshot)};
+ return {id,title:project.title,revision:()=>revision,finalized:()=>finalized,snapshot,queueSave,flush,createNewProject,synced:()=>synced&&!pending&&!conflict,recovered:()=>recovering,debugProgress:()=>progressScore(snapshot)};
 }

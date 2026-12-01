@@ -1,4 +1,4 @@
-<!doctype html><html lang="pl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#10100e"><title>DROP LAB — Twoje biznesplany</title><link rel="icon" href="/assets/favicon.png"><link rel="stylesheet" href="/platform.css"><link rel="stylesheet" href="/landing.css?v=5.20.3">
+<!doctype html><html lang="pl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#10100e"><title>DROP LAB — Twoje biznesplany</title><link rel="icon" href="/assets/favicon.png"><link rel="stylesheet" href="/platform.css?v=5.21"><link rel="stylesheet" href="/landing.css?v=5.20.3">
 <style id="dropLabBrandCritical">
 /* Brand concept / identity — editorial premium section (visual-only update). */
 .brand-concept { position:relative; isolation:isolate; padding:76px clamp(23px,5vw,76px) 68px; margin:0 0 58px; border:1px solid rgba(201,164,101,.27); border-radius:18px; background:radial-gradient(ellipse at 86% 6%,rgba(196,143,69,.13),transparent 40%),linear-gradient(145deg,#191916 0%,#101110 64%,#15140f 100%); box-shadow:inset 0 1px 0 rgba(245,219,168,.075),0 25px 85px rgba(0,0,0,.19); overflow:hidden; }
@@ -184,6 +184,21 @@ osoba2@example.com" required></textarea>
   </section>
   <div class="note"><strong>Zapis automatyczny</strong><span>Projekty są przechowywane w bazie danych. Jeśli zatrzymasz pracę, możesz wrócić do niej na innym urządzeniu po zalogowaniu na to samo konto.</span></div>
  </section>
+ <div id="createDialog" class="create-shade" hidden>
+  <div class="create-card" role="dialog" aria-modal="true" aria-labelledby="createTitle" aria-describedby="createExplain">
+   <div class="create-card-top"><div class="eyebrow" id="createEyebrow">NOWY PROJEKT / DROP LAB</div><button id="closeCreate" class="create-close" type="button" aria-label="Zamknij okno">×</button></div>
+   <div class="create-emblem" aria-hidden="true">✦</div>
+   <h2 id="createTitle">Nadaj nazwę swojemu projektowi.</h2>
+   <p id="createExplain">Pod tą nazwą zapisze się Twój projekt. Zobaczysz ją na liście projektów.</p>
+   <form id="createProjectForm">
+    <label for="newProjectName" id="createNameLabel">Nazwa projektu</label>
+    <input id="newProjectName" name="projectName" type="text" autocomplete="off" maxlength="110" required placeholder="Np. Moja kawiarnia" aria-describedby="createHint createProjectError">
+    <p id="createHint" class="create-hint">Utworzenie projektu wykorzystuje 1 kredyt. Anulowanie nie pobiera kredytu.</p>
+    <p id="createProjectError" class="create-error" role="alert" aria-live="assertive"></p>
+    <div class="create-actions"><button id="cancelCreate" class="outline" type="button">Anuluj</button><button id="confirmCreate" class="gold" type="submit">Utwórz projekt <span aria-hidden="true">↗</span></button></div>
+   </form>
+  </div>
+ </div>
  <div id="deleteDialog" class="delete-shade" hidden>
   <div class="delete-card" role="dialog" aria-modal="true" aria-labelledby="deleteTitle" aria-describedby="deleteExplain">
    <div class="eyebrow">ZARZĄDZANIE PROJEKTAMI</div>
@@ -195,4 +210,4 @@ osoba2@example.com" required></textarea>
   </div>
  </div>
  </main><footer>© DROP LAB <span>COMPLETE BUSINESS BLUEPRINT — PREMIUM EDITION</span></footer>
-</div><script type="module" src="/portal.mjs?v=5.20.3"></script></body></html>
+</div><script type="module" src="/portal.mjs?v=5.21"></script></body></html>

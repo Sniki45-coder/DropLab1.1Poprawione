@@ -57,9 +57,9 @@ function harness({cloud=true,saved=true,finalized=true,createError=null}={}){
 }
 {
  const h=harness();await h.click('#dl-finish-new');
- assert.deepEqual(h.assigns,['/studio?project=12345678-1234-1234-1234-123456789012']);
- assert.equal(h.calls.create,1);assert.equal(h.calls.flush,1);assert.equal(h.calls.download,0);
- console.log('PASS cloud: New project creates an actual 1-credit project without PDF');
+ assert.deepEqual(h.assigns,['/?view=profile&new=1']);
+ assert.equal(h.calls.create,0);assert.equal(h.calls.flush,1);assert.equal(h.calls.download,0);
+ console.log('PASS cloud: New project opens naming dialog without spending a credit before confirmation');
 }
 {
  const h=harness({saved:false});await h.click('#dl-finish-new');
@@ -75,10 +75,9 @@ function harness({cloud=true,saved=true,finalized=true,createError=null}={}){
 }
 {
  const h=harness({createError:'Brak kredytów.'});await h.click('#dl-finish-new');
- assert.deepEqual(h.assigns,[]);assert.equal(h.calls.create,1);
- assert.match(h.buttons['#dl-finish-status'].textContent,/Brak kredytów/);
- assert.equal(h.buttons['#dl-finish-new'].disabled,false);
- console.log('PASS cloud: out-of-credits keeps the previous project open');
+ assert.deepEqual(h.assigns,['/?view=profile&new=1']);
+ assert.equal(h.calls.create,0);
+ console.log('PASS cloud: no purchase is attempted before naming and confirming the next project');
 }
 {
  const h=harness({cloud:false});await h.click('#dl-finish-new');

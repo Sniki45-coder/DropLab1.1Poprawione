@@ -1677,7 +1677,7 @@ function render(){syncSelection();renderStages();const active=activeQuestions(),
  $('#next-title').textContent=ideaAiPending?'AI analizuje pomysł…':ideaAiError?'Błąd generowania — spróbuj ponownie':data.stageApproved?'Etap 1 ukończony':needs?'Sprawdź zmienione odpowiedzi':getVisibleQuestions().length?'Zapisz odpowiedź — mapa rozwinie się sama':`Ukończono ${active.filter(q=>q.status==='answered').length} pytań — wybierz kolejny krok`;
  $('#next-desc').textContent=data.stageApproved?'Przejdź do MARKET INTELLIGENCE i uruchom demonstracyjną analizę.':ideaAiError?'Odpowiedzi są zapisane. Kliknij Spróbuj ponownie w panelu INPUT.':needs?`${needs} odpowiedzi oznaczono do sprawdzenia. Kliknij podświetlone węzły.`:getVisibleQuestions().length?'Po zapisaniu wszystkich dostępnych odpowiedzi nowe pytania pojawią się automatycznie.':'Możesz zobaczyć podsumowanie lub poprosić AI o kolejne 5 pytań.';
  $('#stage-summary-btn').style.display=initial.every(q=>data.questions.find(x=>x.id===q.id)?.status==='answered') && (data.stageApproved || (!getVisibleQuestions().length&&!canGenerate()))?'inline-block':'none';
- const projectName=getAnswer('idea_industry');$('.project-title').textContent=projectName?projectName.slice(0,32):'Nowy projekt';
+ const projectName=window.DLCloud?.title||getAnswer('idea_industry')||'Nowy projekt';$('.project-title').textContent=projectName.slice(0,40);
  $('#map-stage-tag').textContent=needs?`${needs} DO SPRAWDZENIA`:'IDEA 01';
  renderMap();renderQuestion();
 }
@@ -2926,9 +2926,10 @@ async function downloadBlueprintPDF(button=$('#bl-final-pdf'),status=$('#bl-fina
   link.textContent='Kliknij tutaj, aby pobrać PDF';
   link.style.cssText='color:#f5d490;text-decoration:underline;font-weight:800;display:inline-block;margin-top:8px';
   status.replaceChildren(document.createTextNode(`PDF gotowy (${Math.round((prepared.bytes||0)/1024)} KB). Jeśli pobieranie nie zacznie się automatycznie: `),link);
-  const download=document.createElement('a');download.href=prepared.downloadUrl;
-  download.download='DROP_LAB_Complete_Business_Blueprint.pdf';download.hidden=true;
-  document.body.appendChild(download);download.click();download.remove();
+  // This is a regular, same-origin navigation to an attachment response, just
+  // like clicking the working manual link. It does not depend on a synthetic
+  // click retaining browser user activation after asynchronous PDF creation.
+  window.location.assign(prepared.downloadUrl);
   trace('premium_report_download_offered',{sourceStages:11,bytes:prepared.bytes||0});
   return true;
  }catch(err){
@@ -3002,8 +3003,8 @@ $('#dl-finish-new').addEventListener('click',async()=>{
   status.textContent='Sprawdzanie zapisu ukończonego biznesplanu…';
   if(!(await confirmFinishedProjectSaved(status)))return;
   status.textContent='Tworzenie nowego projektu (1 kredyt)…';
-  const project=await window.DLCloud.createNewProject('Nowy biznesplan');
-  location.assign('/studio?project='+encodeURIComponent(project.id));
+  // Name the next project in the portal before spending a credit.
+  location.assign('/?view=profile&new=1');
  }catch(err){
   status.textContent='Nie udało się utworzyć nowego projektu: '+String(err?.message||err)+'. Poprzedni raport pozostaje zapisany. Kredyt jest pobierany wyłącznie po pomyślnym utworzeniu projektu.';
  }finally{button.disabled=false;}

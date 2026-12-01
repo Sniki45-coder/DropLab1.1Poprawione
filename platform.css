@@ -26,3 +26,26 @@
 .admin-panel .gold{min-height:44px}
 .admin-result{white-space:pre-wrap;overflow-wrap:anywhere;color:#f0d7a4}
 @media(max-width:530px){.admin-panel{padding:18px}.admin-panel form{grid-template-columns:1fr}.admin-panel input{max-width:none}}
+
+/* DROP LAB v5.21 — native project naming modal, independent from AI engines. */
+.create-shade{position:fixed;inset:0;z-index:100001;display:grid;place-items:center;padding:18px;background:rgba(4,5,4,.85);backdrop-filter:blur(11px)}
+.create-card{position:relative;width:min(100%,520px);border:1px solid rgba(222,181,117,.65);border-radius:20px;padding:31px;background:radial-gradient(circle at 84% -10%,rgba(166,112,46,.18),transparent 46%),linear-gradient(154deg,#211f1a,#131512 75%);box-shadow:0 40px 110px #000b,inset 0 1px 0 rgba(244,215,161,.12);color:#e9dfcc}
+.create-card-top{display:flex;align-items:center;justify-content:space-between;gap:14px}
+.create-close{background:transparent;border:1px solid rgba(193,162,112,.25);border-radius:8px;color:#c5af89;font-size:23px;width:34px;height:34px;line-height:1;display:grid;place-items:center}
+.create-close:hover{border-color:#d6b781;color:#f4e5ce}
+.create-emblem{display:grid;place-items:center;width:48px;height:48px;margin-top:22px;border:1px solid rgba(224,183,116,.45);border-radius:50%;background:#3a2b1d;color:#f1d8a5;font-size:24px;box-shadow:0 0 34px rgba(201,150,76,.13)}
+.create-card h2{color:#f5eee1;margin:20px 0 12px;font-size:clamp(23px,3vw,31px);line-height:1.15;letter-spacing:-.04em}
+.create-card>p{margin:0 0 27px;font-size:13px;color:#b8ad99;line-height:1.65}
+.create-card form label{display:block;color:#e3cfaa;font-size:11px;font-weight:700;letter-spacing:.04em;margin-bottom:10px}
+.create-card input{width:100%;padding:16px 15px;border:1px solid #6f5636;border-radius:10px;background:#0d0f0d;color:#f4eddd;font-size:15px;outline:none;transition:border-color .2s,box-shadow .2s}
+.create-card input::placeholder{color:#746e65}
+.create-card input:focus{border-color:#e1ba7a;box-shadow:0 0 0 3px rgba(216,169,94,.12)}
+.create-hint{margin:11px 0 0;font-size:11px;color:#a89c87;line-height:1.65}
+.create-error{margin:9px 0 0;font-size:12px;color:#f2a99e;line-height:1.5;overflow-wrap:anywhere;min-height:0}
+.create-error:empty{display:none}
+.create-actions{display:flex;gap:10px;justify-content:flex-end;margin-top:24px}
+.create-actions button{min-height:43px}
+.create-actions .gold{min-width:177px}
+.create-card button:focus-visible{outline:2px solid #edcd91;outline-offset:3px}
+@media(max-width:530px){.create-card{padding:24px 20px}.create-actions{flex-direction:column-reverse}.create-actions button{width:100%}.create-actions .gold{min-width:0}}
+@media(prefers-reduced-motion:no-preference){.create-card{animation:dlCreateAppear .3s cubic-bezier(.17,.8,.2,1) both}@keyframes dlCreateAppear{from{opacity:0;transform:translateY(12px) scale(.98)}to{opacity:1;transform:translateY(0) scale(1)}}}

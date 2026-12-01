@@ -111,6 +111,13 @@ const EN_STATIC={
  "#adminGrantButton": "Grant credits",
  "#dashboard .note strong": "Auto-save",
  "#dashboard .note span": "Your projects are saved in the database. You can continue on another device after signing in to the same account.",
+ "#createEyebrow": "NEW PROJECT / DROP LAB",
+ "#createTitle": "Name your new project.",
+ "#createExplain": "Your project will be saved under this name and shown in your project list.",
+ "#createNameLabel": "Project name",
+ "#createHint": "Creating a project uses 1 credit. Canceling does not use a credit.",
+ "#cancelCreate": "Cancel",
+ "#confirmCreate": "Create project <span aria-hidden=\"true\">↗</span>",
  "#deleteDialog .eyebrow": "PROJECT MANAGEMENT",
  "#deleteTitle": "Delete this project?",
  "#deleteExplain": "This project and all its saved data will be permanently deleted. This cannot be undone. Spent credits will not be refunded.",
@@ -136,6 +143,12 @@ const EN_ATTRIBUTES={
  },
  "#adminEmails": {
   "placeholder": "person1@example.com\nperson2@example.com"
+ },
+ "#newProjectName": {
+  "placeholder": "e.g. My coffee shop"
+ },
+ "#closeCreate": {
+  "aria-label": "Close dialog"
  },
  "#headerAuth": {
   "aria-label": "Sign in"
@@ -206,7 +219,7 @@ async function presentView(){
  if(!connectionChecked)return show('loading');
  if(setupProblem||!supabase){show('setup');$('#setupDetail').textContent=setupProblem||t('Nie można uruchomić logowania.','Sign-in is unavailable.');return;}
  if(!user)return show('authPanel');
- show('dashboard');await refresh();
+ show('dashboard');await refresh();maybeShowCreateFromLink();
 }
 async function navigate(view,{push=true}={}){
  if(!allowedViews.has(view))view='home';
@@ -368,7 +381,64 @@ $('#toggleMode').addEventListener('click',()=>mode(authMode==='signin'?'signup':
 $('#resetPassword').addEventListener('click',()=>mode('reset'));
 $('#googleLogin').addEventListener('click',async()=>{message('');const {error}=await supabase.auth.signInWithOAuth({provider:'google',options:{redirectTo:location.origin+'/?view=profile'}});if(error)message(error.message);});
 $('#signOut').addEventListener('click',async()=>{await supabase.auth.signOut();user=null;updateHeaderAuth();await navigate('profile');});
-$('#createProject').addEventListener('click',async()=>{if(busy)return;const title=prompt(t('Nazwa nowego projektu (możesz ją później zmienić):','Project name (you can change it later):'),t('Nowy biznesplan','New business plan'));if(title===null)return;busy=true;$('#createProject').disabled=true;try{const data=await api('projects',{method:'POST',body:JSON.stringify({title:title||t('Nowy biznesplan','New business plan')})});window.location.href='/studio?project='+encodeURIComponent(data.project.id);}catch(e){alert(e.message);}finally{busy=false;$('#createProject').disabled=false;}});
+const createDialog=$('#createDialog');
+let createBusy=false,previousCreateFocus=null;
+function openCreateDialog(){
+ if(createBusy||!createDialog.hidden)return;
+ previousCreateFocus=document.activeElement;
+ $('#newProjectName').value='';
+ $('#createProjectError').textContent='';
+ createDialog.hidden=false;
+ $('#newProjectName').focus();
+}
+function closeCreateDialog(){
+ if(createBusy)return;
+ createDialog.hidden=true;
+ $('#createProjectError').textContent='';
+ if(previousCreateFocus?.isConnected)previousCreateFocus.focus();
+ previousCreateFocus=null;
+}
+function maybeShowCreateFromLink(){
+ const url=new URL(location.href);
+ if(url.searchParams.get('new')!=='1'||!user||currentView!=='profile'||$('#dashboard').hidden)return;
+ url.searchParams.delete('new');
+ try{history.replaceState(history.state,'',url.pathname+url.search+url.hash);}catch{}
+ openCreateDialog();
+}
+$('#createProject').addEventListener('click',openCreateDialog);
+$('#cancelCreate').addEventListener('click',closeCreateDialog);
+$('#closeCreate').addEventListener('click',closeCreateDialog);
+createDialog.addEventListener('click',e=>{if(e.target===createDialog)closeCreateDialog();});
+createDialog.addEventListener('keydown',e=>{
+ if(e.key==='Escape'){e.preventDefault();closeCreateDialog();return;}
+ if(e.key!=='Tab')return;
+ const focusable=[...createDialog.querySelectorAll('button:not([disabled]),input:not([disabled])')];
+ const first=focusable[0],last=focusable[focusable.length-1];
+ if(e.shiftKey&&document.activeElement===first){e.preventDefault();last.focus();}
+ else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first.focus();}
+});
+$('#createProjectForm').addEventListener('submit',async e=>{
+ e.preventDefault();if(createBusy)return;
+ const title=$('#newProjectName').value.trim().replace(/\s+/g,' ');
+ const error=$('#createProjectError');
+ if(!title){error.textContent=t('Wpisz nazwę projektu.','Please enter a project name.');$('#newProjectName').focus();return;}
+ if(title.length>110){error.textContent=t('Nazwa może mieć maksymalnie 110 znaków.','Project name must be 110 characters or fewer.');return;}
+ createBusy=true;
+ const confirm=$('#confirmCreate'),cancel=$('#cancelCreate'),close=$('#closeCreate');
+ confirm.disabled=true;cancel.disabled=true;close.disabled=true;
+ confirm.textContent=t('Tworzenie projektu…','Creating project…');
+ error.textContent='';
+ try{
+  const data=await api('projects',{method:'POST',body:JSON.stringify({title})});
+  if(!data.project?.id)throw Error(t('Serwer nie zwrócił projektu.','The server did not return a project.'));
+  window.location.assign('/studio?project='+encodeURIComponent(data.project.id));
+ }catch(err){error.textContent=String(err.message||err);}
+ finally{
+  createBusy=false;
+  confirm.disabled=false;cancel.disabled=false;close.disabled=false;
+  confirm.innerHTML=t('Utwórz projekt <span aria-hidden="true">↗</span>','Create project <span aria-hidden="true">↗</span>');
+ }
+});
 let adminPendingRequest=null;
 $('#adminGrantForm').addEventListener('submit',async e=>{
  e.preventDefault();
