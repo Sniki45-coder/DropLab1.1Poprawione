@@ -1,3 +1,4 @@
+import {localizedSystem} from './project_language.mjs';
 /**
  * DROP LAB — Market Intelligence AI bridge, v6.4.
  * No npm packages; Google Search grounding or Tavily Search is opt-in.
@@ -197,7 +198,7 @@ export async function queryMarketGemini(context,{apiKey,modelName='gemini-3-flas
   const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),65000);
   try{
     const payload={
-      systemInstruction:{parts:[{text:MARKET_SYSTEM}]},
+      systemInstruction:{parts:[{text:localizedSystem(MARKET_SYSTEM,context)}]},
       contents:[{role:'user',parts:[{text:marketPrompt(context,searchEnabled,externalResults)}]}],
       generationConfig:{temperature:0.2,maxOutputTokens:5400}
     };

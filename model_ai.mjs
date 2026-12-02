@@ -1,3 +1,4 @@
+import {localizedSystem} from './project_language.mjs';
 /** DROP LAB stage 03 — business model variants; no additional paid tools. */
 const domains=['revenue','pricing','costs','channels','operations','resources'];
 const variants=['minimal','standard','ambitious'];
@@ -87,7 +88,7 @@ export async function queryModelGemini(context,{apiKey,modelName='gemini-3-flash
   try{
     const response=await fetchFn(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelName)}:generateContent`,{
       method:'POST',signal:ac.signal,headers:{'x-goog-api-key':apiKey,'Content-Type':'application/json'},
-      body:JSON.stringify({systemInstruction:{parts:[{text:MODEL_SYSTEM}]},contents:[{role:'user',parts:[{text:modelPrompt(context)}]}],generationConfig:{temperature:0.25,responseMimeType:'application/json',maxOutputTokens:6800}})});
+      body:JSON.stringify({systemInstruction:{parts:[{text:localizedSystem(MODEL_SYSTEM,context)}]},contents:[{role:'user',parts:[{text:modelPrompt(context)}]}],generationConfig:{temperature:0.25,responseMimeType:'application/json',maxOutputTokens:6800}})});
     const body=await response.json().catch(()=>({}));
     if(!response.ok)throw Error('Dostawca AI: '+clip(body?.error?.message||`HTTP ${response.status}`,220));
     const text=body?.candidates?.[0]?.content?.parts?.map(x=>x.text||'').join('')||'';

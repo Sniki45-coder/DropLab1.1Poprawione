@@ -31,6 +31,7 @@ export async function createCloudBridge(){
  async function request(endpoint,opts){const r=await authed('/api/platform/'+endpoint,opts);const body=await r.json().catch(()=>({}));if(!r.ok)throw Error(body.error||`HTTP ${r.status}`);return body;}
  const loaded=await request('projects/'+id);
  const project=loaded.project;
+ const storedLanguage=project.snapshot?.language==='en'?'en':project.snapshot?.language==='pl'?'pl':(()=>{try{return localStorage.getItem('dl_project_language_'+id)==='en'?'en':'pl';}catch{return 'pl';}})();
  let revision=project.revision;
  let finalized=project.status==='finalized';
  let pending=null,processing=null,timeout=null,synced=true;
@@ -178,5 +179,5 @@ export async function createCloudBridge(){
  window.addEventListener('beforeunload',e=>{if(pending&&!finalized){void flush();e.preventDefault();e.returnValue='';}});
  // No background task promise on page unload: the per-project backup is what ensures recovery.
  if(pending&&!finalized){text('Odzyskano lokalnie niezapisany postęp · synchronizacja…');setTimeout(()=>void sync(),0);}
- return {id,title:project.title,revision:()=>revision,finalized:()=>finalized,snapshot,queueSave,flush,createNewProject,synced:()=>synced&&!pending&&!conflict,recovered:()=>recovering,debugProgress:()=>progressScore(snapshot)};
+ return {id,title:project.title,projectLanguage:storedLanguage,revision:()=>revision,finalized:()=>finalized,snapshot,queueSave,flush,createNewProject,synced:()=>synced&&!pending&&!conflict,recovered:()=>recovering,debugProgress:()=>progressScore(snapshot)};
 }

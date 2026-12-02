@@ -1,3 +1,4 @@
+import {localizedSystem} from './project_language.mjs';
 /** DROP LAB / stage 07. Gemini proposes assumptions; all money arithmetic is deterministic. */
 const cut=(v,max=500)=>String(v??'').replace(/[\u0000-\u001f]/g,' ').trim().slice(0,max);
 const need=(v,name,min=8,max=650)=>{const s=cut(v,max);if(s.length<min)throw Error('Brak lub zbyt krótki opis: '+name);return s;};
@@ -234,7 +235,7 @@ export async function queryFinanceGemini(context,{apiKey,modelName='gemini-3-fla
  if(!apiKey)throw Error('Brak GEMINI_API_KEY.');
  const ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),105000);
  try{
-  const response=await fetchFn(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelName)}:generateContent`,{method:'POST',signal:ctrl.signal,headers:{'x-goog-api-key':apiKey,'Content-Type':'application/json'},body:JSON.stringify({systemInstruction:{parts:[{text:FINANCE_SYSTEM}]},contents:[{role:'user',parts:[{text:financePrompt(context)}]}],generationConfig:{temperature:.25,responseMimeType:'application/json',maxOutputTokens:7500}})});
+  const response=await fetchFn(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelName)}:generateContent`,{method:'POST',signal:ctrl.signal,headers:{'x-goog-api-key':apiKey,'Content-Type':'application/json'},body:JSON.stringify({systemInstruction:{parts:[{text:localizedSystem(FINANCE_SYSTEM,context)}]},contents:[{role:'user',parts:[{text:financePrompt(context)}]}],generationConfig:{temperature:.25,responseMimeType:'application/json',maxOutputTokens:7500}})});
   const body=await response.json().catch(()=>({}));if(!response.ok)throw Error('Dostawca AI: '+cut(body.error?.message||`HTTP ${response.status}`,230));
   const s=body.candidates?.[0]?.content?.parts?.map(p=>p.text||'').join('')||'';
   if(!s)throw Error('Model nie zwrócił finansów ('+cut(body.candidates?.[0]?.finishReason,70)+').');

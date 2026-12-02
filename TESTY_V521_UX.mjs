@@ -18,7 +18,7 @@ assert.match(portal,/if\(e\.key==='Escape'\)/);
 assert.match(portal,/const title=\$\('#newProjectName'\)\.value\.trim\(\)/);
 assert.match(portal,/if\(!title\)/);
 assert.match(portal,/if\(createBusy\)return/);
-assert.match(portal,/JSON\.stringify\(\{title\}\)/);
+assert.match(portal,/JSON\.stringify\(\{title(?:,language)?\}\)/);
 assert.match(portal,/url\.searchParams\.get\('new'\)!=='1'/);
 assert.match(studio,/location\.assign\('\/\?view=profile&new=1'\)/);
 assert.match(studio,/window\.location\.assign\(prepared\.downloadUrl\)/);

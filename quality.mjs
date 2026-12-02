@@ -1,5 +1,7 @@
+import {normalizeProjectLanguage} from './project_language.mjs';
+import {isValidStartupBudget} from './budget_policy.mjs';
 // DROP LAB — kontrakt i kontrola pytań IDEA DISCOVERY.
-// Minimum 20 pytań ŁĄCZNIE z czterema początkowymi, potem opcjonalne serie po 5.
+// Minimum 20 pytań ŁĄCZNIE z pięcioma początkowymi w nowych projektach, potem opcjonalne serie po 5.
 export const INITIAL_IDS = ['idea_business_type','idea_industry','idea_maturity','idea_description'];
 export const MIN_QUESTIONS = 20;
 export const EXTRA_BATCH = 5;
@@ -95,12 +97,13 @@ export function getContext(project){
       answerStates[id]=currentQuestion?.status==='needs_review'?'needs_review':obj?.informationStatus==='to_be_determined'?'to_be_determined':'confirmed';
     }
   }
-  if(!INITIAL_IDS.every(id=>answers[id]?.length))throw Error('Najpierw odpowiedz na cztery pytania początkowe.');
+  if(!INITIAL_IDS.every(id=>answers[id]?.length))throw Error('Najpierw odpowiedz na pytania początkowe.');
+  if(project.budgetRequired===true && (!isValidStartupBudget(answers.starting_budget)||answerStates.starting_budget==='to_be_determined'))throw Error('B004: Podaj konkretną kwotę i walutę budżetu startowego, także gdy wynosi 0. / Enter your actual starting capital and currency, including zero.');
   const asked=questions.filter(q=>q.status!=='archived').length;
   const requested=Number(project.aiTargetCount);
   const target=Number.isFinite(requested)?Math.min(MAX_QUESTIONS,Math.max(MIN_QUESTIONS,MIN_QUESTIONS+EXTRA_BATCH*Math.floor((requested-MIN_QUESTIONS)/EXTRA_BATCH))):MIN_QUESTIONS;
   const remaining=Math.max(0,target-asked);
-  const context={questions,answers,answerStates,asked,target,remaining};
+  const context={questions,answers,answerStates,asked,target,remaining,language:normalizeProjectLanguage(project.language)};
   context.internalBrief=buildIdeaBrief(context);
   return context;
 }
@@ -145,7 +148,7 @@ export function validateResult(result,context){
 }
 export const SYSTEM_PROMPT=`Jesteś modułem IDEA DISCOVERY systemu DROP LAB. Odpowiadasz WYŁĄCZNIE poprawnym obiektem JSON, bez markdownu i dopisków.
 CEL: pomóc osobie bez wiedzy biznesowej zamienić własny pomysł w wyraźną koncepcję firmy. Nie pytaj o rzeczy, które AI może zaplanować za użytkownika.
-PROTOKÓŁ: początkowe cztery pytania są już zapisane. ŁĄCZNIE musi być co najmniej 20 różnych pytań przed ekranem podsumowania. Po 20 klient MOŻE wybrać kolejną serię 5. Dopóki remaining_questions jest dodatnie, ustaw done=false i zwracaj 1–3 nowe pytania; nigdy nie przerywaj przed osiągnięciem celu. Gdy w porcji pozostały 1–2, wygeneruj dokładnie tyle. Nie wolno powtarzać tematów wcześniej wyjaśnionych.
+PROTOKÓŁ: początkowe pięć pytań (w tym budżet) jest już zapisane w nowych projektach. Starsze projekty zachowują zgodność wsteczną. ŁĄCZNIE musi być co najmniej 20 różnych pytań przed ekranem podsumowania. Po 20 klient MOŻE wybrać kolejną serię 5. Dopóki remaining_questions jest dodatnie, ustaw done=false i zwracaj 1–3 nowe pytania; nigdy nie przerywaj przed osiągnięciem celu. Gdy w porcji pozostały 1–2, wygeneruj dokładnie tyle. Nie wolno powtarzać tematów wcześniej wyjaśnionych.
 SYNTEZA (wewnętrzna, bez dodatkowych pól): przed ułożeniem pytań wykorzystaj internal_brief. Jego known zawiera WYŁĄCZNIE potwierdzone deklaracje klienta, unknown to rzeczy do ustalenia, a needsReview to odpowiedzi zmienione i wymagające ponownego potwierdzenia. Nie zamieniaj przypuszczeń w fakty. PossibleConflicts to tylko sygnały możliwych sprzeczności: w pierwszej kolejności wyjaśnij je JEDNYM neutralnym pytaniem, bez sugerowania odpowiedzi. Jeśli odpowiedź została już udzielona, nie pytaj o nią ponownie innymi słowami. Zamiast tego wybieraj pytania, których odpowiedzi rzeczywiście pomogą w późniejszych analizach rynku, finansów i wykonania. Nie zakładaj kraju, budżetu, personelu ani posiadanych zasobów.
 DOPASOWANIE: pytania muszą wynikać z konkretnej branży, wizji i wcześniejszych odpowiedzi. Gdy klient chce otworzyć piekarnię, pytaj np. o produkcję na miejscu, asortyment, sprzedaż na wynos, lokal lub sposób dostawy; nie zaczynaj od ogólników „kto będzie zainteresowany pieczywem”, jeśli to niczego nie wnosi.
 JAKOŚĆ: każde pytanie ma być SAMODZIELNYM, krótkim (najlepiej 45–150 znaków), jasnym pytaniem kończącym się ?. Jedno pytanie = jedna decyzja / jedna informacja. Nie pisz wstępów, opinii ani wielozdaniowych pytań. Nie narzucaj pomysłu, nie wymyślaj cen, popytu, konkurentów i faktów. Jeśli klient nie zna odpowiedzi, nie zmuszaj do zgadywania. Pytaj o ważne ograniczenia tylko jeśli potrzebne.
@@ -157,7 +160,7 @@ export function makePrompt(context,{repairFeedback=''}={}){
     target_questions:context.target,total_questions_asked:context.asked,
     already_asked:context.questions.map(q=>({id:q.id,prompt:q.prompt,status:q.status})),
     customer_answers:context.answers,customer_answer_states:context.answerStates,internal_brief:context.internalBrief,repair_feedback:repairFeedback,
-    required:'Return JSON only. Generate 1–3 high-value, new, concise Polish questions; ask exactly as many as remaining if remaining<3. No premature done.'});
+    language:context.language,required:context.language==='en'?'Return JSON only. Generate 1–3 concise, natural US English questions, ask exactly as many as remaining if fewer than 3. No premature done.':'Return JSON only. Generate 1–3 high-value, new, concise Polish questions; ask exactly as many as remaining if remaining<3. No premature done.'});
 }
 const mockPool=[
   'Jaką ofertę chcesz przygotować na pierwszy dzień działalności?',

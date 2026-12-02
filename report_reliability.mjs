@@ -1,3 +1,4 @@
+import {isValidStartupBudget} from './budget_policy.mjs';
 /** DROP LAB v5.22: conservative, read-only coverage audit of a completed guide.
  * Missing inputs produce warnings, never invented business facts or silent changes.
  */
@@ -10,8 +11,8 @@ export function auditReliability(project){
  const p=project||{},f=p.finance?.plan||p.financialPlanning?.plan||{},base=f.base||{},m=p.model||p.businessModel||{},market=p.market||p.marketIntelligence||{},marketing=p.marketing?.plan||p.marketingStrategy?.plan||{},guide=p.deepStages?.guide?.report||{},opt=p.deepStages?.optimization?.report||{};
  const answers=answerText(p),modelText=clean(JSON.stringify(m.sections||{})),productText=clean(JSON.stringify(p.product?.draft||p.productDevelopment?.draft||{})),all=clean(answers+' '+modelText+' '+productText),costs=clean(rowNames(base.fixed)+' '+rowNames(base.startup));
  const issues=[];
- const budget=m.budget||p.idea?.budget||Object.entries(p.idea?.answers||{}).filter(([id])=>/budzet|budżet|kapital|finansowanie/i.test(id)).map(([,v])=>typeof v==='object'?v.value:v).find(v=>!unknown(v));
- if(unknown(budget))issues.push(warning('B004_budget_missing','model.budget','Nie podano dostępnego budżetu startowego. Porównanie kosztów z możliwościami klienta nie jest możliwe.'));
+ const budget=[m.budget,p.idea?.budget,...Object.entries(p.idea?.answers||{}).filter(([id])=>/starting_budget|budzet|budżet|kapital|finansowanie/i.test(id)).map(([,v])=>typeof v==='object'?v.value:v)].find(isValidStartupBudget);
+ if(!budget)issues.push(warning('B004_budget_missing','model.budget','Nie podano dostępnego budżetu startowego. Porównanie kosztów z możliwościami klienta nie jest możliwe.'));
  if(unknown(m.assets))issues.push(warning('B001_assets_not_confirmed','model.assets','Nie potwierdzono posiadanych zasobów. Nie wolno odejmować hipotetycznego wyposażenia od kosztów uruchomienia.'));
  const confirmedAssets=clean(answers+' '+String(m.assets||''));
  const claimedAssets=clean(JSON.stringify({model:m.sections,product:p.product?.draft||p.productDevelopment?.draft,guide:p.deepStages?.guide?.report}));

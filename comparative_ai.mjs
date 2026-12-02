@@ -1,3 +1,4 @@
+import {localizedSystem,normalizeProjectLanguage} from './project_language.mjs';
 import {queryGroqJudge,DEFAULT_GROQ_JUDGE_MODEL} from './groq_judge.mjs';
 import {withFactLedger,enforceStageIntegrity,correctRealityClassification} from './integrity_engine.mjs';
 /** DROP LAB TEST 2.0. Independent candidate generation, validation, judge. No hidden model downgrade. */
@@ -170,8 +171,9 @@ export async function chooseWinner({stage,context,A,B,judge,judgeModel,modelName
 }
 /** Permission/usage tracking controlled by reserve() supplied by API server. */
 export async function compareStage({stage,context,apiKey,primaryModel,secondaryModel,openRouterKey,openRouterModel,judgeModel,judgeProvider='gemini',groqApiKey='',groqJudgeModel=DEFAULT_GROQ_JUDGE_MODEL,judgeGeminiFallback=false,groqFetchFn=fetch,reserve,fetchFn,queryOverrides={}}){
- context=withFactLedger(scopedDeepContext(stage,context));
- const spec=queryOverrides[stage]||specs[stage]||null;const prompt=spec?spec.prompt(context):deepPrompts(stage,context).prompt,system=spec?spec.system:deepPrompts(stage,context).system;
+ const projectLanguage=normalizeProjectLanguage(context?.language);
+ context=withFactLedger(scopedDeepContext(stage,context));context.language=projectLanguage;
+ const spec=queryOverrides[stage]||specs[stage]||null;const prompt=spec?spec.prompt(context):deepPrompts(stage,context).prompt,system=localizedSystem(spec?spec.system:deepPrompts(stage,context).system,context);
  async function generate(label,duplicate=false){
   if(!reserve())throw Error('Limit dostępnych wywołań AI — poprzednie wyniki są zapisane.');
   const second=label==='B';let raw;

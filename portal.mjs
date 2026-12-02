@@ -115,6 +115,8 @@ const EN_STATIC={
  "#createTitle": "Name your new project.",
  "#createExplain": "Your project will be saved under this name and shown in your project list.",
  "#createNameLabel": "Project name",
+ "#createLanguageLabel": "Project language",
+ "#createLanguageInfo": "This sets the AI output language. Full English translation of the PDF layout and all screens is still in progress.",
  "#createHint": "Creating a project uses 1 credit. Canceling does not use a credit.",
  "#cancelCreate": "Cancel",
  "#confirmCreate": "Create project <span aria-hidden=\"true\">↗</span>",
@@ -387,6 +389,7 @@ function openCreateDialog(){
  if(createBusy||!createDialog.hidden)return;
  previousCreateFocus=document.activeElement;
  $('#newProjectName').value='';
+ $('#projectLang'+(currentLang==='en'?'EN':'PL')).checked=true;
  $('#createProjectError').textContent='';
  createDialog.hidden=false;
  $('#newProjectName').focus();
@@ -420,6 +423,7 @@ createDialog.addEventListener('keydown',e=>{
 $('#createProjectForm').addEventListener('submit',async e=>{
  e.preventDefault();if(createBusy)return;
  const title=$('#newProjectName').value.trim().replace(/\s+/g,' ');
+ const language=$('input[name="projectLanguage"]:checked')?.value==='en'?'en':'pl';
  const error=$('#createProjectError');
  if(!title){error.textContent=t('Wpisz nazwę projektu.','Please enter a project name.');$('#newProjectName').focus();return;}
  if(title.length>110){error.textContent=t('Nazwa może mieć maksymalnie 110 znaków.','Project name must be 110 characters or fewer.');return;}
@@ -429,8 +433,10 @@ $('#createProjectForm').addEventListener('submit',async e=>{
  confirm.textContent=t('Tworzenie projektu…','Creating project…');
  error.textContent='';
  try{
-  const data=await api('projects',{method:'POST',body:JSON.stringify({title})});
+  const data=await api('projects',{method:'POST',body:JSON.stringify({title,language})});
+  try{localStorage.setItem('dl_project_language_'+data.project?.id,language);}catch{}
   if(!data.project?.id)throw Error(t('Serwer nie zwrócił projektu.','The server did not return a project.'));
+  if(data.warning)window.alert(data.warning);
   window.location.assign('/studio?project='+encodeURIComponent(data.project.id));
  }catch(err){error.textContent=String(err.message||err);}
  finally{

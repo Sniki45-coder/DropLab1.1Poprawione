@@ -1,3 +1,4 @@
+import {localizedSystem} from './project_language.mjs';
 /** DROP LAB — stage 05 Brand Development AI. All proposals are editorial drafts, not validated trademarks. */
 const conceptIds=['luxe','clean','bold'];
 const palette=/^#[\da-f]{6}$/i;
@@ -98,7 +99,7 @@ export async function queryBrandGemini(context,{apiKey,modelName='gemini-3-flash
    const instruction=brandPrompt(context)+(attempt?`\n\nPoprzednia odpowiedź nie spełniła warunków: ${trim(lastQualityError?.message,220)}. Wygeneruj CAŁĄ poprawną odpowiedź od nowa, z różnymi kierunkami i czytelnymi kolorami.`:'');
    const r=await fetchFn(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelName)}:generateContent`,{
     method:'POST',signal:ac.signal,headers:{'x-goog-api-key':apiKey,'Content-Type':'application/json'},
-    body:JSON.stringify({systemInstruction:{parts:[{text:BRAND_SYSTEM}]},contents:[{role:'user',parts:[{text:instruction}]}],generationConfig:{temperature:attempt?0.35:0.5,responseMimeType:'application/json',maxOutputTokens:6500}})
+    body:JSON.stringify({systemInstruction:{parts:[{text:localizedSystem(BRAND_SYSTEM,context)}]},contents:[{role:'user',parts:[{text:instruction}]}],generationConfig:{temperature:attempt?0.35:0.5,responseMimeType:'application/json',maxOutputTokens:6500}})
    });
    body=await r.json().catch(()=>({}));
    if(!r.ok)throw Error('Dostawca AI: '+trim(body?.error?.message||`HTTP ${r.status}`,220));

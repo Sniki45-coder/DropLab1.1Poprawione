@@ -1,3 +1,4 @@
+import {normalizeProjectLanguage} from './project_language.mjs';
 import crypto from 'node:crypto';
 import {shouldRecover} from './snapshot_recovery.mjs';
 
@@ -125,8 +126,19 @@ export class DropLabPlatform{
   }
   if(url.pathname==='/api/platform/projects'&&req.method==='POST'){
    const body=JSON.parse((await reqBody(req,5000)).toString('utf8')||'{}');
-   try{return send(res,201,{project:await this.rpc('dl_create_project',{p_user:user.id,p_title:String(body.title||'Nowy biznesplan').slice(0,110)})});}
+   const language=normalizeProjectLanguage(body.language);
+   let created;
+   try{created=await this.rpc('dl_create_project',{p_user:user.id,p_title:String(body.title||'Nowy biznesplan').slice(0,110)});}
    catch(e){return send(res,e.message.includes('NO_CREDITS')?402:409,{error:e.message.includes('NO_CREDITS')?'Brak kredytów. Kup kredyt, aby rozpocząć projekt.':e.message});}
+   // Store language in the project snapshot, not an external device setting.
+   // Reuses existing, permission-checked RPC and requires NO Supabase SQL migration.
+   try{
+    const saved=await this.rpc('dl_save_project',{p_user:user.id,p_id:created.id,p_snapshot:{language},p_revision:created.revision,p_title:created.title,p_stage:1});
+    return send(res,201,{project:{...created,revision:saved.revision,language}});
+   }catch(e){
+    // Project/credit already exist. Never retry a non-idempotent create implicitly.
+    return send(res,201,{project:{...created,language},warning:'Projekt został utworzony, ale nie udało się potwierdzić zapisu języka. Odśwież listę projektów; nie klikaj ponownie tworzenia.'});
+   }
   }
   if(segments[2]==='projects'&&segments[3]){
    const id=segments[3],p=await this.getProject(user.id,id);

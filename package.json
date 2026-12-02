@@ -1,7 +1,7 @@
 {
   "name": "drop-lab-platform",
   "private": true,
-  "version": "0.5.22-beta",
+  "version": "0.5.23-beta",
   "type": "module",
   "engines": {
     "node": ">=22"
@@ -15,6 +15,7 @@
     "test:platform": "node TESTY_PLATFORM.mjs",
     "test:quality": "node TESTY_V522_JAKOSC.mjs",
     "test:final": "node TESTY_V515_FINAL.mjs && node TESTY_V5_14_SCALE.mjs && node TESTY_V511_INTEGRITY.mjs",
-    "test:landing": "node TESTY_LANDING_V516.mjs && node TESTY_LANDING_V517.mjs"
+    "test:landing": "node TESTY_LANDING_V516.mjs && node TESTY_LANDING_V517.mjs",
+    "test:international": "node TESTY_V523_BUDZET_JEZYK.mjs"
   }
 }

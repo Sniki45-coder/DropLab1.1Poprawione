@@ -49,3 +49,17 @@
 .create-card button:focus-visible{outline:2px solid #edcd91;outline-offset:3px}
 @media(max-width:530px){.create-card{padding:24px 20px}.create-actions{flex-direction:column-reverse}.create-actions button{width:100%}.create-actions .gold{min-width:0}}
 @media(prefers-reduced-motion:no-preference){.create-card{animation:dlCreateAppear .3s cubic-bezier(.17,.8,.2,1) both}@keyframes dlCreateAppear{from{opacity:0;transform:translateY(12px) scale(.98)}to{opacity:1;transform:translateY(0) scale(1)}}}
+
+/* v5.23: per-project creation language chooser */
+.project-lang-fieldset{border:0;padding:0;margin:20px 0 12px;min-width:0}
+.project-lang-fieldset legend{color:#e3cfaa;font-size:11px;font-weight:750;letter-spacing:.04em;margin-bottom:10px}
+.project-lang-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.project-lang-option{cursor:pointer;position:relative;display:flex;align-items:center;gap:12px;min-height:75px;border:1px solid #554731;background:#161714;padding:13px;border-radius:12px;color:#e0d2b7;transition:border-color .2s,background .2s}
+.project-lang-option:has(input:checked){border-color:#d8b274;background:#2e261a;box-shadow:inset 0 0 0 1px #b9925944}
+.project-lang-option:focus-within{outline:2px solid #edcd91;outline-offset:2px}
+.project-lang-option input{position:absolute;opacity:0;width:1px;height:1px;padding:0}
+.project-lang-option .flag{font-size:23px}
+.project-lang-option span:last-child{font-size:13px;font-weight:750}
+.project-lang-option small{display:block;color:#a49c8d;margin-top:3px;font-size:10px;font-weight:450}
+#createLanguageInfo{margin:8px 0 0}
+@media(max-width:420px){.project-lang-option{padding:10px;gap:8px}.project-lang-option .flag{font-size:19px}}

@@ -1,3 +1,4 @@
+import {localizedSystem} from './project_language.mjs';
 /** DROP LAB — stage 06 AI marketing strategy. One request; AI owns publishing dates, times and frequency. */
 const clamp=(v,n=1000)=>String(v??'').replace(/[\u0000-\u001f]/g,' ').trim().slice(0,n);
 function required(s,where,min=4,max=1200){const value=typeof s==='string'?clamp(s,max):'';if(value.length<min)throw Error('Niewystarczająca treść: '+where);return value;}
@@ -68,7 +69,7 @@ export async function queryMarketingGemini(context,{apiKey,modelName='gemini-3-f
  if(!apiKey)throw Error('Brak GEMINI_API_KEY.');
  const ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),110000);
  try{
-  const r=await fetchFn(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelName)}:generateContent`,{method:'POST',signal:ctrl.signal,headers:{'x-goog-api-key':apiKey,'Content-Type':'application/json'},body:JSON.stringify({systemInstruction:{parts:[{text:MARKETING_SYSTEM}]},contents:[{role:'user',parts:[{text:marketingPrompt(context)}]}],generationConfig:{temperature:0.35,responseMimeType:'application/json',maxOutputTokens:11500}})});
+  const r=await fetchFn(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelName)}:generateContent`,{method:'POST',signal:ctrl.signal,headers:{'x-goog-api-key':apiKey,'Content-Type':'application/json'},body:JSON.stringify({systemInstruction:{parts:[{text:localizedSystem(MARKETING_SYSTEM,context)}]},contents:[{role:'user',parts:[{text:marketingPrompt(context)}]}],generationConfig:{temperature:0.35,responseMimeType:'application/json',maxOutputTokens:11500}})});
   const body=await r.json().catch(()=>({}));if(!r.ok)throw Error('Dostawca AI: '+clamp(body.error?.message||`HTTP ${r.status}`,230));
   const s=body.candidates?.[0]?.content?.parts?.map(p=>p.text||'').join('')||'';if(!s)throw Error('Model nie zwrócił planu marketingowego ('+clamp(body.candidates?.[0]?.finishReason,60)+').');
   return {report:normalizeMarketingOutput(parseResponse(s),context),mode:'gemini',usage:{inputTokens:body.usageMetadata?.promptTokenCount||0,outputTokens:body.usageMetadata?.candidatesTokenCount||0}};

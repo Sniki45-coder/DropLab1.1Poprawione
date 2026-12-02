@@ -193,6 +193,12 @@ osoba2@example.com" required></textarea>
    <form id="createProjectForm">
     <label for="newProjectName" id="createNameLabel">Nazwa projektu</label>
     <input id="newProjectName" name="projectName" type="text" autocomplete="off" maxlength="110" required placeholder="Np. Moja kawiarnia" aria-describedby="createHint createProjectError">
+    <fieldset id="createLanguageGroup" class="project-lang-fieldset"><legend id="createLanguageLabel">Język projektu</legend>
+     <div class="project-lang-options" role="radiogroup" aria-labelledby="createLanguageLabel">
+      <label class="project-lang-option"><input id="projectLangPL" type="radio" name="projectLanguage" value="pl" checked><span class="flag">🇵🇱</span><span>Polski<small>PL · pytania i AI</small></span></label>
+      <label class="project-lang-option"><input id="projectLangEN" type="radio" name="projectLanguage" value="en"><span class="flag">🇺🇸</span><span>English<small>EN · AI (beta)</small></span></label>
+     </div><p id="createLanguageInfo" class="create-hint">Wybór dotyczy treści tworzonych przez AI. Pełne tłumaczenie PDF i wszystkich ekranów EN jest w przygotowaniu.</p>
+    </fieldset>
     <p id="createHint" class="create-hint">Utworzenie projektu wykorzystuje 1 kredyt. Anulowanie nie pobiera kredytu.</p>
     <p id="createProjectError" class="create-error" role="alert" aria-live="assertive"></p>
     <div class="create-actions"><button id="cancelCreate" class="outline" type="button">Anuluj</button><button id="confirmCreate" class="gold" type="submit">Utwórz projekt <span aria-hidden="true">↗</span></button></div>

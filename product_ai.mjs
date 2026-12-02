@@ -1,3 +1,4 @@
+import {localizedSystem} from './project_language.mjs';
 /** DROP LAB stage 04 — AI Product Development (one call, three offer scopes). */
 const scopes=['focused','balanced','extended'];
 const fields=['name','description','variants','pricing','delivery','resources'];
@@ -98,7 +99,7 @@ export async function queryProductGemini(context,{apiKey,modelName='gemini-3-fla
  try{
   const response=await fetchFn(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelName)}:generateContent`,{
    method:'POST',signal:ac.signal,headers:{'x-goog-api-key':apiKey,'Content-Type':'application/json'},
-   body:JSON.stringify({systemInstruction:{parts:[{text:PRODUCT_SYSTEM}]},contents:[{role:'user',parts:[{text:productPrompt(context)}]}],generationConfig:{temperature:0.25,responseMimeType:'application/json',maxOutputTokens:7600}})
+   body:JSON.stringify({systemInstruction:{parts:[{text:localizedSystem(PRODUCT_SYSTEM,context)}]},contents:[{role:'user',parts:[{text:productPrompt(context)}]}],generationConfig:{temperature:0.25,responseMimeType:'application/json',maxOutputTokens:7600}})
   });
   const body=await response.json().catch(()=>({}));
   if(!response.ok)throw Error('Dostawca AI: '+clean(body?.error?.message||`HTTP ${response.status}`,220));

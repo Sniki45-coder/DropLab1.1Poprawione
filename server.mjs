@@ -1,3 +1,4 @@
+import {normalizeProjectLanguage,localizedSystem} from './project_language.mjs';
 import {makeResilientGeminiFetch} from './gemini_transport.mjs';
 import http from 'node:http';
 import fs from 'node:fs';
@@ -124,7 +125,7 @@ export async function queryGemini(context,{apiKey=key,modelName=model,fetchFn=fe
   try{
     const r=await fetchFn(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelName)}:generateContent`,{
       method:'POST',signal:ac.signal,headers:{'x-goog-api-key':apiKey,'Content-Type':'application/json'},
-      body:JSON.stringify({systemInstruction:{parts:[{text:SYSTEM_PROMPT}]},
+      body:JSON.stringify({systemInstruction:{parts:[{text:localizedSystem(SYSTEM_PROMPT,context)}]},
         contents:[{role:'user',parts:[{text:makePrompt(context,{repairFeedback})}]}],
         generationConfig:{temperature:0.2,responseMimeType:'application/json',maxOutputTokens:3200}})
     });
@@ -214,7 +215,7 @@ const server=http.createServer(async(req,res)=>{
       const origin=req.headers.origin;
       if(origin&&!sameOrigin(req))return json(res,403,{error:'Nieprawidłowe pochodzenie zapytania.'});
       let body='';for await(const chunk of req){body+=chunk.toString('utf8');if(body.length>150000)return json(res,413,{error:'Projekt jest za duży.'});}
-      let context;try{context=withFactLedger(launchContext(JSON.parse(body)));}catch(e){return json(res,400,{error:String(e.message||e).slice(0,230)});}
+      let context;try{context=withFactLedger((input=>({...launchContext(input),language:normalizeProjectLanguage(input.language)}))(JSON.parse(body)));}catch(e){return json(res,400,{error:String(e.message||e).slice(0,230)});}
       try{return json(res,200,{...await compare('launch',context),model});}
       catch(e){return json(res,502,{error:'Nie udało się przygotować planu uruchomienia: '+String(e.message||e).slice(0,260)});}
     }
@@ -224,7 +225,7 @@ const server=http.createServer(async(req,res)=>{
       const origin=req.headers.origin;
       if(origin&&!sameOrigin(req))return json(res,403,{error:'Nieprawidłowe pochodzenie zapytania.'});
       let body='';for await(const chunk of req){body+=chunk.toString('utf8');if(body.length>120000)return json(res,413,{error:'Projekt jest za duży.'});}
-      let context;try{context=withFactLedger(financeContext(JSON.parse(body)));}catch(e){return json(res,400,{error:String(e.message||e).slice(0,230)});}
+      let context;try{context=withFactLedger((input=>({...financeContext(input),language:normalizeProjectLanguage(input.language)}))(JSON.parse(body)));}catch(e){return json(res,400,{error:String(e.message||e).slice(0,230)});}
       try{return json(res,200,{...await compare('finance',context),model});}
       catch(e){return json(res,502,{error:'Nie udało się przygotować założeń finansowych: '+String(e.message||e).slice(0,280)});}
     }
@@ -235,7 +236,7 @@ const server=http.createServer(async(req,res)=>{
       if(origin&&!sameOrigin(req))return json(res,403,{error:'Nieprawidłowe pochodzenie zapytania.'});
       let body='';for await(const chunk of req){body+=chunk.toString('utf8');if(body.length>120000)return json(res,413,{error:'Projekt jest za duży.'});}
       let context;
-      try{context=withFactLedger(marketingContext(JSON.parse(body)));}catch(e){return json(res,400,{error:String(e.message||e).slice(0,240)});}
+      try{context=withFactLedger((input=>({...marketingContext(input),language:normalizeProjectLanguage(input.language)}))(JSON.parse(body)));}catch(e){return json(res,400,{error:String(e.message||e).slice(0,240)});}
       try{return json(res,200,{...await compare('marketing',context),model});}
       catch(e){return json(res,502,{error:'Nie udało się przygotować strategii marketingowej: '+String(e.message||e).slice(0,260)});}
     }
@@ -244,7 +245,7 @@ const server=http.createServer(async(req,res)=>{
       if(calls>=limit)return json(res,429,{error:'Osiągnięto lokalny limit wywołań AI. Twoja poprzednia identyfikacja pozostaje zapisana.'});
       let body='';for await(const chunk of req){body+=chunk.toString('utf8');if(body.length>120000)return json(res,413,{error:'Projekt jest za duży.'});}
       let context;
-      try{context=withFactLedger(brandContext(JSON.parse(body)));}catch(e){return json(res,400,{error:String(e.message||e).slice(0,240)});}
+      try{context=withFactLedger((input=>({...brandContext(input),language:normalizeProjectLanguage(input.language)}))(JSON.parse(body)));}catch(e){return json(res,400,{error:String(e.message||e).slice(0,240)});}
       calls++;
       try{const result=await queryBrandGemini(context,{apiKey:key,modelName:model,fetchFn:resilientGeminiFetch});
       enforceStageIntegrity('brand',result.report,context);
@@ -257,7 +258,7 @@ const server=http.createServer(async(req,res)=>{
       let body='';
       for await(const chunk of req){body+=chunk.toString('utf8');if(body.length>120000)return json(res,413,{error:'Projekt jest za duży.'});}
       let input,context;
-      try{input=JSON.parse(body);context=withFactLedger(productContext(input));}catch(e){return json(res,400,{error:String(e?.message||e).slice(0,220)});}
+      try{input=JSON.parse(body);context=withFactLedger({...productContext(input),language:normalizeProjectLanguage(input.language)});}catch(e){return json(res,400,{error:String(e?.message||e).slice(0,220)});}
       calls++;
       try{
         const response=await queryProductGemini(context,{apiKey:key,modelName:model,fetchFn:resilientGeminiFetch});
@@ -271,7 +272,7 @@ const server=http.createServer(async(req,res)=>{
       let body='';
       for await(const chunk of req){body+=chunk.toString('utf8');if(body.length>120000)return json(res,413,{error:'Projekt jest za duży.'});}
       let input,context;
-      try{input=JSON.parse(body);context=withFactLedger(modelContext(input));}catch(e){return json(res,400,{error:String(e.message||e).slice(0,220)});}
+      try{input=JSON.parse(body);context=withFactLedger({...modelContext(input),language:normalizeProjectLanguage(input.language)});}catch(e){return json(res,400,{error:String(e.message||e).slice(0,220)});}
       calls++;
       try{
         const response=await queryModelGemini(context,{apiKey:key,modelName:model,fetchFn:resilientGeminiFetch});
@@ -287,7 +288,7 @@ const server=http.createServer(async(req,res)=>{
       let input;
       try{input=JSON.parse(body);}catch{return json(res,400,{error:'Nieprawidłowy JSON projektu.'});}
       let context;
-      try{context=withFactLedger(marketContext(input.project,input.scope,input.region));}catch(e){return json(res,400,{error:e.message});}
+      try{context=withFactLedger({...marketContext(input.project,input.scope,input.region),language:normalizeProjectLanguage(input.project?.language)});}catch(e){return json(res,400,{error:e.message});}
       calls++;
       try{
         let externalResults=[];
