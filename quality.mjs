@@ -159,7 +159,7 @@ export function makePrompt(context,{repairFeedback=''}={}){
   return JSON.stringify({purpose:'generate_adaptive_business_questions',remaining_questions:context.remaining,
     target_questions:context.target,total_questions_asked:context.asked,
     already_asked:context.questions.map(q=>({id:q.id,prompt:q.prompt,status:q.status})),
-    customer_answers:context.answers,customer_answer_states:context.answerStates,internal_brief:context.internalBrief,repair_feedback:repairFeedback,
+    customer_answers:context.answers,customer_answer_states:context.answerStates,internal_brief:context.internalBrief,project_memory:context.__dlProjectMemory,repair_feedback:repairFeedback,
     language:context.language,required:context.language==='en'?'Return JSON only. Generate 1–3 concise, natural US English questions, ask exactly as many as remaining if fewer than 3. No premature done.':'Return JSON only. Generate 1–3 high-value, new, concise Polish questions; ask exactly as many as remaining if remaining<3. No premature done.'});
 }
 const mockPool=[

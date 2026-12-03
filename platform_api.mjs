@@ -1,3 +1,4 @@
+import {snapshotWithProjectMemory} from './project_memory.mjs';
 import {normalizeProjectLanguage} from './project_language.mjs';
 import crypto from 'node:crypto';
 import {shouldRecover} from './snapshot_recovery.mjs';
@@ -143,7 +144,7 @@ export class DropLabPlatform{
   if(segments[2]==='projects'&&segments[3]){
    const id=segments[3],p=await this.getProject(user.id,id);
    if(!p)return send(res,404,{error:'Nie znaleziono projektu.'});
-   if(segments.length===4&&req.method==='GET')return send(res,200,{project:p});
+   if(segments.length===4&&req.method==='GET')return send(res,200,{project:{...p,snapshot:snapshotWithProjectMemory(p.snapshot||{},{previous:p.snapshot})}});
    if(segments.length===4&&req.method==='DELETE'){
     try{await this.deleteProject(user.id,id);return send(res,200,{deleted:true,id,creditsRefunded:false});}
     catch(e){return send(res,503,{error:'Nie udało się usunąć projektu: '+String(e.message||e)});}
@@ -152,7 +153,7 @@ export class DropLabPlatform{
     const body=JSON.parse((await reqBody(req)).toString('utf8'));
     if(p.status==='finalized')return send(res,423,{error:'Nie można edytować ukończonego projektu.'});
     if(!Number.isInteger(body.revision)||!body.snapshot||typeof body.snapshot!=='object'||Array.isArray(body.snapshot))return send(res,400,{error:'Brak danych lub wersji projektu.'});
-    try{return send(res,200,{project:await this.rpc('dl_save_project',{p_user:user.id,p_id:id,p_snapshot:body.snapshot,p_revision:body.revision,p_title:String(body.title||p.title),p_stage:Number(body.stage)||1})});}
+    try{return send(res,200,{project:await this.rpc('dl_save_project',{p_user:user.id,p_id:id,p_snapshot:snapshotWithProjectMemory(body.snapshot,{previous:p.snapshot}),p_revision:body.revision,p_title:String(body.title||p.title),p_stage:Number(body.stage)||1})});}
     catch(e){return send(res,409,{error:'Projekt zmienił się w innej karcie lub został ukończony. Odśwież go przed kolejną edycją.'});}
    }
    if(segments.length===5&&segments[4]==='recover-finalized'&&req.method==='POST'){
@@ -164,7 +165,7 @@ export class DropLabPlatform{
      return send(res,422,{error:'Kopia nie jest pełniejszym zapisem tego samego ukończonego projektu.'});
     try{
      const rows=await this.http('PATCH',`/rest/v1/dl_projects?id=eq.${encodeURIComponent(id)}&user_id=eq.${encodeURIComponent(user.id)}&status=eq.finalized&revision=eq.${p.revision}`,{
-      secret:true,prefer:'return=representation',body:{snapshot:restored,revision:p.revision+1,stage:11,updated_at:new Date().toISOString()}
+      secret:true,prefer:'return=representation',body:{snapshot:snapshotWithProjectMemory(restored,{previous:p.snapshot}),revision:p.revision+1,stage:11,updated_at:new Date().toISOString()}
      });
      if(!Array.isArray(rows)||rows.length!==1)return send(res,409,{error:'Projekt zmienił się podczas przywracania.'});
      return send(res,200,{project:{id,revision:rows[0].revision,status:'finalized',restored:true}});
@@ -174,7 +175,7 @@ export class DropLabPlatform{
     const body=JSON.parse((await reqBody(req)).toString('utf8'));
     if(p.status==='finalized')return send(res,200,{project:{id,status:'finalized',revision:p.revision}});
     if(!body.snapshot?.finalizedAt)return send(res,400,{error:'Nie ukończono wszystkich etapów raportu.'});
-    try{return send(res,200,{project:await this.rpc('dl_finalize_project',{p_user:user.id,p_id:id,p_revision:body.revision,p_snapshot:body.snapshot})});}
+    try{return send(res,200,{project:await this.rpc('dl_finalize_project',{p_user:user.id,p_id:id,p_revision:body.revision,p_snapshot:snapshotWithProjectMemory(body.snapshot,{previous:p.snapshot})})});}
     catch{return send(res,409,{error:'Projekt nie został finalizowany — sprawdź najnowszy zapis i spróbuj ponownie.'});}
    }
   }

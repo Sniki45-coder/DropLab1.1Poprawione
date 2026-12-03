@@ -1,3 +1,4 @@
+import {snapshotWithProjectMemory} from './project_memory.mjs';
 // Authenticated per-project cloud autosave with revision-safe recovery.
 import {shouldRecover, progressScore} from './snapshot_recovery.mjs';
 
@@ -24,6 +25,13 @@ export async function createCloudBridge(){
   const target=typeof input==='string'?input:input?.url||'';
   let url;try{url=new URL(target,location.href);}catch{return rawFetch(input,options);}
   if(url.origin===location.origin && url.pathname.startsWith('/api/') && url.pathname!=='/api/status' && !url.pathname.startsWith('/api/platform/')){
+   // Flush the newest stage decisions before AI reads its server-side Project Memory.
+   if(/^\/api\/(?:idea\/next|market\/analyze|model\/generate|product\/generate|brand\/generate|marketing\/generate|finance\/generate|launch\/generate|deep\/)/.test(url.pathname)){
+    return (async()=>{
+     if((pending||processing)&&!(await flush()))throw Error('Project changes have not been saved in Supabase; generation was stopped to avoid using stale assumptions.');
+     return authed(url.pathname+url.search,options);
+    })();
+   }
    return authed(url.pathname+url.search,options);
   }
   return rawFetch(input,options);
@@ -114,7 +122,7 @@ export async function createCloudBridge(){
  function clearRecord(){try{localStorage.removeItem(pendingKey);}catch{}scheduleBackup('delete');}
  function queueSave(value){
   if(finalized||conflict)return false;
-  pending=structuredClone(value);synced=false;record(pending);clearTimeout(timeout);
+  pending=structuredClone(snapshotWithProjectMemory(value));synced=false;record(pending);clearTimeout(timeout);
   if(!storageWarning)text('Niezapisane zmiany…');
   timeout=setTimeout(()=>void sync(),250);
   return true;

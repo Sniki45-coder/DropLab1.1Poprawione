@@ -18,6 +18,7 @@ import {generateDirectPDF} from './report_pdf.mjs';
 import {compareStage} from './comparative_ai.mjs';
 import {withFactLedger,enforceStageIntegrity,auditCompletedProject} from './integrity_engine.mjs';
 import {DropLabPlatform} from './platform_api.mjs';
+import {withProjectMemory} from './project_memory.mjs';
 
 const root=path.dirname(fileURLToPath(import.meta.url));
 function loadEnv(){
@@ -153,9 +154,11 @@ const server=http.createServer(async(req,res)=>{
 
     // Public platform: every paid AI request must belong to an authenticated user
     // and to a project that has already consumed its creation credit.
+    let savedProjectSnapshot=null;
     if(platform.enabled&&req.method==='POST'&&url.pathname.startsWith('/api/')&&url.pathname!=='/api/status'){
       const owner=await platform.authorizePaid(req,res);
       if(!owner)return;
+      savedProjectSnapshot=owner.project?.snapshot||null;
       if(url.pathname!=='/api/report/pdf'){
       const rateKey='account:'+owner.user.id, now=Date.now();
       const recent=(requestsPerIp.get(rateKey)||[]).filter(t=>now-t<3600000);
@@ -206,7 +209,7 @@ const server=http.createServer(async(req,res)=>{
       if(calls>=limit)return json(res,429,{error:'Limit zapytań AI. Ukończone etapy pozostają zapisane.'});
       let body='';for await(const chunk of req){body+=chunk.toString('utf8');if(body.length>400000)return json(res,413,{error:'Projekt zbyt duży.'});}
       let context;try{context=JSON.parse(body)?.project;if(!context||typeof context!=='object'||Array.isArray(context))throw Error('Nieprawidłowy projekt.');}catch(e){return json(res,400,{error:String(e.message||e)});}
-      try{return json(res,200,{...await compare(stage,context),model});}
+      try{return json(res,200,{...await compare(stage,withProjectMemory(context,savedProjectSnapshot,stage)),model});}
       catch(e){return json(res,502,{error:'Błąd analizy: '+String(e.message||e).slice(0,450)});}
     }
     if(req.method==='POST'&&url.pathname==='/api/launch/generate'){
@@ -215,7 +218,7 @@ const server=http.createServer(async(req,res)=>{
       const origin=req.headers.origin;
       if(origin&&!sameOrigin(req))return json(res,403,{error:'Nieprawidłowe pochodzenie zapytania.'});
       let body='';for await(const chunk of req){body+=chunk.toString('utf8');if(body.length>150000)return json(res,413,{error:'Projekt jest za duży.'});}
-      let context;try{context=withFactLedger((input=>({...launchContext(input),language:normalizeProjectLanguage(input.language)}))(JSON.parse(body)));}catch(e){return json(res,400,{error:String(e.message||e).slice(0,230)});}
+      let context;try{context=withProjectMemory(withFactLedger((input=>({...launchContext(input),language:normalizeProjectLanguage(input.language)}))(JSON.parse(body))),savedProjectSnapshot,'launch');}catch(e){return json(res,400,{error:String(e.message||e).slice(0,230)});}
       try{return json(res,200,{...await compare('launch',context),model});}
       catch(e){return json(res,502,{error:'Nie udało się przygotować planu uruchomienia: '+String(e.message||e).slice(0,260)});}
     }
@@ -225,7 +228,7 @@ const server=http.createServer(async(req,res)=>{
       const origin=req.headers.origin;
       if(origin&&!sameOrigin(req))return json(res,403,{error:'Nieprawidłowe pochodzenie zapytania.'});
       let body='';for await(const chunk of req){body+=chunk.toString('utf8');if(body.length>120000)return json(res,413,{error:'Projekt jest za duży.'});}
-      let context;try{context=withFactLedger((input=>({...financeContext(input),language:normalizeProjectLanguage(input.language)}))(JSON.parse(body)));}catch(e){return json(res,400,{error:String(e.message||e).slice(0,230)});}
+      let context;try{context=withProjectMemory(withFactLedger((input=>({...financeContext(input),language:normalizeProjectLanguage(input.language)}))(JSON.parse(body))),savedProjectSnapshot,'finance');}catch(e){return json(res,400,{error:String(e.message||e).slice(0,230)});}
       try{return json(res,200,{...await compare('finance',context),model});}
       catch(e){return json(res,502,{error:'Nie udało się przygotować założeń finansowych: '+String(e.message||e).slice(0,280)});}
     }
@@ -236,7 +239,7 @@ const server=http.createServer(async(req,res)=>{
       if(origin&&!sameOrigin(req))return json(res,403,{error:'Nieprawidłowe pochodzenie zapytania.'});
       let body='';for await(const chunk of req){body+=chunk.toString('utf8');if(body.length>120000)return json(res,413,{error:'Projekt jest za duży.'});}
       let context;
-      try{context=withFactLedger((input=>({...marketingContext(input),language:normalizeProjectLanguage(input.language)}))(JSON.parse(body)));}catch(e){return json(res,400,{error:String(e.message||e).slice(0,240)});}
+      try{context=withProjectMemory(withFactLedger((input=>({...marketingContext(input),language:normalizeProjectLanguage(input.language)}))(JSON.parse(body))),savedProjectSnapshot,'marketing');}catch(e){return json(res,400,{error:String(e.message||e).slice(0,240)});}
       try{return json(res,200,{...await compare('marketing',context),model});}
       catch(e){return json(res,502,{error:'Nie udało się przygotować strategii marketingowej: '+String(e.message||e).slice(0,260)});}
     }
@@ -245,7 +248,7 @@ const server=http.createServer(async(req,res)=>{
       if(calls>=limit)return json(res,429,{error:'Osiągnięto lokalny limit wywołań AI. Twoja poprzednia identyfikacja pozostaje zapisana.'});
       let body='';for await(const chunk of req){body+=chunk.toString('utf8');if(body.length>120000)return json(res,413,{error:'Projekt jest za duży.'});}
       let context;
-      try{context=withFactLedger((input=>({...brandContext(input),language:normalizeProjectLanguage(input.language)}))(JSON.parse(body)));}catch(e){return json(res,400,{error:String(e.message||e).slice(0,240)});}
+      try{context=withProjectMemory(withFactLedger((input=>({...brandContext(input),language:normalizeProjectLanguage(input.language)}))(JSON.parse(body))),savedProjectSnapshot,'brand');}catch(e){return json(res,400,{error:String(e.message||e).slice(0,240)});}
       calls++;
       try{const result=await queryBrandGemini(context,{apiKey:key,modelName:model,fetchFn:resilientGeminiFetch});
       enforceStageIntegrity('brand',result.report,context);
@@ -258,7 +261,7 @@ const server=http.createServer(async(req,res)=>{
       let body='';
       for await(const chunk of req){body+=chunk.toString('utf8');if(body.length>120000)return json(res,413,{error:'Projekt jest za duży.'});}
       let input,context;
-      try{input=JSON.parse(body);context=withFactLedger({...productContext(input),language:normalizeProjectLanguage(input.language)});}catch(e){return json(res,400,{error:String(e?.message||e).slice(0,220)});}
+      try{input=JSON.parse(body);context=withProjectMemory(withFactLedger({...productContext(input),language:normalizeProjectLanguage(input.language)}),savedProjectSnapshot,'product');}catch(e){return json(res,400,{error:String(e?.message||e).slice(0,220)});}
       calls++;
       try{
         const response=await queryProductGemini(context,{apiKey:key,modelName:model,fetchFn:resilientGeminiFetch});
@@ -272,7 +275,7 @@ const server=http.createServer(async(req,res)=>{
       let body='';
       for await(const chunk of req){body+=chunk.toString('utf8');if(body.length>120000)return json(res,413,{error:'Projekt jest za duży.'});}
       let input,context;
-      try{input=JSON.parse(body);context=withFactLedger({...modelContext(input),language:normalizeProjectLanguage(input.language)});}catch(e){return json(res,400,{error:String(e.message||e).slice(0,220)});}
+      try{input=JSON.parse(body);context=withProjectMemory(withFactLedger({...modelContext(input),language:normalizeProjectLanguage(input.language)}),savedProjectSnapshot,'model');}catch(e){return json(res,400,{error:String(e.message||e).slice(0,220)});}
       calls++;
       try{
         const response=await queryModelGemini(context,{apiKey:key,modelName:model,fetchFn:resilientGeminiFetch});
@@ -288,7 +291,7 @@ const server=http.createServer(async(req,res)=>{
       let input;
       try{input=JSON.parse(body);}catch{return json(res,400,{error:'Nieprawidłowy JSON projektu.'});}
       let context;
-      try{context=withFactLedger({...marketContext(input.project,input.scope,input.region),language:normalizeProjectLanguage(input.project?.language)});}catch(e){return json(res,400,{error:e.message});}
+      try{context=withProjectMemory(withFactLedger({...marketContext(input.project,input.scope,input.region),language:normalizeProjectLanguage(input.project?.language)}),savedProjectSnapshot,'market');}catch(e){return json(res,400,{error:e.message});}
       calls++;
       try{
         let externalResults=[];
@@ -312,7 +315,7 @@ const server=http.createServer(async(req,res)=>{
       let project;
       try{project=JSON.parse(body).project;}catch{return json(res,400,{error:'Nieprawidłowy JSON projektu.'});}
       let context;
-      try{context=getContext(project);}catch(e){return json(res,400,{error:e.message});}
+      try{context=withProjectMemory(getContext(project),savedProjectSnapshot||project,'idea');}catch(e){return json(res,400,{error:e.message});}
       if(context.remaining===0)return json(res,200,{done:true,questions:[],understandingScore:null,explanation:'Osiągnięto wybraną liczbę pytań.',usage:{inputTokens:0,outputTokens:0},mode:provider});
       if(provider==='gemini'&&!key)return json(res,503,{error:'Brak skonfigurowanego klucza AI. Sprawdź plik .env.'});
       // Jeśli model nie dotrzyma formatu JSON lub pytanie nie przejdzie kontroli,
@@ -341,7 +344,7 @@ const server=http.createServer(async(req,res)=>{
     }
     if(req.method!=='GET')return json(res,405,{error:'Metoda niedozwolona.'});
     const requested=platform.enabled?(url.pathname==='/'?'/portal.html':url.pathname==='/studio'?'/index.html':url.pathname):(url.pathname==='/'?'/index.html':url.pathname);
-    if(!['/index.html','/portal.html','/portal.mjs','/studio_i18n.js','/report_i18n.mjs','/cloud_bridge.mjs','/snapshot_recovery.mjs','/platform.css','/landing.css','/favicon.ico','/report_print.mjs','/assets/drop-lab-logo.png','/assets/drop-lab-mark.png','/assets/favicon.png','/assets/premium-architecture.png'].includes(requested)){return json(res,404,{error:'Nie znaleziono.'});}
+    if(!['/index.html','/portal.html','/portal.mjs','/studio_i18n.js','/report_i18n.mjs','/cloud_bridge.mjs','/snapshot_recovery.mjs','/platform.css','/landing.css','/favicon.ico','/report_print.mjs','/project_memory.mjs','/assets/drop-lab-logo.png','/assets/drop-lab-mark.png','/assets/favicon.png','/assets/premium-architecture.png'].includes(requested)){return json(res,404,{error:'Nie znaleziono.'});}
     const file=path.join(root,requested.slice(1));
     if(!fs.existsSync(file))return json(res,404,{error:'Plik nie istnieje.'});
     res.writeHead(200,{'Content-Type':requested.endsWith('.html')?'text/html; charset=utf-8':(/\.(?:mjs|js)$/.test(requested))?'text/javascript; charset=utf-8':requested.endsWith('.css')?'text/css; charset=utf-8':requested.endsWith('.png')?'image/png':'image/x-icon','X-Content-Type-Options':'nosniff','Cache-Control':'no-store','Referrer-Policy':'no-referrer'});
