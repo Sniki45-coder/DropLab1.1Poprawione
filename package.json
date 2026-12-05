@@ -1,7 +1,7 @@
 {
   "name": "drop-lab-platform",
   "private": true,
-  "version": "0.5.25.1-brighton-hotfix",
+  "version": "0.5.25.2-module-import-fix",
   "type": "module",
   "engines": {
     "node": ">=22"
@@ -12,12 +12,13 @@
     "test:resilience": "node TESTY_GEMINI_503.mjs",
     "test:judge": "node TESTY_TROJMODELOWE.mjs",
     "test:pdf": "node TESTY_WIZUALNE_PDF.mjs",
-    "test:platform": "node TESTY_PLATFORM.mjs",
+    "test:platform": "node TESTY_PLATFORM.mjs && node TESTY_BROWSER_MODULES.mjs",
     "test:quality": "node TESTY_V522_JAKOSC.mjs",
     "test:final": "node TESTY_V515_FINAL.mjs && node TESTY_V5_14_SCALE.mjs && node TESTY_V511_INTEGRITY.mjs",
     "test:landing": "node TESTY_LANDING_V516.mjs && node TESTY_LANDING_V517.mjs",
     "test:memory": "node TESTY_V525_PROJECT_MEMORY.mjs",
     "test:international": "node TESTY_V523_BUDZET_JEZYK.mjs && node TESTY_V524_EN_PDF_UI.mjs",
-    "test:brighton": "node TESTY_BRIGHTON_FINANCE.mjs"
+    "test:brighton": "node TESTY_BRIGHTON_FINANCE.mjs",
+    "test:browser-modules": "node TESTY_BROWSER_MODULES.mjs"
   }
 }
