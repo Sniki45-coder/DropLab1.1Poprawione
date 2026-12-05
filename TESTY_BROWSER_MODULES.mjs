@@ -9,9 +9,16 @@ import {fileURLToPath} from 'node:url';
 
 // Do not listen through the server's normal boot path; this test serves on a
 // random loopback port and does not need API credentials or Supabase access.
+// Render sets RENDER=true (and may set NODE_ENV=production) during *build*.
+// server.mjs treats either of these as publicMode even with DROP_LAB_PUBLIC=0,
+// which otherwise causes its Basic Auth gate to return HTTP 401 to the smoke test.
+// Override all public-mode switches only in this test process. Production server
+// security and deployment environment values are not changed.
 process.env.DROP_LAB_TEST='1';
 process.env.DROP_LAB_PLATFORM='0';
 process.env.DROP_LAB_PUBLIC='0';
+process.env.RENDER='false';
+process.env.NODE_ENV='test';
 const {server}=await import('./server.mjs');
 await new Promise((resolve,reject)=>{
  server.once('error',reject);
