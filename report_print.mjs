@@ -1,5 +1,6 @@
 import {translateReportChrome} from './report_i18n.mjs';
 import {auditReliability} from './report_reliability.mjs';
+import {assertCurrencyMatchesBudget,budgetForSnapshot,formatProjectMoney} from './currency_policy.mjs';
 /** DROP LAB / Complete Business Blueprint - offline A4 printable report.
  * No AI calls, paid dependencies or external assets. The source project stays local.
  * All user/AI text is escaped before entering HTML.
@@ -42,6 +43,25 @@ const itemLines=items=>(Array.isArray(items)?items:[]).map(a=>Array.isArray(a)?`
 const label=(k,dict)=>dict[k]||String(k||'Do ustalenia');
 const modelMap={revenue:'Źródła przychodów',pricing:'Strategia cenowa',costs:'Struktura kosztów',channels:'Kanały sprzedaży',operations:'Realizacja zamówień i obsługa',resources:'Zasoby i współprace'};
 const scenarioMap={pessimistic:'Ostrożny',realistic:'Bazowy',optimistic:'Optymistyczny'};
+// Only app-owned, stable initial question IDs may be localised. Preserve custom AI
+// questions and the customer's exact answers verbatim (no speculative translation).
+const EN_STANDARD_QUESTION_LABELS={
+ idea_business_type:'What type of business do you want to start?',
+ idea_industry:'Which industry or niche will your business operate in?',
+ idea_maturity:'How far along is your business idea?',
+ idea_description:'What will your business do? Describe the products or services.',
+ starting_budget:'What amount of money is available to start? Enter a number and currency.',
+ target_customer:'Who is the main customer for your offer?',
+ customer_problem:'What customer problem or need does your business address?',
+ unique_value:'How will your business stand out from alternatives?',
+ target_market:'Which market will you enter first (city, country, region)?',
+ existing_resources:'What resources do you already own?',
+ team_plan:'Who will run the business at launch?',
+ start_timing:'When do you hope to start selling or operating?',
+ biggest_uncertainty:'What is the biggest unresolved issue or obstacle?',
+ physical_location:'Where will your physical location or service operate?'
+};
+
 const readableMode=v=>{
  const s=clean(v).toLowerCase();
  if(!s||s==='—')return 'Brak danych';
@@ -64,7 +84,7 @@ function financeChart(months){
   return `<rect x="${x.toFixed(1)}" y="${(h-bottom-hr).toFixed(1)}" width="${bar.toFixed(1)}" height="${hr.toFixed(1)}" fill="#c5a366"/><rect x="${(x+bar+3).toFixed(1)}" y="${(h-bottom-hc).toFixed(1)}" width="${bar.toFixed(1)}" height="${hc.toFixed(1)}" fill="#606d77"/><text x="${(left+(i+.5)*group).toFixed(1)}" y="${h-10}" text-anchor="middle" font-size="10" fill="#64635b">${i+1}</text>`;
  }).join('');
  const grid=Array.from({length:4},(_,i)=>{const val=i*max/3,y=h-bottom-i*usable/3;return `<line x1="${left}" y1="${y.toFixed(1)}" x2="${w}" y2="${y.toFixed(1)}" stroke="#d9d4c9" stroke-width=".8"/><text x="${left-5}" y="${(y+3).toFixed(1)}" font-size="9" fill="#777" text-anchor="end">${esc(fmt(val))}</text>`;}).join('');
- return `<figure class="finance-graph"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" aria-label="Przychody i koszty operacyjne w 12 miesiącach">${grid}${bars}</svg><figcaption><span class="dot gold"></span> Przychody <span class="dot slate"></span> Koszty operacyjne · orientacyjne PLN, miesięcznie</figcaption></figure>`;
+ return `<figure class="finance-graph"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" aria-label="Przychody i koszty operacyjne w 12 miesiącach">${grid}${bars}</svg><figcaption><span class="dot gold"></span> Przychody <span class="dot slate"></span> Koszty operacyjne · orientacyjne ${currentReportCurrency}, miesięcznie</figcaption></figure>`;
 }
 // DROP LAB v4.4 - evidence-bound premium data visualizations.
 // Do not invent figures or recommendations: every label below reads saved project fields.
@@ -94,7 +114,7 @@ function scenarioVisual(scenarios){
  const parsed=pairs.map(([key,label])=>({label,v:nval(scenarios?.[key]?.operating)})).filter(x=>x.v!==null);
  if(!parsed.length)return '';
  const max=Math.max(1,...parsed.map(x=>Math.abs(x.v)));
- return `<figure class="scenario-visual"><div class="visual-heading"><div><span>PORÓWNANIE WYNIKÓW</span><h4>Trzy możliwe scenariusze.</h4></div><small>Wynik operacyjny / 12 mies. · PLN</small></div>${parsed.map(x=>{const width=Math.max(1.5,50*Math.abs(x.v)/max);const left=x.v<0?50-width:50;return `<div class="scenario-line"><span>${esc(x.label)}</span><div class="scenario-track"><i class="zero-line"></i><i class="scenario-fill ${x.v<0?'negative':''}" style="left:${left.toFixed(2)}%;width:${width.toFixed(2)}%"></i></div><strong>${esc(money(x.v))}</strong></div>`;}).join('')}<figcaption>Linia środkowa oznacza 0 zł. Wykres pokazuje wyłącznie scenariusze zapisane w projekcie — nie są gwarancją wyniku.</figcaption></figure>`;
+ return `<figure class="scenario-visual"><div class="visual-heading"><div><span>PORÓWNANIE WYNIKÓW</span><h4>Trzy możliwe scenariusze.</h4></div><small>Wynik operacyjny / 12 mies. · ${currentReportCurrency}</small></div>${parsed.map(x=>{const width=Math.max(1.5,50*Math.abs(x.v)/max);const left=x.v<0?50-width:50;return `<div class="scenario-line"><span>${esc(x.label)}</span><div class="scenario-track"><i class="zero-line"></i><i class="scenario-fill ${x.v<0?'negative':''}" style="left:${left.toFixed(2)}%;width:${width.toFixed(2)}%"></i></div><strong>${esc(money(x.v))}</strong></div>`;}).join('')}<figcaption>Linia środkowa oznacza 0 ${currentReportCurrency}. Wykres pokazuje wyłącznie scenariusze zapisane w projekcie — nie są gwarancją wyniku.</figcaption></figure>`;
 }
 function breakevenVisual(base){
  const price=nval(base?.price),unitCost=nval(base?.unitCost),fixed=base?.fixed;
@@ -120,7 +140,7 @@ function makeStrategySpread(p){
 function makeSections(p){
  const d=p||{},idea=d.idea||{},market=d.market||{},model=d.model||{},product=d.product||{},brand=d.brand||{},ms=d.marketing||{},fin=d.finance||{},launch=d.launch||{},deep=d.deepStages||{};
  const marketReport=market.analysis?.report||{},prod=product.draft||{},strategy=ms.plan||{},fp=fin.plan||{},base=fp.base||{},scenarios=fp.scenarios||{},lp=launch.plan||{};
- const answerRows=(idea.questions||[]).filter(q=>idea.answers?.[q.id]&&notEmpty(idea.answers[q.id].value)&&q.status!=='archived').map((q,i)=>[String(i+1).padStart(2,'0'),q.prompt||q.id,idea.answers[q.id].value,idea.answers[q.id].informationStatus==='unknown'?'Do potwierdzenia':'Deklaracja klienta']);
+ const answerRows=(idea.questions||[]).filter(q=>idea.answers?.[q.id]&&notEmpty(idea.answers[q.id].value)&&q.status!=='archived').map((q,i)=>[String(i+1).padStart(2,'0'),currentReportLocale.startsWith('en')&&EN_STANDARD_QUESTION_LABELS[q.id]?EN_STANDARD_QUESTION_LABELS[q.id]:(q.prompt||q.id),idea.answers[q.id].value,idea.answers[q.id].informationStatus==='unknown'?'Do potwierdzenia':'Deklaracja klienta']);
  const c1=chapter(1,'IDEA DISCOVERY','Pomysł, cele i odpowiedzi właściciela projektu.',
   genericPair(block('Istota pomysłu',text(idea.answers?.idea_description?.value)),block('Zakres działalności',field('Branża',idea.answers?.idea_industry?.value)+field('Forma',idea.answers?.idea_business_type?.value)+field('Rynek',idea.answers?.target_market?.value)))+
   block('Odpowiedzi z wywiadu',answerRows.length?table(['Nr','Pytanie','Odpowiedź','Status'],answerRows):text('Brak zapisanych odpowiedzi.'),'longtable'));
@@ -170,7 +190,11 @@ function makeSections(p){
  }).join('');
  const costRows=a=>(Array.isArray(a)?a:[]).map(([name,cost])=>[name,money(cost)]);
  const c7=chapter(7,'FINANCIAL PLANNING','Uproszczona symulacja 12 miesięcy, trzy scenariusze i jawne założenia.',
-  (currentReportLocale==='en-US'?`<div class="warning">BETA: Financial figures below use ${esc(currentReportCurrency)}. Changing the report language does not convert values or apply country-specific taxes, legal rules or financial assumptions. Verify locally before investing.</div>`:'')+
+  (currentReportLocale.startsWith('en')?`<div class="warning">BETA: Financial figures below use ${esc(currentReportCurrency)}. Changing the report language does not convert values or apply country-specific taxes, legal rules or financial assumptions. Verify locally before investing.</div>`:'')+
+  (()=>{const budget=budgetForSnapshot(d);const worst=scenarios.pessimistic?.minimumCapital;
+   const heldReserve=Math.max(0,Number(base.cashReserve)||0);if(!budget||!Number.isFinite(worst)||worst+heldReserve<=budget.amount)return '';
+   return `<div class="warning"><strong>${currentReportLocale.startsWith('en')?'FINANCING GAP — CONSERVATIVE SCENARIO':'LUKA FINANSOWANIA — SCENARIUSZ OSTROŻNY'}</strong><p>${esc(currentReportLocale.startsWith('en')?`Estimated capital needed ${formatProjectMoney(worst,budget.currency,'en')}, plus held cash reserve ${formatProjectMoney(heldReserve,budget.currency,'en')} (not an expense), exceeds the confirmed budget ${formatProjectMoney(budget.amount,budget.currency,'en')}. Do not commit to spending without validating the funding gap.`:`Szacowany kapitał ${formatProjectMoney(worst,budget.currency,'pl')} i zachowana rezerwa gotówkowa ${formatProjectMoney(heldReserve,budget.currency,'pl')} (nie jest wydatkiem) przekraczają potwierdzony budżet ${formatProjectMoney(budget.amount,budget.currency,'pl')}. Sprawdź lukę finansowania.`)}</p></div>`;})()+
+  (Number(base.cashReserve)>0?`<div class="warning">${currentReportLocale.startsWith('en')?'Cash reserve (not a startup expense): ':'Rezerwa gotówkowa (nie jest wydatkiem): '}${esc(money(base.cashReserve))}</div>`:'')+
   `<div class="warning">Wszystkie kwoty to szacunki do weryfikacji, nie potwierdzone ceny ani prognoza gwarantowanych zysków. Wyniki nie obejmują pełnych podatków, VAT, amortyzacji, finansowania ani rzeczywistych terminów płatności. Wynik operacyjny nie jest wynagrodzeniem właściciela; jeśli go nie uwzględniono w kosztach, należy oddzielnie odjąć wartość własnej pracy. Oferty leasingu, stawki ubezpieczeń i koszty serwisu wymagają potwierdzenia u dostawców. Podana wpłata leasingowa nie oznacza całkowitego kapitału potrzebnego do uruchomienia firmy.</div>`+
   `<div class="stats">${metricCards}</div>`+
   block('Parametry obliczeń',genericPair(field('Jednostka sprzedaży',base.unit)+field('Cena średnia / jednostka',money(base.price))+field('Koszt zmienny / jednostka',money(base.unitCost)),field('Sprzedaż w miesiącu 1',fmt(base.initialUnits))+field('Założony miesięczny wzrost',notEmpty(base.growth)?(Number(base.growth)*100).toFixed(1)+'%':'—')+field('Wyjaśnienie',fp.rationale)))+
@@ -261,8 +285,10 @@ function makeExecutive(payload){
  </section>`;
 }
 export function createReportHTML(payload,{tocPageNumbers={}}={}){
+ const currencyCheck=assertCurrencyMatchesBudget(payload?.finance?.plan,payload);
+ if(!currencyCheck.valid)throw Error('B016: Financial report currency '+currencyCheck.actual+' does not match confirmed budget '+currencyCheck.budget.currency+'. PDF export blocked.');
  const reportLanguage=(payload?.meta?.language||payload?.language||payload?.idea?.language)==='en'?'en':'pl';
- currentReportLocale=reportLanguage==='en'?'en-US':'pl-PL';
+ currentReportLocale=reportLanguage==='en'?'en-GB':'pl-PL';
  const chosenCurrency=String(payload?.finance?.plan?.currency||'PLN').toUpperCase();
  currentReportCurrency=/^[A-Z]{3}$/.test(chosenCurrency)?chosenCurrency:'PLN';
  const meta=payload?.meta||{},brand=payload?.brand||{};

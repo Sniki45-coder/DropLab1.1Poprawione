@@ -4,11 +4,11 @@ import {withFactLedger,enforceStageIntegrity,correctRealityClassification} from 
 /** DROP LAB TEST 2.0. Independent candidate generation, validation, judge. No hidden model downgrade. */
 import {MARKETING_SYSTEM,marketingPrompt,normalizeMarketingOutput,queryMarketingGemini} from './marketing_ai.mjs';
 import {FINANCE_SYSTEM,financePrompt,normalizeFinanceOutput,queryFinanceGemini,parseFinanceAIJson} from './finance_ai.mjs';
-import {LAUNCH_SYSTEM,launchPrompt,normalizeLaunchOutput,queryLaunchGemini} from './launch_ai.mjs';
+import {launchSystem,launchPrompt,normalizeLaunchOutput,queryLaunchGemini} from './launch_ai.mjs';
 const specs={
  marketing:{system:MARKETING_SYSTEM,prompt:marketingPrompt,normalize:normalizeMarketingOutput,query:queryMarketingGemini},
  finance:{system:FINANCE_SYSTEM,prompt:financePrompt,normalize:normalizeFinanceOutput,query:queryFinanceGemini},
- launch:{system:LAUNCH_SYSTEM,prompt:launchPrompt,normalize:normalizeLaunchOutput,query:queryLaunchGemini}
+ launch:{system:launchSystem,prompt:launchPrompt,normalize:normalizeLaunchOutput,query:queryLaunchGemini}
 };
 const parse=s=>{const t=String(s||'').trim().replace(/^```(?:json)?\s*/i,'').replace(/\s*```$/,'');try{return JSON.parse(t);}catch{const i=t.indexOf('{'),j=t.lastIndexOf('}');if(i>=0&&j>i)return JSON.parse(t.slice(i,j+1));throw Error('Nieprawidłowy JSON.');}};
 const plain=s=>String(s||'').slice(0,18000);
@@ -173,7 +173,7 @@ export async function chooseWinner({stage,context,A,B,judge,judgeModel,modelName
 export async function compareStage({stage,context,apiKey,primaryModel,secondaryModel,openRouterKey,openRouterModel,judgeModel,judgeProvider='gemini',groqApiKey='',groqJudgeModel=DEFAULT_GROQ_JUDGE_MODEL,judgeGeminiFallback=false,groqFetchFn=fetch,reserve,fetchFn,queryOverrides={}}){
  const projectLanguage=normalizeProjectLanguage(context?.language);
  context=withFactLedger(scopedDeepContext(stage,context));context.language=projectLanguage;
- const spec=queryOverrides[stage]||specs[stage]||null;const prompt=spec?spec.prompt(context):deepPrompts(stage,context).prompt,system=localizedSystem(spec?spec.system:deepPrompts(stage,context).system,context);
+ const spec=queryOverrides[stage]||specs[stage]||null;const prompt=spec?spec.prompt(context):deepPrompts(stage,context).prompt,system=localizedSystem(spec?(typeof spec.system==='function'?spec.system(context):spec.system):deepPrompts(stage,context).system,context);
  async function generate(label,duplicate=false){
   if(!reserve())throw Error('Limit dostępnych wywołań AI — poprzednie wyniki są zapisane.');
   const second=label==='B';let raw;
@@ -187,6 +187,11 @@ export async function compareStage({stage,context,apiKey,primaryModel,secondaryM
  const [a,b]=await Promise.allSettled([generate('A'),generate('B')]);
  let A=a.status==='fulfilled'?a.value:null,B=b.status==='fulfilled'?b.value:null;
  const providerA=primaryModel,providerB=openRouterKey&&openRouterModel?`openrouter:${openRouterModel}`:(secondaryModel||primaryModel);
+ if(!A&&!B&&stage==='launch'){
+  // B019: one automatic bounded rescue when the AI supplied invalid JSON and
+  // the paid fallback failed (e.g. HTTP 402). No client retry required.
+  A=await generate('A',true).catch(()=>null);
+ }
  if(!A&&!B)throw Error(`Nie udało się zaakceptować odpowiedzi żadnego generatora. A (Gemini): ${briefFailure(a.reason)}; B (${openRouterKey&&openRouterModel?'OpenRouter':'Gemini'}): ${briefFailure(b.reason)}.`);
  // When A or B is unavailable, the available generator produces two results.
  if(!A){A=B;B=await generate('B',true).catch(()=>null);}

@@ -1,7 +1,7 @@
 {
   "name": "drop-lab-platform",
   "private": true,
-  "version": "0.5.25-beta",
+  "version": "0.5.25.1-brighton-hotfix",
   "type": "module",
   "engines": {
     "node": ">=22"
@@ -17,6 +17,7 @@
     "test:final": "node TESTY_V515_FINAL.mjs && node TESTY_V5_14_SCALE.mjs && node TESTY_V511_INTEGRITY.mjs",
     "test:landing": "node TESTY_LANDING_V516.mjs && node TESTY_LANDING_V517.mjs",
     "test:memory": "node TESTY_V525_PROJECT_MEMORY.mjs",
-    "test:international": "node TESTY_V523_BUDZET_JEZYK.mjs && node TESTY_V524_EN_PDF_UI.mjs"
+    "test:international": "node TESTY_V523_BUDZET_JEZYK.mjs && node TESTY_V524_EN_PDF_UI.mjs",
+    "test:brighton": "node TESTY_BRIGHTON_FINANCE.mjs"
   }
 }

@@ -517,7 +517,7 @@ function translateText(raw){
   else if(/^FAZA\s+\d+\s*·\s*TYGODNIE\s+\d+–\d+$/i.test(core))result=core.replace(/^FAZA/i,'PHASE').replace('TYGODNIE','WEEKS');
   else if(/^12 miesięcy · /.test(core))result=core.replace(/^12 miesięcy/,'12 months').replace(/Ostrożny$/,'Conservative').replace(/Bazowy$/,'Base case').replace(/Optymistyczny$/,'Optimistic');
   else if(/^Wynik operacyjny \/ 12 mies\. · /.test(core))result=core.replace(/^Wynik operacyjny \/ 12 mies\. · /,'Operating result / 12 months · ');
-  else if(/^Linia środkowa oznacza 0 zł\./.test(core))result=core.replace(/^Linia środkowa oznacza 0 zł\./,'The center line marks 0 PLN.').replace('Wykres pokazuje wyłącznie scenariusze zapisane w projekcie — nie są gwarancją wyniku.','The chart only shows saved scenarios and does not guarantee outcomes.');
+  else if(/^Linia środkowa oznacza 0 (?:zł|(?:PLN|USD|GBP|EUR))\./.test(core))result=core.replace(/^Linia środkowa oznacza 0 (zł|PLN|USD|GBP|EUR)\./,(_full,cur)=>'The centre line marks zero '+(cur==='zł'?'PLN':cur)+'.').replace('Wykres pokazuje wyłącznie scenariusze zapisane w projekcie — nie są gwarancją wyniku.','The chart only shows saved scenarios and does not guarantee outcomes.');
   else if(/^Data raportu: /.test(core))result=core.replace(/^Data raportu: /,'Report date: ').replace(/Wersja opracowana lokalnie na podstawie danych zapisanych w przeglądarce użytkownika\./,'Prepared from the saved project data.');
  }
  return result?leading+result+trailing:raw;

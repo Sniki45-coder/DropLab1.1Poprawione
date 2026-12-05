@@ -95,7 +95,7 @@ const EN_STATIC={
  "#dashboard .dashboard-head h1": "My <em>projects.</em>",
  "#dashboard .dashboard-head p": "All your business plans in one place.",
  "#signOut": "Sign out",
- "#dashboard .section-head h2": "Projects <span id=\"projectCount\">0</span>",
+ "#dashboard .section-head h2": "Projects <span id=\"projectCount\" aria-live=\"polite\">—</span>",
  "#dashboard .section-head p": "Resume exactly where you left off.",
  "#createProject": "+ New project",
  "#dashboard .wallet .balance small": "credits",
@@ -348,7 +348,8 @@ async function refresh(){
  $('#devCredit').hidden=!config.localCredit;
  $('#buyCredit').textContent=config.stripeEnabled?t('Kup kredyt','Buy credit'):t('Płatności w przygotowaniu','Payments coming soon');
  $('#buyCredit').disabled=!config.stripeEnabled;
- try{const [w,p]=await Promise.all([api('me'),api('projects')]);$('#balance').textContent=w.balance;$('#projectCount').textContent=p.projects.length;
+ $('#projectCount').textContent='…';const projectBox=$('#projects');projectBox.textContent=t('Wczytywanie projektów…','Loading projects…');projectBox.setAttribute('aria-busy','true');
+ try{const [w,p]=await Promise.all([api('me'),api('projects')]);projectBox.setAttribute('aria-busy','false');$('#balance').textContent=w.balance;$('#projectCount').textContent=p.projects.length;
  $('#adminPanel').hidden=!w.isAdmin;
  const box=$('#projects');box.replaceChildren();
  if(!p.projects.length){const empty=document.createElement('div');empty.className='empty';empty.innerHTML=t('<div style="font-size:30px">✧</div><strong>Jeszcze nie masz projektu</strong><p>Utwórz pierwszy biznesplan, aby zacząć pracę z DROP LAB.</p>','<div style="font-size:30px">✧</div><strong>No projects yet</strong><p>Create your first business plan to get started with DROP LAB.</p>');box.append(empty);}
@@ -357,7 +358,7 @@ async function refresh(){
  const remove=document.createElement('button');remove.type='button';remove.className='project-delete';remove.textContent=t('Usuń','Delete');remove.title=t('Usuń projekt „','Delete project “')+x.title+'”';remove.setAttribute('aria-label',t('Usuń projekt: ','Delete project: ')+x.title);
  remove.addEventListener('click',()=>showDeleteDialog(x));row.append(remove);box.append(row);}
  const ledger=$('#ledger');ledger.replaceChildren();if(!w.history.length){const p=document.createElement('p');p.className='muted';p.textContent=t('Brak operacji.','No activity yet.');ledger.append(p);}else for(const x of w.history.slice(0,6)){const row=document.createElement('div');row.className='ledger-row';const span=document.createElement('span');span.textContent=x.reference?.startsWith('admin-test:')?t('Kredyt testowy','Test credit'):x.kind==='purchase'?t('Zakup kredytu','Credit purchase'):t('Rozpoczęcie raportu','Report started');const strong=document.createElement('strong');strong.textContent=(x.credits>0?'+':'')+x.credits;row.append(span,strong);ledger.append(row);}
- }catch(e){alert(t('Nie udało się odczytać projektów: ','Unable to load projects: ')+e.message);}
+ }catch(e){projectBox.setAttribute('aria-busy','false');projectBox.textContent=t('Nie udało się odczytać projektów. Odśwież panel.','Unable to load projects. Refresh the dashboard.');$('#projectCount').textContent='—';alert(t('Nie udało się odczytać projektów: ','Unable to load projects: ')+e.message);}
 }
 $('#recoverForm').addEventListener('submit',async(e)=>{
  e.preventDefault();const input=$('#newPassword');const out=$('#recoverMessage');out.textContent=t('Zapisywanie…','Saving…');

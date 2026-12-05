@@ -11,7 +11,7 @@ assert.deepEqual(parseStartupBudget('5000 USD'),{amount:5000,currency:'USD'});
 for(const bad of ['','do ustalenia','Nie wiem','not sure','-50 PLN','5000','200 USD EUR'])assert.equal(isValidStartupBudget(bad),false,bad);
 assert.equal(normalizeProjectLanguage('en'),'en');
 assert.equal(normalizeProjectLanguage('fr'),'pl');
-assert.match(localizedSystem('Pisz po polsku',{language:'en'}),/US English/);
+assert.match(localizedSystem('Pisz po polsku',{language:'en'}),/British English/);
 assert.match(languageSystemDirective('pl'),/POLSKI/);
 const questions=['idea_business_type','idea_industry','idea_maturity','idea_description','starting_budget'].map(id=>({id,prompt:'Question '+id,kind:'initial',status:'answered'}));
 const answers=Object.fromEntries(questions.map((q,i)=>[q.id,{value: ['Internetowa','Design','Mam tylko ogólny pomysł','Custom design studio','0 USD'][i],informationStatus:'confirmed'}]));

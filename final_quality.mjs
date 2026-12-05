@@ -1,3 +1,4 @@
+import {assertCurrencyMatchesBudget} from './currency_policy.mjs';
 import {auditReliability} from './report_reliability.mjs';
 /** DROP LAB v5.15 — deterministic final checks against SAVED values.
  * No AI calls, no assumptions promoted to verified facts. Only objectively
@@ -11,6 +12,8 @@ function total(items){if(!Array.isArray(items))return null;let s=0;for(const row
 export function auditFinanceArithmetic(project){
  const plan=project?.financialPlanning?.plan,issues=[];
  if(!plan?.scenarios)return issues;
+ const match=assertCurrencyMatchesBudget(plan,project);
+ if(!match.valid)issues.push(issue('B016_currency_mismatch','blocking','financialPlanning.plan.currency',`Budget: ${match.budget.currency}; financial model: ${match.actual}. Amounts cannot be re-labelled or converted silently.`));
  const base=plan.base||{},fixed=total(base.fixed);
  for(const name of ['pessimistic','realistic','optimistic']){
   const scenario=plan.scenarios[name];if(!scenario)continue;
@@ -31,6 +34,9 @@ export function auditFinanceArithmetic(project){
   if(n(scenario.revenue)!==null&&!near(scenario.revenue,revenue))issues.push(issue('finance_annual_revenue','blocking',`scenarios.${name}.revenue`,'Przychód roczny nie zgadza się z sumą 12 miesięcy.'));
   if(n(scenario.operating)!==null&&!near(scenario.operating,operating))issues.push(issue('finance_annual_operating','blocking',`scenarios.${name}.operating`,'Roczny wynik operacyjny nie zgadza się z sumą 12 miesięcy.'));
  }
+ const conservative=plan.scenarios?.pessimistic;
+ const heldReserve=Math.max(0,Number(plan.base?.cashReserve)||0);
+ if(match.valid&&match.budget&&conservative&&Number.isFinite(conservative.minimumCapital)&&conservative.minimumCapital+heldReserve>match.budget.amount)issues.push(issue('B021_conservative_over_budget','warning','financialPlanning.plan.scenarios.pessimistic.minimumCapital',`Conservative scenario needs ${conservative.minimumCapital} ${match.budget.currency} of investment/operating capital, plus ${heldReserve} ${match.budget.currency} held cash reserve (not an expense); confirmed available budget is ${match.budget.amount} ${match.budget.currency}.`));
  return issues.slice(0,30);
 }
 export function auditMarketingCalendar(project){

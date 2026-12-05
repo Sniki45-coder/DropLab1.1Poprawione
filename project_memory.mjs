@@ -1,3 +1,4 @@
+import {projectBudget} from './currency_policy.mjs';
 /** DROP LAB v5.25: deterministic Project Memory, built from the full, saved snapshot.
  * This is a materialized read model, not an AI-editable source of truth.
  * Never treats AI estimates or suggested optimizations as confirmed user facts.
@@ -80,14 +81,15 @@ export function buildProjectMemory(snapshot){
  const finance=s.financialPlanning||{};
  if(finance.completed&&!isStale(6)&&finance.plan){
   const r=finance.plan,b=r.base||{},start=total(b.startup),fixed=total(b.fixed);
-  financeBaseline={currency:'PLN',source:'financialPlanning.plan.base',startupCost:start,fixedMonthly:fixed,price:cleanNumber(b.price),unitCost:cleanNumber(b.unitCost),initialUnits:cleanNumber(b.initialUnits),streams:Array.isArray(b.streams)?b.streams.slice(0,5).map(x=>({name:compact(x.name,100),price:cleanNumber(x.price),unitCost:cleanNumber(x.unitCost)})):[]};
-  if(start!==null)add('finance','calculated_estimate','startup_cost',`${start} PLN`,'financialPlanning.plan.base.startup');
-  if(fixed!==null)add('finance','calculated_estimate','fixed_monthly',`${fixed} PLN / month`,'financialPlanning.plan.base.fixed');
-  if(financeBaseline.price!==null)add('finance','calculated_estimate','unit_price',`${financeBaseline.price} PLN`,'financialPlanning.plan.base.price');
-  for(const [i,stream] of financeBaseline.streams.entries())add('finance','calculated_estimate',`revenue_stream_${i}`,`${stream.name}: ${stream.price} PLN, cost ${stream.unitCost} PLN`,'financialPlanning.plan.base.streams',180);
+  financeBaseline={currency:r.currency||'PLN',source:'financialPlanning.plan.base',startupCost:start,fixedMonthly:fixed,price:cleanNumber(b.price),unitCost:cleanNumber(b.unitCost),initialUnits:cleanNumber(b.initialUnits),streams:Array.isArray(b.streams)?b.streams.slice(0,5).map(x=>({name:compact(x.name,100),price:cleanNumber(x.price),unitCost:cleanNumber(x.unitCost)})):[]};
+  const cur=financeBaseline.currency;
+  if(start!==null)add('finance','calculated_estimate','startup_cost',`${start} ${cur}`,'financialPlanning.plan.base.startup');
+  if(fixed!==null)add('finance','calculated_estimate','fixed_monthly',`${fixed} ${cur} / month`,'financialPlanning.plan.base.fixed');
+  if(financeBaseline.price!==null)add('finance','calculated_estimate','unit_price',`${financeBaseline.price} ${cur}`,'financialPlanning.plan.base.price');
+  for(const [i,stream] of financeBaseline.streams.entries())add('finance','calculated_estimate',`revenue_stream_${i}`,`${stream.name}: ${stream.price} ${cur}, cost ${stream.unitCost} ${cur}`,'financialPlanning.plan.base.streams',180);
   for(const name of ['pessimistic','realistic','optimistic']){
    const v=r.scenarios?.[name];
-   if(v&&Number.isFinite(v.revenue)&&Number.isFinite(v.operating))add('finance','calculated_estimate',`scenario_${name}`,`Revenue ${v.revenue} PLN; operating result ${v.operating} PLN` ,`financialPlanning.plan.scenarios.${name}`,170);
+   if(v&&Number.isFinite(v.revenue)&&Number.isFinite(v.operating))add('finance','calculated_estimate',`scenario_${name}`,`Revenue ${v.revenue} ${cur}; operating result ${v.operating} ${cur}` ,`financialPlanning.plan.scenarios.${name}`,170);
   }
  }
  const launch=s.businessLaunch||{};
@@ -105,15 +107,10 @@ export function buildProjectMemory(snapshot){
  const issues=[];
  if(financeBaseline){
   const budgetRow=s.answers?.starting_budget;
-  const budget=compact(typeof budgetRow==='object'?budgetRow?.value:budgetRow,100);
-  const suffix=budget.match(/(?:^|\s)([\d\s]+(?:[,.]\d{1,2})?)\s*(PLN|zł|USD|EUR|GBP|\$|€|£)(?=\s|$)/i);
-  const prefix=budget.match(/(?:^|\s)(PLN|zł|USD|EUR|GBP|\$|€|£)\s*([\d\s]+(?:[,.]\d{1,2})?)(?=\s|$)/i);
-  const found=suffix?{amount:suffix[1],unit:suffix[2]}:prefix?{amount:prefix[2],unit:prefix[1]}:null;
-  if(found){
-   const currency=({zł:'PLN','$':'USD','€':'EUR','£':'GBP'})[found.unit]||found.unit.toUpperCase();
-   const amount=Number(found.amount.replace(/\s/g,'').replace(',','.'));
-   if(currency==='PLN'&&Number.isFinite(amount)&&financeBaseline.startupCost!==null&&amount<financeBaseline.startupCost)issues.push({code:'startup_above_budget',severity:'warning',source:'answers.starting_budget',message:`Estimated launch cost ${financeBaseline.startupCost} PLN exceeds client-stated budget ${amount} PLN.`});
-   if(currency!=='PLN')issues.push({code:'currency_not_comparable',severity:'warning',source:'answers.starting_budget',message:'Financial calculator uses PLN; client budget currency differs. Never compare values without a verified conversion.'});
+  const parsed=projectBudget(typeof budgetRow==='object'?budgetRow?.value:budgetRow);
+  if(parsed){
+   if(parsed.currency!==financeBaseline.currency)issues.push({code:'currency_not_comparable',severity:'blocking',source:'answers.starting_budget',message:`B016: Finance uses ${financeBaseline.currency} but client confirmed ${parsed.currency}. Export is not ready.`});
+   else if(financeBaseline.startupCost!==null&&parsed.amount<financeBaseline.startupCost)issues.push({code:'startup_above_budget',severity:'warning',source:'answers.starting_budget',message:`Estimated launch cost ${financeBaseline.startupCost} ${parsed.currency} exceeds budget ${parsed.amount} ${parsed.currency}.`});
   }
  }
  if(invalidated.length)issues.push({code:'stale_stage_dependencies',severity:'warning',source:'stageReview',message:`Outdated stages excluded: ${invalidated.join(', ')}`});
