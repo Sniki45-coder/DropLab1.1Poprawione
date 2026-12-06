@@ -2425,6 +2425,8 @@ const bdTaglines={
 function getBrand(){
  if(!data.brandDevelopment||typeof data.brandDevelopment!=='object')data.brandDevelopment={name:'',logoData:'',logoFileName:'',concept:'luxe',accent:'#d6b67b',secondary:'#ede3d1',surface:'#1b1b1b',logoStyle:'monogram',font:'serif',tone:'premium',tagline:'',values:'',customTagline:false,approved:false,sourceFingerprint:null,reviewHistory:[],changeRequest:'',allowNameIdeas:false,aiResult:null,aiHistory:[]};
  const b=data.brandDevelopment;
+ if(b.approved&&typeof b.selectedName==='string'&&b.selectedName&&b.name!==b.selectedName)b.name=b.selectedName;
+ if(b.approved&&b.name&&!b.selectedName)b.selectedName=b.name;
  if(!bdStyles[b.concept])b.concept='luxe';
  if(!['sans','serif','mono'].includes(b.font))b.font='serif';
  if(!bdToneLabels[b.tone])b.tone='premium';
@@ -2506,10 +2508,22 @@ function enterBrandPreview(){
  $('.breadcrumb strong').textContent='Brand Development';$('.breadcrumb').lastElementChild.textContent='Etap 05 · Tożsamość marki';$('#mode-status').textContent='Etap 05 · '+(ideaBackendMode==='gemini'?'DROP LAB AI':'demo bez API');
  renderBrand();renderStages();scrollTo({top:0,behavior:reducedMotion?'instant':'smooth'});
 }
-function approveBrand(){
+async function approveBrand(){
  if(!getProduct().approved||isProductStale()){notify('Najpierw zatwierdź aktualną ofertę (etap 04).');return;}
  if(isBrandStale()){notify('Odśwież kontekst marki po zmianie wcześniejszych etapów.');$('#bd-stale').scrollIntoView({behavior:'smooth',block:'center'});return;}
- const b=getBrand();if(ideaBackendMode==='gemini'&&!b.aiResult){notify('Najpierw opracuj kierunki marki z DROP LAB.');return;}b.approved=true;trace('stage_5_approved',{style:b.concept,ownsLogo:!!b.logoData,ownsName:!!b.name});persist();renderBrand();renderStages();enterAutopilot(true);
+ const b=getBrand();if(ideaBackendMode==='gemini'&&!b.aiResult){notify('Najpierw opracuj kierunki marki z DROP LAB.');return;}
+ // The final keystroke must be captured even if the input/change event has not fired.
+ const typed=$('#bd-name').value.trim().slice(0,90);
+ if(typed!==String(b.name||'').trim())b.name=typed;
+ // Naming is optional. Only auto-select an AI name if the founder requested ideas.
+ if(!b.name.trim()&&b.allowNameIdeas&&Array.isArray(b.aiResult?.nameIdeas)&&b.aiResult.nameIdeas.length){
+  b.name=String(b.aiResult.nameIdeas[0]||'').trim().slice(0,90);
+ }
+ b.selectedName=String(b.name||'').trim();b.nameSource=b.selectedName?(b.allowNameIdeas?'ai_suggested':'customer_selected'):'not_selected';
+ b.approved=true;trace('stage_5_approved',{style:b.concept,ownsLogo:!!b.logoData,ownsName:!!b.name});
+ if(!persist()){b.approved=false;notify('Nie udało się zapisać wybranej nazwy marki. / Unable to save your chosen brand name.');return;}
+ if(window.DLCloud){try{if(!(await window.DLCloud.flush()))throw Error('Cloud save pending');}catch(e){b.approved=false;notify('Nie udało się potwierdzić zapisu marki. / Brand save could not be confirmed.');return;}}
+ renderBrand();renderStages();enterAutopilot(true);
 }
 /* AUTOMATED MARKETING STRATEGY 06 — local deterministic DEMO, no API calls */
 const msConfig={
@@ -2656,13 +2670,13 @@ $('#bd-swatches').addEventListener('click',e=>{const btn=e.target.closest('[data
 $('#bd-symbols').addEventListener('click',e=>{const btn=e.target.closest('[data-bd-symbol]');if(!btn)return;const b=getBrand();b.logoStyle=btn.dataset.bdSymbol;bdSetDirty();renderBrand();});
 $('#bd-types').addEventListener('click',e=>{const btn=e.target.closest('[data-bd-type]');if(!btn)return;const b=getBrand();b.font=btn.dataset.bdType;bdSetDirty();renderBrand();});
 $('#bd-tone').addEventListener('change',e=>{const b=getBrand();b.tone=e.target.value;bdSetDirty();renderBrand();});
-$('#bd-name').addEventListener('input',e=>{const b=getBrand();b.name=e.target.value.slice(0,90);if(b.name.trim())b.allowNameIdeas=false;$('#bd-ai-name-ideas').parentElement.hidden=!!b.name.trim();bdSetDirty();renderBrandPreview();});
+$('#bd-name').addEventListener('input',e=>{const b=getBrand();b.name=e.target.value.slice(0,90);b.selectedName=b.name.trim();b.nameSource=b.selectedName?'customer_selected':'not_selected';if(b.name.trim())b.allowNameIdeas=false;$('#bd-ai-name-ideas').parentElement.hidden=!!b.name.trim();bdSetDirty();renderBrandPreview();});
 $('#bd-tagline').addEventListener('input',e=>{const b=getBrand();b.tagline=e.target.value.slice(0,150);b.customTagline=!!b.tagline.trim();bdSetDirty();renderBrandPreview();});
 $('#bd-values').addEventListener('input',e=>{const b=getBrand();b.values=e.target.value.slice(0,800);b.customValues=true;bdSetDirty();});
 $('#bd-change-request').addEventListener('input',e=>{const b=getBrand();b.changeRequest=e.target.value.slice(0,900);$('#bd-ai-brief').value=b.changeRequest;bdSetDirty();});
 $('#bd-reset-copy').addEventListener('click',()=>{const b=getBrand();b.tagline=bdActiveDirection()?.tagline||bdDemoTagline();b.customTagline=false;bdSetDirty();renderBrand();});
 $('#bd-names-btn').addEventListener('click',()=>{bdSuggestionsOpen=!bdSuggestionsOpen;renderBrand();});
-$('#bd-name-suggestions').addEventListener('click',e=>{const btn=e.target.closest('[data-bd-name]');if(!btn)return;getBrand().name=btn.dataset.bdName;bdSuggestionsOpen=false;bdSetDirty();renderBrand();});
+$('#bd-name-suggestions').addEventListener('click',e=>{const btn=e.target.closest('[data-bd-name]');if(!btn)return;getBrand().name=btn.dataset.bdName;getBrand().selectedName=btn.dataset.bdName;getBrand().nameSource='suggestion_selected';bdSuggestionsOpen=false;bdSetDirty();renderBrand();});
 $('#bd-logo-file').addEventListener('change',async e=>{
  const file=e.target.files?.[0];if(!file)return;
  if(!['image/png','image/jpeg','image/webp'].includes(file.type)||file.size>700000){notify('Wybierz logo PNG, JPG lub WebP o rozmiarze do 700 KB.');e.target.value='';return;}

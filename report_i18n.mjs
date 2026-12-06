@@ -504,7 +504,27 @@ entries.push(...[
   "PHASE 3"
  ]
 ]);
-const dict=new Map(entries);
+const EXTRA_CHROME_TRANSLATIONS=[
+ ['Etap','Stage'],
+ ['Sygnały rynku','Market signals'],['Konkurencja','Competition'],
+ ['Brak ukończonego audytu.','No completed feasibility review.'],
+ ['Wniosek będzie dostępny po ukończeniu etapu Reality Check.','A conclusion will appear after the Reality Check stage.'],
+ ['Brak opracowanej instrukcji wykonania.','No execution guide has been prepared.'],
+ ['Brak potwierdzonych danych','No confirmed information'],
+ ['Nazwa marki do ustalenia','Brand name to be decided'],
+ ['Brak danych','No information'],
+ ['Dane demonstracyjne','Demonstration data'],
+ ['Informacje klienta','Founder input'],
+ ['Analiza wspomagana AI','AI-assisted analysis'],
+ ['Projekt własny / demo','Founder input / demonstration'],
+ ['Gemini + wybory klienta','Gemini + founder choices'],
+ ['Początkujący','Beginners'],['Średni','Medium'],['Niższy','Lower'],['Wysoki','High'],
+ ['Minimalny','Minimal'],['Standardowy','Standard'],['Ambitny','Ambitious'],
+ ['Brak zapisanych źródeł','No saved sources'],
+ ['Wersja demonstracyjna pokazuje tylko zarys faz.','The demonstration only provides an outline of the phases.'],
+ ['Od klienta.','From the customer.'],['Do przychodu.','To revenue.']
+];
+const dict=new Map([...entries,...EXTRA_CHROME_TRANSLATIONS]);
 function translateText(raw){
  const core=raw.trim(); if(!core)return raw;
  const leading=raw.slice(0,raw.indexOf(core)),trailing=raw.slice(raw.indexOf(core)+core.length);

@@ -1,7 +1,7 @@
 {
   "name": "drop-lab-platform",
   "private": true,
-  "version": "0.5.25.4-completion-en-credit-notice",
+  "version": "0.5.25.5-report-reliability",
   "type": "module",
   "engines": {
     "node": ">=22"

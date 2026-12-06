@@ -98,8 +98,8 @@ export function auditMarketReport(report,{hasEvidence=false,evidence=null}={}){
   if(Array.isArray(evidence)){
     const snippets=evidence.map(x=>String(x?.snippet||'')+' '+String(x?.title||''));
     const normalizeNumber=s=>String(s).replace(/[\s\u00a0]/g,'').replace(',','.');
-    const normalizeCurrency=s=>({zł:'PLN',pln:'PLN',usd:'USD','$':'USD',eur:'EUR','€':'EUR'})[String(s).toLowerCase()]||String(s).toUpperCase();
-    const money=/(\d{1,6}(?:[ \u00a0]\d{3})*(?:[,.]\d{1,2})?)\s*(zł|pln|usd|eur|\$|€)/gi;
+    const normalizeCurrency=s=>({zł:'PLN',pln:'PLN',usd:'USD','$':'USD',eur:'EUR','€':'EUR',gbp:'GBP','£':'GBP'})[String(s).toLowerCase()]||String(s).toUpperCase();
+    const money=/(\d{1,6}(?:[ \u00a0]\d{3})*(?:[,.]\d{1,2})?)\s*(zł|pln|usd|eur|gbp|£|\$|€)/gi;
     const provenPrices=new Set(snippets.flatMap(t=>[...t.matchAll(money)].map(m=>normalizeNumber(m[1])+' '+normalizeCurrency(m[2]))));
     const verifyPrices=text=>String(text).replace(money,(match,num,unit)=>provenPrices.has(normalizeNumber(num)+' '+normalizeCurrency(unit))?match:'cena niepotwierdzona w zebranych źródłach');
     // Same amount at a different company's website is NOT evidence for the
@@ -171,24 +171,35 @@ export function groundingSources(metadata){
 /** Conservative Tavily provenance. A matching excerpt is a lead to verify,
  * never proof of a competitor's attributes or an independent fact-check.
  */
-export function associateMarketClaims(report,externalResults=[]){
+export function associateMarketClaims(report,externalResults=[],language='pl'){
  if(!Array.isArray(externalResults)||!externalResults.length)return [];
- const claims=[...(report?.research?.signals||[]).map((text,index)=>({section:'Sygnały rynku',index,text})),
-  ...(report?.research?.competition||[]).map((text,index)=>({section:'Konkurencja',index,text}))];
+ const claims=[...(report?.research?.signals||[]).map((text,index)=>({section:language==='en'?'Market signals':'Sygnały rynku',index,text})),
+  ...(report?.research?.competition||[]).map((text,index)=>({section:language==='en'?'Competition':'Konkurencja',index,text}))];
  const clean=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/ł/g,'l').toLowerCase();
  const stop=new Set('jako oraz jest sa dla przez oraz ale pod tym tej tego takich ktora ktore wedlug brak danych rynek cena ceny konkurencja konkurent oferta produkt produktow uslugi uslug klient klientow sprzedaz firma sklep lokalny lokalnie porownanie bez na do i o a z w od po sie nie lub'.split(' '));
  const words=s=>new Set(clean(s).split(/[^a-z0-9]+/).filter(w=>w.length>=5&&!stop.has(w)));
- const numbers=s=>[...String(s||'').matchAll(/\b\d+(?:[,.]\d+)?\s*(?:zł|pln|%|eur|usd)(?=$|[\s,.;:!?])/gi)].map(m=>m[0].replace(/\s/g,'').replace(',','.').toLowerCase());
+ const numbers=s=>{
+  const normalized=String(s||'').replace(/([£€$])\s*(\d+(?:[,.]\d+)?)/g,(_full,unit,value)=>`${value} ${unit}`);
+  return [...normalized.matchAll(/\b(\d+(?:[,.]\d+)?)\s*(zł|pln|%|eur|usd|gbp|£|€|\$)(?=$|[\s,.;:!?])/gi)].map(m=>{
+    const currency={zł:'PLN',pln:'PLN',usd:'USD','$':'USD',eur:'EUR','€':'EUR',gbp:'GBP','£':'GBP','%':'%'}[m[2].toLowerCase()]||m[2].toUpperCase();
+    const raw=m[1].replace(/,(?=\d{3}$)/,'').replace('.',',').replace(',','.');
+    return `${raw}|${currency}`;
+  });
+ };
  const results=[];
  for(const claim of claims){
   const claimWords=words(claim.text),claimNumbers=numbers(claim.text);
   if(claimWords.size<2)continue;
+  let best=null;
   for(const [i,source] of externalResults.entries()){
    const sourceText=String(source.title||'')+' '+String(source.snippet||'');
    const sourceWords=words(sourceText),hits=[...claimWords].filter(w=>sourceWords.has(w));
-   if(hits.length<2 || (claimNumbers.length && !claimNumbers.every(n=>numbers(sourceText).includes(n))))continue;
-   results.push({section:claim.section,index:claim.index,claim:clip(claim.text,300),sourceIndex:i+1,sourceTitle:clip(source.title,130),sourceUrl:clip(source.url,400),status:'Powiązany fragment wyszukiwania; wymaga otwarcia i sprawdzenia źródła'});
-   break; // single best provisional link per claim; never manufacture a citation
+   if(hits.length<2 || hits.length/claimWords.size<0.24 || (claimNumbers.length && !claimNumbers.every(n=>numbers(sourceText).includes(n))))continue;
+   const score=hits.length/Math.sqrt(Math.max(1,claimWords.size)*Math.max(1,sourceWords.size));
+   if(!best||score>best.score)best={i,source,score};
+  }
+  if(best){const {i,source,score}=best;
+   results.push({section:claim.section,index:claim.index,claim:clip(claim.text,300),sourceIndex:i+1,sourceTitle:clip(source.title,130),sourceUrl:clip(source.url,400),similarity:Number(score.toFixed(3)),status:'Unverified search excerpt — open the source and verify the specific claim'});
   }
  }
  return results.slice(0,12);
@@ -215,8 +226,8 @@ export async function queryMarketGemini(context,{apiKey,modelName='gemini-3-flas
     if(!rawText)throw Error('Usługa AI nie zwróciła treści analizy.');
     const parsed=parseMarketJson(rawText),report=auditMarketReport(normalizeMarketReport(parsed),{hasEvidence:externalResults.length>0,evidence:externalResults.length?externalResults:null});
     const external=Array.isArray(externalResults)?externalResults.filter(r=>r&&typeof r.url==='string'):[];
-    const sources=external.length?external.map(({title,url})=>({title,url})):searchEnabled?groundingSources(candidate?.groundingMetadata):[];
-    const claimReferences=external.length?associateMarketClaims(report,external):[];
+    const sources=external.length?external.map(({title,url,snippet})=>({title,url,snippet:clip(snippet||'',700)})):searchEnabled?groundingSources(candidate?.groundingMetadata):[];
+    const claimReferences=external.length?associateMarketClaims(report,external,context.language):[];
     return {report,sources,claimReferences,mode:external.length?'tavily_search':searchEnabled?'gemini_search':'gemini_no_search',
       searchUsed:external.length>0 || (searchEnabled && !!(candidate?.groundingMetadata?.webSearchQueries?.length)),
       usage:{inputTokens:body.usageMetadata?.promptTokenCount||0,outputTokens:body.usageMetadata?.candidatesTokenCount||0}};

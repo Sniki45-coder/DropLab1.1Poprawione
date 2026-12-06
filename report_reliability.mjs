@@ -40,7 +40,27 @@ export function auditReliability(project){
  if(market.analysis?.report||market.report){
   if(!sources.length)issues.push(warning('B012_research_without_sources','market.analysis.sources','Analiza rynku nie ma zapisanych zewnętrznych źródeł; ustalenia należy traktować jako hipotezy.'));
   else if(!refs.length)issues.push(warning('B011_source_attribution','market.analysis.claimReferences','Źródła są wymienione, ale nie udało się przypisać ich do konkretnych twierdzeń. Nie należy traktować samej bibliografii jako weryfikacji.'));
-  else{const listed=new Set(sources.map(x=>String(x.url?.uri||x.url||x.uri||'').trim().replace(/\/$/,'')).filter(Boolean));for(const [i,ref] of refs.entries()){const url=String(ref.sourceUrl?.uri||ref.sourceUrl||'').trim().replace(/\/$/,'');if(!ref.claim||!url||!listed.has(url))issues.push(warning('B022_source_mismatch',`market.analysis.claimReferences[${i}]`,'Twierdzenie ma brakujące lub niedopasowane źródło; nie wolno traktować go jako potwierdzonego.'));}}
+  else{
+   const byUrl=new Map(sources.filter(x=>x).map(x=>[String(x.url?.uri||x.url||x.uri||'').trim().replace(/\/$/,''),x]));
+   const words=s=>new Set(clean(s).split(/[^a-z0-9]+/).filter(w=>w.length>=5&&!/^(?:these|those|which|about|their|there|would|could|after|before|business|company|market|customers)$/.test(w)));
+   for(const [i,ref] of refs.entries()){
+    const url=String(ref.sourceUrl?.uri||ref.sourceUrl||'').trim().replace(/\/$/,'');const src=byUrl.get(url),path=`market.analysis.claimReferences[${i}]`;
+    if(!ref.claim||!src||!url){issues.push(warning('B022_source_mismatch',path,'Brak powiązania twierdzenia z zapisanym źródłem.'));continue;}
+    if(ref.sourceTitle&&src.title&&clean(ref.sourceTitle)!==clean(src.title))issues.push(warning('B022_source_title_mismatch',path,'Tytuł wskazanego źródła różni się od zapisanego wyniku.'));
+    const claimWords=words(ref.claim),sourceWords=words(String(src.title||'')+' '+String(src.snippet||''));
+    const shared=[...claimWords].filter(w=>sourceWords.has(w));
+    if(claimWords.size>=3&&shared.length<2)issues.push(warning('B022_low_evidence_match',path,'Fragment wyszukiwarki nie odpowiada dostatecznie konkretnemu twierdzeniu.'));
+    const numbers=x=>{
+     const text=String(x??'').replace(/([£€$])\s*(\d+(?:[.,]\d+)?)/g,(_full,unit,value)=>`${value} ${unit}`);
+     return [...text.matchAll(/\b(\d+(?:[.,]\d+)?)\s*(%|GBP|PLN|USD|EUR|£|€|\$|zł)(?=$|[\s,.;:!?])/gi)].map(m=>{
+      const currency={zł:'PLN',pln:'PLN',usd:'USD','$':'USD',eur:'EUR','€':'EUR',gbp:'GBP','£':'GBP','%':'%'}[m[2].toLowerCase()]||m[2].toUpperCase();
+      const raw=m[1].replace(/,(?=\d{3}$)/,'').replace(',','.');
+      return `${raw}|${currency}`;
+     });
+    };
+    if(numbers(ref.claim).some(v=>!numbers(String(src.title||'')+' '+String(src.snippet||'')).includes(v)))issues.push(warning('B022_numeric_claim_unverified',path,'Źródło nie potwierdza liczby użytej w twierdzeniu.'));
+   }
+  }
  }
  const badClaims=JSON.stringify(marketing.campaigns||[])+' '+JSON.stringify(marketing.slots||[]);
  if(/100\s*%\s*(?:skuteczno|gwarancj)|gwarantowan[yae]\s+(?:efekt|zysk|wynik)|(?:najlepsz[ay]|numer\s*1)\s+(?:na rynku|w polsce)/i.test(badClaims))issues.push(warning('B007_ad_claims','marketing.plan','W materiałach reklamowych występuje mocne twierdzenie wymagające dowodu. Przed publikacją zweryfikuj je lub usuń.'));

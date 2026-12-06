@@ -1,5 +1,6 @@
 import {translateReportChrome} from './report_i18n.mjs';
 import {auditReliability} from './report_reliability.mjs';
+import {auditScenarioCapacity} from './final_quality.mjs';
 import {assertCurrencyMatchesBudget,budgetForSnapshot,formatProjectMoney} from './currency_policy.mjs';
 /** DROP LAB / Complete Business Blueprint - offline A4 printable report.
  * No AI calls, paid dependencies or external assets. The source project stays local.
@@ -7,7 +8,9 @@ import {assertCurrencyMatchesBudget,budgetForSnapshot,formatProjectMoney} from '
  */
 const clean=v=>String(v??'').trim();
 // Humanize only known internal identifiers in report prose; do not strip source links.
-const humanizeTechnical=v=>String(v??'').replace(/\bfinance\.streams\b/g,'oddzielne strumienie przychodów').replace(/\bfinance\.base\b/g,'założenia finansowe').replace(/\breview\.mode\b/g,'tryb opracowania');
+const humanizeTechnical=v=>String(v??'')
+ .replace(/\bfinance\.streams\b/g,'revenue streams').replace(/\bfinance\.base\b/g,'financial assumptions').replace(/\breview\.mode\b/g,'review status')
+ .replace(/\b(?:B0?\d{2}_[a-z0-9_]+|stage_\d+_[a-z0-9_]+|projectMemory|sourceFingerprint|scenarioFactors)\b/gi,'internal review item');
 const esc=v=>clean(humanizeTechnical(v)).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const notEmpty=v=>v!==null&&v!==undefined&&clean(v)!=='';
 let currentReportLocale='pl-PL', currentReportCurrency='PLN';
@@ -34,7 +37,7 @@ function readableText(value,fallback='Do ustalenia'){
  close();return output;
 }
 const text=(v,fallback='Do ustalenia')=>readableText(v,fallback);
-const bullets=(items,empty='Nie określono.')=>{const arr=(Array.isArray(items)?items:[]).filter(notEmpty);return arr.length?`<ul class="smart-list">${arr.map(x=>`<li>${esc(typeof x==='string'?x:JSON.stringify(x))}</li>`).join('')}</ul>`:`<p class="muted">${esc(empty)}</p>`;};
+const bullets=(items,empty='Nie określono.')=>{const arr=(Array.isArray(items)?items:[]).filter(notEmpty);return arr.length?`<ul class="smart-list">${arr.map(x=>`<li>${esc(typeof x==='string'?x:(x?.description||x?.name||x?.title||x?.message||'Additional information requiring review'))}</li>`).join('')}</ul>`:`<p class="muted">${esc(empty)}</p>`;};
 const field=(name,val)=>notEmpty(val)?`<div class="field"><small>${esc(name)}</small><div class="field-body">${readableText(val)}</div></div>`:'';
 const block=(name,html,cls='')=>`<section class="panel ${cls}"><h3>${esc(name)}</h3>${html||'<p class="muted">Brak danych.</p>'}</section>`;
 const chapter=(num,name,description,html)=>`<section class="chapter" id="chapter-${num}"><div class="chapter-top"><span>${num==='A'?'ANEKS':'ETAP '+String(num).padStart(2,'0')+' / 11'}</span><span>DROP LAB · BUSINESS INTELLIGENCE</span></div><div class="chapter-heading"><span class="chapter-index">${num==='A'?'A':String(num).padStart(2,'0')}</span><div><h2>${esc(name)}</h2><p class="chapter-lead">${esc(description)}</p></div></div>${html}</section>`;
@@ -64,10 +67,10 @@ const EN_STANDARD_QUESTION_LABELS={
 
 const readableMode=v=>{
  const s=clean(v).toLowerCase();
- if(!s||s==='—')return 'Brak danych';
- if(/demo|offline|mock/.test(s))return 'Dane demonstracyjne';
- if(/client|klient|user/.test(s))return 'Informacje klienta';
- return 'Analiza wspomagana AI';
+ if(!s||s==='—')return currentReportLocale.startsWith('en')?'No information':'Brak danych';
+ if(/demo|offline|mock/.test(s))return currentReportLocale.startsWith('en')?'Demonstration data':'Dane demonstracyjne';
+ if(/client|klient|user/.test(s))return currentReportLocale.startsWith('en')?'Founder input':'Informacje klienta';
+ return currentReportLocale.startsWith('en')?'AI-assisted analysis':'Analiza wspomagana AI';
 };
 const displayDate=v=>{
  const d=new Date(v);
@@ -84,12 +87,19 @@ function financeChart(months){
   return `<rect x="${x.toFixed(1)}" y="${(h-bottom-hr).toFixed(1)}" width="${bar.toFixed(1)}" height="${hr.toFixed(1)}" fill="#c5a366"/><rect x="${(x+bar+3).toFixed(1)}" y="${(h-bottom-hc).toFixed(1)}" width="${bar.toFixed(1)}" height="${hc.toFixed(1)}" fill="#606d77"/><text x="${(left+(i+.5)*group).toFixed(1)}" y="${h-10}" text-anchor="middle" font-size="10" fill="#64635b">${i+1}</text>`;
  }).join('');
  const grid=Array.from({length:4},(_,i)=>{const val=i*max/3,y=h-bottom-i*usable/3;return `<line x1="${left}" y1="${y.toFixed(1)}" x2="${w}" y2="${y.toFixed(1)}" stroke="#d9d4c9" stroke-width=".8"/><text x="${left-5}" y="${(y+3).toFixed(1)}" font-size="9" fill="#777" text-anchor="end">${esc(fmt(val))}</text>`;}).join('');
- return `<figure class="finance-graph"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" aria-label="Przychody i koszty operacyjne w 12 miesiącach">${grid}${bars}</svg><figcaption><span class="dot gold"></span> Przychody <span class="dot slate"></span> Koszty operacyjne · orientacyjne ${currentReportCurrency}, miesięcznie</figcaption></figure>`;
+ const english=currentReportLocale.startsWith('en');
+ const chartLabel=english?'Revenue and operating costs over 12 months':'Przychody i koszty operacyjne w 12 miesiącach';
+ const salesLabel=english?'Revenue':'Przychody';
+ const costLabel=english?'Operating costs · indicative, monthly':'Koszty operacyjne · orientacyjne, miesięcznie';
+ return `<figure class="finance-graph"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" aria-label="${chartLabel}">${grid}${bars}</svg><figcaption><span class="dot gold"></span> ${salesLabel} <span class="dot slate"></span> ${costLabel} (${currentReportCurrency})</figcaption></figure>`;
 }
 // DROP LAB v4.4 - evidence-bound premium data visualizations.
 // Do not invent figures or recommendations: every label below reads saved project fields.
 const firstValue=v=>Array.isArray(v)?firstValue(v.find(x=>notEmpty(x))):typeof v==='object'&&v!==null?(v.title||v.name||v.description||v.change||v.action||v.issue||''):v;
-const brief=(v,max=145)=>{const c=clean(firstValue(v)).replace(/\s+/g,' ');return c.length>max?c.slice(0,max).replace(/\s+\S*$/,'')+'…':c;};
+const brief=(v,max=145)=>{const c=clean(firstValue(v)).replace(/\s+/g,' ');if(c.length<=max)return c;
+ const head=c.slice(0,max+1), lastSentence=Math.max(head.lastIndexOf('. '),head.lastIndexOf('! '),head.lastIndexOf('? '));
+ if(lastSentence>=Math.floor(max*.55))return head.slice(0,lastSentence+1);
+ return head.slice(0,max).replace(/\s+\S*$/,'').replace(/[,:;–-]\s*$/,'')+'…';};
 const contextLabel=(v,max=132)=>esc(brief(v,max)||'Brak potwierdzonych danych');
 const nval=v=>notEmpty(v)&&Number.isFinite(Number(v))?Number(v):null;
 function businessModelDiagram(d){
@@ -151,7 +161,29 @@ function makeSections(p){
  const sourceLinks=Array.isArray(market.analysis?.claimReferences)?market.analysis.claimReferences:[];
  const sourceClaims=sourceLinks.slice(0,12).map(x=>[x.section||'Rynek',x.claim||'Twierdzenie wymagające weryfikacji',x.sourceTitle||'Nieokreślono',x.sourceUrl||'Brak adresu']);
  const trustWarnings=auditReliability(d).filter(x=>x.severity==='warning').slice(0,12);
- const warningLines=[...new Set(trustWarnings.map(x=>x.code==='B009_task_too_generic'?`Niektóre kroki Execution Guide wymagają konkretniejszych instrukcji — sprawdź ich zadania, czynności i rezultaty.`:x.message))];
+ // Built-in audit messages must use the chosen report language; do not translate user answers.
+ const auditEN={
+ B001_assets_not_confirmed:'Available resources have not been confirmed. Do not deduct unverified equipment from startup costs.',
+ B001_unverified_vehicle:'Vehicle ownership has not been confirmed by the founder.',
+ B002_revenue_streams:'Multiple revenue streams appear in the model but are not separately calculated.',
+ B003_profit_interpretation:'Operating result must not be presented as take-home profit.',
+ B004_budget_missing:'Available startup capital has not been confirmed.',
+ B005_scope_unapproved:'The proposed offer may exceed the approved business scope.',
+ B006_employees_unpriced:'The plan refers to staff, but the full employment cost is not clearly included.',
+ B007_ad_claims:'Some advertising claims require independent evidence before publication.',
+ B008_machine_opex:'Insurance, repairs and servicing costs for equipment require checking.',
+ B009_task_too_generic:'Some tasks need clearer actions, conditions and measurable outcomes.',
+ B011_source_attribution:'A source list alone does not substantiate individual claims.',
+ B012_research_without_sources:'External evidence for these market findings has not been recorded.',
+ B013_optimization_unrecalculated:'Numerical optimisations require fresh scenario calculations before use.',
+ B014_technical_parameters:'Technical specifications require manufacturer documentation or testing.',
+ B015_owner_work_unpriced:'The operating forecast does not clearly cost the founder’s labour.',
+ B022_source_mismatch:'A claim lacks a matching source in the saved research.',
+ B022_source_title_mismatch:'The saved source title differs from the claim’s source title.',
+ B022_low_evidence_match:'The search excerpt does not sufficiently match the particular claim.',
+ B022_numeric_claim_unverified:'The source excerpt does not support the stated numerical claim.'
+ };
+ const warningLines=[...new Set(trustWarnings.map(x=>currentReportLocale.startsWith('en')?(auditEN[x.code]||'An assumption in the project requires further verification.'):x.message))];
 
  const c2=chapter(2,'MARKET INTELLIGENCE','Analiza rynku i odbiorców oraz jawne ograniczenia źródeł.',
   genericPair(block('Otoczenie rynkowe',text(r.research?.summary)+bullets(r.research?.signals)),block('Konkurencja i alternatywy',bullets(r.research?.competition)))+
@@ -170,7 +202,7 @@ function makeSections(p){
  const brandLogo=/^data:image\/(png|jpeg|webp);base64,[a-z0-9+/=]+$/i.test(brand.logoData||'')?`<img class="logo" src="${brand.logoData}" alt="Logo marki">`:'';
  const colors=['accent','secondary','surface'].map((k,i)=>/^#[0-9a-f]{6}$/i.test(brand[k]||'')?`<span class="swatch"><i style="background:${brand[k]}"></i>${['Akcent','Kolor tekstu','Tło'][i]}<small>${esc(brand[k])}</small></span>`:'').join('');
  const c5=chapter(5,'BRAND DEVELOPMENT','Nazwa, logo, hasło, wartości i paleta kolorów marki.',
-  `<section class="brand-banner">${brandLogo}<div><small>IDENTYFIKACJA MARKI</small><h3>${esc(brand.name||d.meta?.name)}</h3><p>${esc(brand.tagline)}</p></div></section>`+
+  `<section class="brand-banner">${brandLogo}<div><small>IDENTYFIKACJA MARKI</small><h3>${esc(brand.name|| (currentReportLocale.startsWith('en')?'Brand name to be decided':'Nazwa marki do ustalenia'))}</h3><p>${esc(brand.tagline)}</p></div></section>`+
   genericPair(block('Charakter',field('Pozycjonowanie',brand.aiPositioning)+field('Ton komunikacji',brand.tone)+field('Wartości',brand.values)+field('Kierunek',brand.concept)),block('Paleta kolorów',`<div class="swatches">${colors}</div>`+field('Typografia',brand.font)))+
   block('Ważne',text('Przed użyciem nazwy, hasła i logo sprawdź dostępność oraz prawa do znaków. Załączone logo pochodzi od użytkownika.')));
  const slots=Array.isArray(strategy.slots)?strategy.slots:[];
@@ -191,10 +223,18 @@ function makeSections(p){
  const costRows=a=>(Array.isArray(a)?a:[]).map(([name,cost])=>[name,money(cost)]);
  const c7=chapter(7,'FINANCIAL PLANNING','Uproszczona symulacja 12 miesięcy, trzy scenariusze i jawne założenia.',
   (currentReportLocale.startsWith('en')?`<div class="warning">BETA: Financial figures below use ${esc(currentReportCurrency)}. Changing the report language does not convert values or apply country-specific taxes, legal rules or financial assumptions. Verify locally before investing.</div>`:'')+
-  (()=>{const budget=budgetForSnapshot(d);const worst=scenarios.pessimistic?.minimumCapital;
-   const heldReserve=Math.max(0,Number(base.cashReserve)||0);if(!budget||!Number.isFinite(worst)||worst+heldReserve<=budget.amount)return '';
-   return `<div class="warning"><strong>${currentReportLocale.startsWith('en')?'FINANCING GAP — CONSERVATIVE SCENARIO':'LUKA FINANSOWANIA — SCENARIUSZ OSTROŻNY'}</strong><p>${esc(currentReportLocale.startsWith('en')?`Estimated capital needed ${formatProjectMoney(worst,budget.currency,'en')}, plus held cash reserve ${formatProjectMoney(heldReserve,budget.currency,'en')} (not an expense), exceeds the confirmed budget ${formatProjectMoney(budget.amount,budget.currency,'en')}. Do not commit to spending without validating the funding gap.`:`Szacowany kapitał ${formatProjectMoney(worst,budget.currency,'pl')} i zachowana rezerwa gotówkowa ${formatProjectMoney(heldReserve,budget.currency,'pl')} (nie jest wydatkiem) przekraczają potwierdzony budżet ${formatProjectMoney(budget.amount,budget.currency,'pl')}. Sprawdź lukę finansowania.`)}</p></div>`;})()+
-  (Number(base.cashReserve)>0?`<div class="warning">${currentReportLocale.startsWith('en')?'Cash reserve (not a startup expense): ':'Rezerwa gotówkowa (nie jest wydatkiem): '}${esc(money(base.cashReserve))}</div>`:'')+
+  (()=>{const budget=budgetForSnapshot(d),heldReserve=Math.max(0,Number(base.cashReserve)||0);if(!budget)return '';
+   return Object.entries(scenarioMap).map(([key,title])=>{const needed=scenarios[key]?.minimumCapital;if(!Number.isFinite(needed)||needed+heldReserve<=budget.amount)return '';
+    const gap=needed+heldReserve-budget.amount;
+    const message=currentReportLocale.startsWith('en')?`Estimated funding needed: ${formatProjectMoney(needed,budget.currency,'en')}; cash reserve to retain: ${formatProjectMoney(heldReserve,budget.currency,'en')} (not an expense). This exceeds the ${formatProjectMoney(budget.amount,budget.currency,'en')} available budget by ${formatProjectMoney(gap,budget.currency,'en')}. Verify before committing funds.`:`Kapitał wymagany: ${formatProjectMoney(needed,budget.currency,'pl')}; rezerwa do zachowania: ${formatProjectMoney(heldReserve,budget.currency,'pl')} (nie jest wydatkiem). Kwota przekracza budżet ${formatProjectMoney(budget.amount,budget.currency,'pl')} o ${formatProjectMoney(gap,budget.currency,'pl')}. Sprawdź możliwość sfinansowania.`;
+    return `<div class="warning"><strong>${currentReportLocale.startsWith('en')?'FINANCING GAP — '+({pessimistic:'CONSERVATIVE',realistic:'BASE CASE',optimistic:'OPTIMISTIC'}[key]):'LUKA FINANSOWANIA — '+title.toUpperCase()}</strong><p>${esc(message)}</p></div>`;
+   }).join('');})()+
+  (Number(base.cashReserve)>0?`<div class="warning">${currentReportLocale.startsWith('en')?'Cash reserve (not a startup expense): ':'Rezerwa gotówkowa (nie jest wydatkiem): '}${esc(money(base.cashReserve))}</div>`:'')+  (()=>{const warnings=auditScenarioCapacity(d);if(!warnings.length)return '';
+   const names={pessimistic:currentReportLocale.startsWith('en')?'Conservative':'Ostrożny',realistic:currentReportLocale.startsWith('en')?'Base case':'Bazowy',optimistic:currentReportLocale.startsWith('en')?'Optimistic':'Optymistyczny'};
+   const peakText=Object.keys(names).map(k=>{const rows=scenarios[k]?.monthly;if(!Array.isArray(rows))return '';const peak=Math.max(0,...rows.map(x=>Number(x.units)||0));return `${names[k]}: ${fmt(peak)}`;}).filter(Boolean).join(' · ');
+   return `<div class="warning"><strong>${currentReportLocale.startsWith('en')?'OPERATING CAPACITY CHECK':'KONTROLA PRZEPUSTOWOŚCI'}</strong><p>${esc(currentReportLocale.startsWith('en')?`Forecast peak units per month — ${peakText}. The capacity of staff, premises and equipment must support every scenario. These volumes are not confirmed capacity.`:`Szczytowa liczba jednostek na miesiąc — ${peakText}. Zespół, lokal i sprzęt muszą obsłużyć każdy wariant. Prognozowana sprzedaż nie jest potwierdzoną przepustowością.`)}</p></div>`;
+  })()+
+
   `<div class="warning">Wszystkie kwoty to szacunki do weryfikacji, nie potwierdzone ceny ani prognoza gwarantowanych zysków. Wyniki nie obejmują pełnych podatków, VAT, amortyzacji, finansowania ani rzeczywistych terminów płatności. Wynik operacyjny nie jest wynagrodzeniem właściciela; jeśli go nie uwzględniono w kosztach, należy oddzielnie odjąć wartość własnej pracy. Oferty leasingu, stawki ubezpieczeń i koszty serwisu wymagają potwierdzenia u dostawców. Podana wpłata leasingowa nie oznacza całkowitego kapitału potrzebnego do uruchomienia firmy.</div>`+
   `<div class="stats">${metricCards}</div>`+
   block('Parametry obliczeń',genericPair(field('Jednostka sprzedaży',base.unit)+field('Cena średnia / jednostka',money(base.price))+field('Koszt zmienny / jednostka',money(base.unitCost)),field('Sprzedaż w miesiącu 1',fmt(base.initialUnits))+field('Założony miesięczny wzrost',notEmpty(base.growth)?(Number(base.growth)*100).toFixed(1)+'%':'—')+field('Wyjaśnienie',fp.rationale)))+
@@ -235,7 +275,7 @@ function makeSections(p){
   block('Ograniczenia analizy rynku i źródła',bullets(r.limitations,'Źródła nie potwierdzają jeszcze wszystkich założeń.')+(sourceRows.length?table(['#','Źródło','Adres'],sourceRows):text('Brak zapisanych zewnętrznych źródeł. Analiza zawiera hipotezy do weryfikacji.')))+
   block('Powiązanie twierdzeń ze źródłami',sourceClaims.length?table(['Sekcja','Twierdzenie','Powiązany wynik wyszukiwarki','Adres'],sourceClaims,'longtable')+text('Dopasowanie oparte na fragmencie wyniku wyszukiwania. Nie zastępuje otwarcia i sprawdzenia źródła.') : text('Brak wiarygodnych powiązań poszczególnych twierdzeń ze źródłami. Powyższa bibliografia nie jest dowodem dla każdego zdania.'))+
   (warningLines.length?block('Kontrola brakujących założeń',bullets(warningLines),'longtable'):'')+
-  block('Pochodzenie treści',table(['Etap','Zapisany tryb'],[['01','Odpowiedzi klienta'],['02',readableMode(market.analysis?.mode)],['03',readableMode(model.mode)],['04',readableMode(product.mode)],['05',brand.aiResult?'Gemini + wybory klienta':'Projekt własny / demo'],['06',readableMode(ms.mode)],['07',readableMode(fin.mode)],['08',readableMode(launch.mode)],['09',readableMode(deep.reality?.review?.mode)],['10',readableMode(deep.optimization?.review?.mode)],['11',readableMode(deep.guide?.review?.mode)]]))+
+  block('Pochodzenie treści',table(['Etap','Zapisany tryb'],[['01',currentReportLocale.startsWith('en')?'Founder answers':'Odpowiedzi klienta'],['02',readableMode(market.analysis?.mode)],['03',readableMode(model.mode)],['04',readableMode(product.mode)],['05',brand.aiResult?(currentReportLocale.startsWith('en')?'Gemini + founder choices':'Gemini + wybory klienta'):(currentReportLocale.startsWith('en')?'Founder input / demonstration':'Projekt własny / demo')],['06',readableMode(ms.mode)],['07',readableMode(fin.mode)],['08',readableMode(launch.mode)],['09',readableMode(deep.reality?.review?.mode)],['10',readableMode(deep.optimization?.review?.mode)],['11',readableMode(deep.guide?.review?.mode)]]))+
   block('Data przygotowania',text(displayDate(d.meta?.generatedAt))));
  const insightData={
   1:[idea.answers?.idea_description?.value,idea.answers?.idea_goal?.value],
@@ -258,14 +298,14 @@ function makeSections(p){
   return section.replace(/(<div class="chapter-heading">[\s\S]*?<\/div><\/div>)/,`$1${insightBlock(item[0],item[1])}`);
  });
 }
-function previewText(v,max=240){const normalized=clean(v).replace(/\s+/g,' ');return normalized.length>max?normalized.slice(0,max).replace(/\s+\S*$/,'')+'…':normalized;}
+function previewText(v,max=240){return brief(v,max);}
 function makeExecutive(payload){
  const p=payload||{},i=p.idea||{},m=p.model||{},b=p.brand||{},f=p.finance?.plan||{},deep=p.deepStages||{};
  const ideaText=i.answers?.idea_description?.value;
  const headlines=[
   ['01','POMYSŁ',ideaText||p.meta?.name],
   ['02','MODEL',m.sections?.revenue||m.sections?.pricing],
-  ['03','MARKA',b.name||p.meta?.name],
+  ['03','MARKA',b.name|| (currentReportLocale.startsWith('en')?'Brand name to be decided':'Nazwa marki do ustalenia')],
  ];
  const checkpoints=[...(deep.reality?.report?.nextSteps||[]),...(deep.guide?.report?.checkpoints||[])].filter(notEmpty).slice(0,4);
  const steps=(deep.guide?.report?.steps||[]).filter(x=>notEmpty(x.title)).slice(0,3);
@@ -409,6 +449,11 @@ export function createReportHTML(payload,{tocPageNumbers={}}={}){
   .table-container,table{break-inside:auto!important}
   thead{display:table-header-group!important}
   tr{break-inside:avoid-page!important;page-break-inside:avoid!important}
+  h2,h3,h4{break-after:avoid-page!important;page-break-after:avoid!important}
+  .panel>h3+.field,.panel>h3+.content-card{break-before:avoid-page!important}
+  .chapter-heading,.visual-heading,.tagline{break-after:avoid-page!important}
+  .table-container thead{display:table-header-group}
+  p,li{orphans:3;widows:3}
   td,th{overflow-wrap:anywhere;word-break:normal}
   .chapter-insight,.scenario-visual,.roadmap,.biz-flow,.breakeven{break-inside:avoid-page!important}
   p,li{orphans:3;widows:3}

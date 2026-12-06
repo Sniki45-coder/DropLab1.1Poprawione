@@ -9,6 +9,27 @@ const near=(a,b)=>Math.abs(a-b)<=Math.max(2,0.0005*Math.max(Math.abs(a),Math.abs
 const issue=(code,severity,path,message)=>({code,severity,stage:'finalAudit',path,message});
 const strings=v=>JSON.stringify(v??{}).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
 function total(items){if(!Array.isArray(items))return null;let s=0;for(const row of items){const x=Array.isArray(row)?row[1]:row?.amount;if(n(x)===null)return null;s+=x;}return s;}
+/** Check all 12 months of every scenario. Capacity must be explicitly provided;
+ * otherwise a warning is recorded rather than inventing working hours. */
+export function auditScenarioCapacity(project){
+ const plan=project?.financialPlanning?.plan||project?.finance?.plan||{};
+ const scenarios=plan?.scenarios||{};
+ const confirmed=project?.operationalCapacity||project?.businessModel?.capacity||{};
+ const hardLimit=confirmed?.status==='customer_confirmed'||confirmed?.source==='customer_confirmed'||confirmed?.confirmed===true;
+ const capacity=Number.isFinite(Number(confirmed?.unitsPerMonth))&&Number(confirmed.unitsPerMonth)>0?Number(confirmed.unitsPerMonth):
+  Number.isFinite(Number(plan.base?.capacityPerMonth))&&Number(plan.base.capacityPerMonth)>0?Number(plan.base.capacityPerMonth):null;
+ const issues=[];
+ for(const name of ['pessimistic','realistic','optimistic']){
+  const rows=scenarios[name]?.monthly;if(!Array.isArray(rows)||!rows.length)continue;
+  const values=rows.map((r,i)=>({month:Number(r.month)||i+1,units:n(r.units)}));
+  if(values.some(v=>v.units===null)){issues.push(issue('B_capacity_missing_units','warning',`scenarios.${name}.monthly`,'Sales volume cannot be checked: this scenario has no numerical unit counts.'));continue;}
+  const max=values.reduce((a,b)=>a.units>b.units?a:b);
+  if(capacity===null){issues.push(issue('B_capacity_unverified','warning',`scenarios.${name}.monthly`,`Peak demand in ${name}: ${max.units} units/month (month ${max.month}). Verified maximum capacity is missing; check available staff hours, equipment and service time.`));continue;}
+  const breaches=values.filter(x=>x.units>capacity);
+  if(breaches.length)issues.push(issue('B_capacity_exceeded',hardLimit?'blocking':'warning',`scenarios.${name}.monthly`,`Declared capacity ${capacity} units/month is exceeded in ${name} (${breaches.length} months; peak ${max.units} in month ${max.month}).`));
+ }
+ return issues;
+}
 export function auditFinanceArithmetic(project){
  const plan=project?.financialPlanning?.plan,issues=[];
  if(!plan?.scenarios)return issues;
@@ -34,9 +55,15 @@ export function auditFinanceArithmetic(project){
   if(n(scenario.revenue)!==null&&!near(scenario.revenue,revenue))issues.push(issue('finance_annual_revenue','blocking',`scenarios.${name}.revenue`,'Przychód roczny nie zgadza się z sumą 12 miesięcy.'));
   if(n(scenario.operating)!==null&&!near(scenario.operating,operating))issues.push(issue('finance_annual_operating','blocking',`scenarios.${name}.operating`,'Roczny wynik operacyjny nie zgadza się z sumą 12 miesięcy.'));
  }
- const conservative=plan.scenarios?.pessimistic;
  const heldReserve=Math.max(0,Number(plan.base?.cashReserve)||0);
- if(match.valid&&match.budget&&conservative&&Number.isFinite(conservative.minimumCapital)&&conservative.minimumCapital+heldReserve>match.budget.amount)issues.push(issue('B021_conservative_over_budget','warning','financialPlanning.plan.scenarios.pessimistic.minimumCapital',`Conservative scenario needs ${conservative.minimumCapital} ${match.budget.currency} of investment/operating capital, plus ${heldReserve} ${match.budget.currency} held cash reserve (not an expense); confirmed available budget is ${match.budget.amount} ${match.budget.currency}.`));
+ if(match.valid&&match.budget)for(const scenarioName of ['pessimistic','realistic','optimistic']){
+  const scenario=plan.scenarios[scenarioName];if(!scenario)continue;
+  const min=scenario.minimumCapital;
+  if(n(min)===null){issues.push(issue('B021_capital_not_calculated','warning',`financialPlanning.plan.scenarios.${scenarioName}.minimumCapital`,`Minimum funding for ${scenarioName} is unavailable; budget and reserve cannot be verified.`));continue;}
+  if(min+heldReserve>match.budget.amount){
+   issues.push(issue(scenarioName==='pessimistic'?'B021_conservative_over_budget':'B021_'+scenarioName+'_over_budget','warning',`financialPlanning.plan.scenarios.${scenarioName}.minimumCapital`,`${scenarioName} scenario needs ${min} ${match.budget.currency} of capital plus ${heldReserve} ${match.budget.currency} cash held in reserve (not an expense). Budget: ${match.budget.amount} ${match.budget.currency}; gap: ${(min+heldReserve-match.budget.amount).toFixed(0)} ${match.budget.currency}.`));
+  }
+ }
  return issues.slice(0,30);
 }
 export function auditMarketingCalendar(project){
@@ -50,6 +77,31 @@ export function auditMarketingCalendar(project){
   const postDays=new Set(posted.map(x=>Number(x.day)));
   if(posted.length!==slots.length||slotDays.size!==slots.length||postDays.size!==slotDays.size||[...slotDays].some(x=>!postDays.has(x)))
    issues.push(issue('marketing_calendar_mismatch','warning','marketingStrategy.plan.calendar','Liczba lub dni publikacji w kalendarzu różnią się od gotowych scenariuszy.'));
+ }
+ return issues;
+}
+export function auditDeclaredResources(project){
+ const answers=project?.answers||project?.idea?.answers||{};
+ // Only explicit founder answers count as confirmed ownership; AI-produced
+ // business-model assets must never promote a hypothesis into a customer fact.
+ const own=String(answers?.existing_resources?.value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+ const generated=strings({model:project?.businessModel?.sections||project?.model?.sections,product:project?.productDevelopment?.draft||project?.product?.draft,launch:project?.launch?.plan,guide:project?.deepStages?.guide?.report});
+ const categories=[
+  ['vehicle',/(?:samochod|pojazd|van|car|vehicle|delivery van)/,/(?:mam|posiadam|wlasn|dysponuj|already have|own|available)/],
+  ['premises',/(?:lokal|warsztat|premises|workshop|shop space)/,/(?:mam|posiadam|wlasn|dysponuj|already have|own|available)/],
+  ['equipment',/(?:sprzet|narzedzia|maszyn|equipment|tools|machinery)/,/(?:mam|posiadam|wlasn|dysponuj|already have|own|available)/]
+ ];
+ const issues=[];
+ for(const [key,term,affirm] of categories){
+  const claim=generated.match(new RegExp('(?:we have|already own|owned|existing|posiadam|posiadamy|wlasn\\w*|dostepn\\w*)[^.\\n]{0,80}(?:'+term.source+')','i'));
+  const sentences=own.split(/[.;\n]/).filter(t=>term.test(t));
+  const confirmed=sentences.some(sentence=>{
+   const first=sentence.match(term);
+   const local=first?sentence.slice(Math.max(0,first.index-55),first.index+first[0].length+25):sentence;
+   const negative=/(?:\bno\b|\bwithout\b|\black\b|\bnot\s+(?:have|own)|\bnie\s+(?:mam|posiadam|mamy|posiadamy)|\bbez\b|\bbrak\b)/.test(local);
+   return !negative && affirm.test(local);
+  });
+  if(claim && !confirmed)issues.push(issue('B_resource_unconfirmed','warning','businessModel.assets',`Later stages treat ${key} as owned or available, but this was not confirmed in the customer's declared resources.`));
  }
  return issues;
 }
@@ -67,6 +119,6 @@ export function auditFinancialCoverage(project){
  return issues;
 }
 export function auditFinalQuality(project){
- const issues=[...auditFinanceArithmetic(project),...auditMarketingCalendar(project),...auditFinancialCoverage(project),...auditReliability(project)];
+ const issues=[...auditFinanceArithmetic(project),...auditScenarioCapacity(project),...auditMarketingCalendar(project),...auditFinancialCoverage(project),...auditDeclaredResources(project),...auditReliability(project)];
  return {issues,blocking:issues.filter(x=>x.severity==='blocking').length,warnings:issues.filter(x=>x.severity==='warning').length};
 }
