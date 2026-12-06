@@ -283,11 +283,15 @@ export function parseFinanceAIJson(value){
  }
  throw Error('Niepoprawny JSON parametrów finansowych: '+String(lastError?.message||'nieznany błąd').slice(0,120));
 }
-export async function queryFinanceGemini(context,{apiKey,modelName='gemini-3-flash-preview',fetchFn=fetch}={}){
+export async function queryFinanceGemini(context,{apiKey,modelName='gemini-3-flash-preview',fetchFn=fetch,repairHint=''}={}){
  if(!apiKey)throw Error('Brak GEMINI_API_KEY.');
  const ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),105000);
  try{
-  const response=await fetchFn(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelName)}:generateContent`,{method:'POST',signal:ctrl.signal,headers:{'x-goog-api-key':apiKey,'Content-Type':'application/json'},body:JSON.stringify({systemInstruction:{parts:[{text:localizedSystem(FINANCE_SYSTEM,context)}]},contents:[{role:'user',parts:[{text:financePrompt(context)}]}],generationConfig:{temperature:.25,responseMimeType:'application/json',maxOutputTokens:7500}})});
+  // Only validator feedback is sent; never reuse an invalid financial answer
+  // or make a heuristic correction to money, customer constraints or currency.
+  const safeFeedback=String(repairHint||'').replace(/[\x00-\x1f]/g,' ').slice(0,200);
+  const userPrompt=financePrompt(context)+(safeFeedback?(context?.language==='en'?'\nPrevious financial response failed validation: '+safeFeedback+'. Produce a COMPLETE valid JSON in English. Do not alter confirmed customer facts, monetary amounts or the project currency. Clearly flag unverified estimates.':'\nPOPRAW BŁĄD FORMATU/ZAŁOŻEŃ Z POPRZEDNIEJ PRÓBY: '+safeFeedback+'. Wygeneruj CAŁY poprawny JSON. Nie zmieniaj potwierdzonych danych klienta ani kodu waluty. Jeśli liczby są nieznane, oznacz je jako założenia do sprawdzenia.'):'');
+  const response=await fetchFn(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelName)}:generateContent`,{method:'POST',signal:ctrl.signal,headers:{'x-goog-api-key':apiKey,'Content-Type':'application/json'},body:JSON.stringify({systemInstruction:{parts:[{text:localizedSystem(FINANCE_SYSTEM,context)}]},contents:[{role:'user',parts:[{text:userPrompt}]}],generationConfig:{temperature:.25,responseMimeType:'application/json',maxOutputTokens:7500}})});
   const body=await response.json().catch(()=>({}));if(!response.ok)throw Error('Dostawca AI: '+cut(body.error?.message||`HTTP ${response.status}`,230));
   const s=body.candidates?.[0]?.content?.parts?.map(p=>p.text||'').join('')||'';
   if(!s)throw Error('Model nie zwrócił finansów ('+cut(body.candidates?.[0]?.finishReason,70)+').');

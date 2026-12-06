@@ -174,11 +174,11 @@ export async function compareStage({stage,context,apiKey,primaryModel,secondaryM
  const projectLanguage=normalizeProjectLanguage(context?.language);
  context=withFactLedger(scopedDeepContext(stage,context));context.language=projectLanguage;
  const spec=queryOverrides[stage]||specs[stage]||null;const prompt=spec?spec.prompt(context):deepPrompts(stage,context).prompt,system=localizedSystem(spec?(typeof spec.system==='function'?spec.system(context):spec.system):deepPrompts(stage,context).system,context);
- async function generate(label,duplicate=false){
+ async function generate(label,duplicate=false,validationFeedback=''){
   if(!reserve())throw Error('Limit dostępnych wywołań AI — poprzednie wyniki są zapisane.');
   const second=label==='B';let raw;
   if(second&&openRouterKey&&openRouterModel){raw=await openRouterGenerate({apiKey:openRouterKey,model:openRouterModel,system,prompt,temperature:duplicate?.42:.3,reserveRetry:reserve,parser:stage==='finance'?parseFinanceAIJson:parse,fetchFn:openRouterFetchFn});}
-  else if(spec){let reply=await spec.query(context,{apiKey,modelName:second?(secondaryModel||primaryModel):primaryModel,fetchFn:fetchFn||fetch,reserveExtra:reserve});return enforceStageIntegrity(stage,reply.report,context);}
+  else if(spec){let reply=await spec.query(context,{apiKey,modelName:second?(secondaryModel||primaryModel):primaryModel,fetchFn:fetchFn||fetch,reserveExtra:reserve,repairHint:stage==='finance'?validationFeedback:''});return enforceStageIntegrity(stage,reply.report,context);}
   else{raw=await geminiGeneric({apiKey,model:second?(secondaryModel||primaryModel):primaryModel,system,prompt,temperature:duplicate?.42:.28,fetchFn:fetchFn||fetch});}
   if(stage==='marketing')raw=await repairMarketingScripts(raw,context,{apiKey,modelName:primaryModel,fetchFn:fetchFn||fetch,reserveExtra:reserve});
   if(spec)return enforceStageIntegrity(stage,spec.normalize(raw,context),context);
@@ -192,6 +192,21 @@ export async function compareStage({stage,context,apiKey,primaryModel,secondaryM
   // B019: one automatic bounded rescue when the AI supplied invalid JSON and
   // the paid fallback failed (e.g. HTTP 402). No client retry required.
   A=await generate('A',true).catch(()=>null);
+ }
+ if(!A&&!B&&stage==='finance'){
+  // v5.26.1: Gemini can return a numerically coherent but schema-invalid
+  // financial answer while a second provider returns HTTP 402. In that case
+  // retry ONE Gemini financial answer with feedback from the validator.
+  // Never repair figures by guessing/relabeling currency or altering a client's
+  // confirmed inputs. API billing/auth/quota failures are not retried.
+  const reason=String(a.reason?.message||a.reason||'');
+  if(!/\b(?:HTTP\s*)?(?:401|402|403|429)\b|\b(?:billing|credit|quota|limit zapytań|brak środków)\b/i.test(reason)){
+   console.warn('[DROP LAB finance] Retrying invalid finance assumptions once:',briefFailure(a.reason));
+   A=await generate('A',true,reason.slice(0,200)).catch(err=>{
+    console.warn('[DROP LAB finance] Recovery failed:',briefFailure(err));
+    return null;
+   });
+  }
  }
  if(!A&&!B)throw Error(`Nie udało się zaakceptować odpowiedzi żadnego generatora. A (Gemini): ${briefFailure(a.reason)}; B (${openRouterKey&&openRouterModel?'OpenRouter':'Gemini'}): ${briefFailure(b.reason)}.`);
  // When A or B is unavailable, the available generator produces two results.
