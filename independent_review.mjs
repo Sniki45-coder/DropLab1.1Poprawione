@@ -85,8 +85,8 @@ export function applyJudgeTextPatches(report,patches,requested){
 export function conditionaliseMarketingClaims(report,context){
  if(!report||typeof report!=='object')return report;
  const answers=Array.isArray(context?.answers)?context.answers.filter(x=>!/^(?:unknown|preliminary|to_be_determined|unconfirmed)$/i.test(x?.status||'')).map(x=>String(x?.answer||'')).join(' '):'';
- const claimRe=/(?:\b(?:in stock now|available now|appointments? available now|slots available now|we (?:have|already) (?:served|completed|delivered)|we've (?:served|completed|delivered)|over\s+\d+\s+(?:orders|customers)|[1-5]-star reviews?|guaranteed results?|fully certified|officially certified)\b|\b(?:dost[eę]pn[ae] od r[eę]ki|mamy wolne terminy|zrealizowali[sś]my|obs[lł]u[zż]yli[sś]my\s+\d+|gwarantowan[yae] (?:efekt|wynik)|certyfikowan[yae])\b)/i;
- const conditional=/(?:\b(?:only if|once verified|if confirmed|if available|subject to confirmation|when verified|do not publish until)\b|\b(?:pod warunkiem|jeśli potwierdz|po potwierdzeniu|nie publikuj zanim|gdy dost[eę]pn)\b)/i;
+ const claimRe=/(?:\b(?:in stock now|available now|appointments? available now|slots available now|book (?:your|an?) (?:appointment|slot) now|we (?:have|already) (?:served|completed|delivered)|we've (?:served|completed|delivered)|over\s+\d+\s+(?:orders|customers)|[1-5]-star reviews?|guaranteed results?|fully certified|officially certified|we(?:'re| are) (?:now )?open|open (?:today|now)|now accepting (?:bookings|orders)|we(?:'ve| have) partnered with|our (?:official )?partners? (?:include|are)|in partnership with)\b|\b(?:dost[eę]pn[ae] od r[eę]ki|mamy wolne terminy|zarezerwuj termin teraz|zrealizowali[sś]my|obs[lł]u[zż]yli[sś]my\s+\d+|gwarantowan[yae] (?:efekt|wynik)|certyfikowan[yae]|jeste[sś]my otwarci|juz otwarci|ju[zż] otwarci|przyjmujemy zam[oó]wienia|wsp[oó][lł]pracujemy z|naszym partnerem jest|partnerstwo z)\b)/i;
+ const conditional=/(?:\b(?:only if|once verified|if confirmed|if available|subject to confirmation|when verified|do not publish until|planned|proposed|potential partner)\b|\b(?:pod warunkiem|jeśli potwierdz|po potwierdzeniu|nie publikuj zanim|gdy dost[eę]pn|planowan[ae]|potencjaln(?:y|a) partner)\b)/i;
  const src=structuredClone(report),language=context?.language==='en'?'en':'pl';
  const note=language==='en'?'[Conditional draft — publish this claim only after verifying it; otherwise remove the claim.] ':'[Treść warunkowa — opublikuj to twierdzenie tylko po jego potwierdzeniu, w przeciwnym razie usuń je.] ';
  const transform=(v)=>{
@@ -94,7 +94,7 @@ export function conditionaliseMarketingClaims(report,context){
   if(claimRe.test(answers)&&answers.toLowerCase().includes(v.toLowerCase().slice(0,30)))return v;
   return note+v;
  };
- for(const row of src.slots||[])for(const field of ['headline','caption','script','cta'])if(typeof row?.[field]==='string')row[field]=transform(row[field]);
- for(const row of src.campaigns||[])for(const field of ['headline','copy'])if(typeof row?.[field]==='string')row[field]=transform(row[field]);
+ for(const row of src.slots||[])for(const field of ['headline','caption','script','cta','topic','visual'])if(typeof row?.[field]==='string')row[field]=transform(row[field]);
+ for(const row of src.campaigns||[])for(const field of ['headline','copy','creative','goal'])if(typeof row?.[field]==='string')row[field]=transform(row[field]);
  return src;
 }

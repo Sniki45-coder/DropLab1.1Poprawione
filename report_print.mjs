@@ -74,6 +74,34 @@ const EN_STANDARD_QUESTION_LABELS={
  physical_location:'Where will your physical location or service operate?'
 };
 
+// Translate only the fixed, app-owned select answers. Never rewrite a founder's
+// own free-text answer or an AI-generated business description.
+const EN_CLOSED_ANSWERS={
+ idea_business_type:{'Internetowa':'Online','Stacjonarna / fizyczna':'Physical / in person','Połączenie obu':'Hybrid (online and physical)','Jeszcze nie wiem':'Not sure yet'},
+ idea_maturity:{'Mam tylko ogólny pomysł':'I only have a broad idea','Mam kilka konkretnych koncepcji':'I have several specific concepts','Mam już szczegółowy plan':'I already have a detailed plan','Mam produkt lub usługę i chcę zbudować wokół nich biznes':'I have a product or service and want to build a business around it'},
+ team_plan:{'Samodzielnie':'By myself','Z partnerem / wspólnikiem':'With a partner / co-founder','Z zespołem':'With a team','Z wykonawcami zewnętrznymi':'With external contractors','Jeszcze nie wiem':'Not sure yet'},
+ start_timing:{'W ciągu miesiąca':'Within one month','1–3 miesiące':'1–3 months','3–6 miesięcy':'3–6 months','Później / bez terminu':'Later / no fixed date'},
+ premises:{'Tak':'Yes','Nie':'No','Jeszcze nie wiem':'Not sure yet'},
+ physical_location:{'Jeszcze nie wiem':'Not sure yet'},
+};
+const enGenericChoices={'Tak':'Yes','Nie':'No','Jeszcze nie wiem':'Not sure yet','Do ustalenia':'To be determined','Samodzielnie':'By myself','Nie dotyczy':'Not applicable'};
+function reportClosedAnswer(id,value){
+ if(!currentReportLocale.startsWith('en')||typeof value!=='string')return value;
+ const plain=value.trim();return EN_CLOSED_ANSWERS[id]?.[plain]||enGenericChoices[plain]||value;
+}
+const EN_CONTENT_TYPES={
+ 'Reel / krótkie wideo':'Reel / short video','Karuzela / post':'Carousel / post',
+ 'Post graficzny':'Graphic post','Karuzela / grafika':'Carousel / graphic',
+ 'Krótki film':'Short video','Krótki film wideo':'Short video',
+ 'Post tekstowy':'Text post','Relacja':'Story','Stories / relacje':'Stories',
+ 'Post':'Post','Wideo':'Video','Artykuł':'Article','Newsletter':'Newsletter',
+ 'Grafika':'Graphic','Karuzela':'Carousel','Reels':'Reels',
+ 'Film instruktażowy':'Tutorial video','Wideo instruktażowe':'Tutorial video',
+ 'Publikacja':'Publication','Bez publikacji':'No publication',
+ 'Przygotowanie':'Preparation'
+};
+function reportContentType(value){if(!currentReportLocale.startsWith('en'))return value;return EN_CONTENT_TYPES[String(value||'').trim()]||value;}
+
 const readableMode=v=>{
  const s=clean(v).toLowerCase();
  if(!s||s==='—')return currentReportLocale.startsWith('en')?'No information':'Brak danych';
@@ -146,8 +174,12 @@ function breakevenVisual(base){
  if(!Number.isFinite(units))return '';
  return `<div class="breakeven"><div><span>PRÓG RENTOWNOŚCI OPERACYJNEJ · MODEL UPROSZCZONY</span><strong>${esc(fmt(units))} <em>jednostek / mies.</em></strong><p>${hybrid?'Orientacyjna liczba transakcji przy niezmienionym początkowym miksie sprzedaży. Wynik zmieni się, jeśli zmienią się udziały poszczególnych źródeł przychodu.':'Szacunkowa sprzedaż potrzebna do pokrycia wpisanych kosztów stałych, przy niezmiennej cenie i koszcie jednostkowym.'}</p></div><div class="breakeven-formula"><small>Stałe koszty / mies.</small><b>${esc(money(total))}</b><small>Marża jednostkowa</small><b>${esc(money(margin))}</b></div></div><p class="fineprint">To nie jest próg rentowności netto: model nie obejmuje m.in. podatków, finansowania i zmian cen.</p>`;
 }
+function isActionableReportTask(value){
+ const text=String(value||'').trim();
+ return /^(?:(?:\d+[.)]\s*)?)(?:check|test|prepare|create|write|draft|compare|measure|contact|list|confirm|research|set up|build|document|calculate|validate|collect|run|book|request|identify|plan|launch|ask|visit|outline|arrange|find|audit|call|buy|define|register|schedule|recruit|obtain|conduct|review|verify|choose|start|assess|sprawdź|przetestuj|przygotuj|zapisz|porównaj|zmierz|skontaktuj|stwórz|ustal|zbierz|oblicz|zweryfikuj|przeprowadź|opracuj|wypisz|wyślij)(?=\s|[,.!?:;]|$)/i.test(text);
+}
 function insightBlock(primary,action){
- const p=brief(primary,400),a=brief(action,320);if(!p&&!a)return '';
+ const p=brief(primary,400),a=isActionableReportTask(action)?brief(action,320):'';if(!p&&!a)return '';
  return `<div class="chapter-insight"><div class="insight-kicker">CO TO OZNACZA DLA TWOJEGO BIZNESU?</div><div class="insight-grid">${p?`<div><small>KLUCZOWY WNIOSEK Z ANALIZY</small><p>${esc(p)}</p></div>`:''}${a?`<div><small>NAJBLIŻSZE DZIAŁANIE LUB WERYFIKACJA</small><p>${esc(a)}</p></div>`:''}</div><div class="insight-note">Wniosek opiera się na zapisanym etapie. Sprawdź założenia przed podjęciem decyzji.</div></div>`;
 }
 function makeStrategySpread(p){
@@ -160,9 +192,9 @@ function makeStrategySpread(p){
 function makeSections(p){
  const d=p||{},idea=d.idea||{},market=d.market||{},model=d.model||{},product=d.product||{},brand=d.brand||{},ms=d.marketing||{},fin=d.finance||{},launch=d.launch||{},deep=d.deepStages||{};
  const marketReport=market.analysis?.report||{},prod=product.draft||{},strategy=ms.plan||{},fp=fin.plan||{},base=fp.base||{},scenarios=fp.scenarios||{},lp=launch.plan||{};
- const answerRows=(idea.questions||[]).filter(q=>idea.answers?.[q.id]&&notEmpty(idea.answers[q.id].value)&&q.status!=='archived').map((q,i)=>[String(i+1).padStart(2,'0'),currentReportLocale.startsWith('en')&&EN_STANDARD_QUESTION_LABELS[q.id]?EN_STANDARD_QUESTION_LABELS[q.id]:(q.prompt||q.id),q.id==='starting_budget'&&selectedBudget(idea.answers[q.id].value)?.amount===null?((currentReportLocale.startsWith('en')?(selectedBudget(idea.answers[q.id].value)?.mode==='optimal'?'Requested recommended startup budget in ':'Requested minimum startup budget in '):(selectedBudget(idea.answers[q.id].value)?.mode==='optimal'?'Prośba o oszacowanie optymalnego budżetu w ':'Prośba o oszacowanie minimalnego budżetu w '))+selectedBudget(idea.answers[q.id].value)?.currency):idea.answers[q.id].value,idea.answers[q.id].informationStatus==='unknown'?'Do potwierdzenia':'Deklaracja klienta']);
+ const answerRows=(idea.questions||[]).filter(q=>idea.answers?.[q.id]&&notEmpty(idea.answers[q.id].value)&&q.status!=='archived').map((q,i)=>[String(i+1).padStart(2,'0'),currentReportLocale.startsWith('en')&&EN_STANDARD_QUESTION_LABELS[q.id]?EN_STANDARD_QUESTION_LABELS[q.id]:(q.prompt||q.id),q.id==='starting_budget'&&selectedBudget(idea.answers[q.id].value)?.amount===null?((currentReportLocale.startsWith('en')?(selectedBudget(idea.answers[q.id].value)?.mode==='optimal'?'Requested recommended startup budget in ':'Requested minimum startup budget in '):(selectedBudget(idea.answers[q.id].value)?.mode==='optimal'?'Prośba o oszacowanie optymalnego budżetu w ':'Prośba o oszacowanie minimalnego budżetu w '))+selectedBudget(idea.answers[q.id].value)?.currency):reportClosedAnswer(q.id,idea.answers[q.id].value),idea.answers[q.id].informationStatus==='unknown'?'Do potwierdzenia':'Deklaracja klienta']);
  const c1=chapter(1,'IDEA DISCOVERY','Pomysł, cele i odpowiedzi właściciela projektu.',
-  genericPair(block('Istota pomysłu',text(idea.answers?.idea_description?.value)),block('Zakres działalności',field('Branża',idea.answers?.idea_industry?.value)+field('Forma',idea.answers?.idea_business_type?.value)+field('Rynek',idea.answers?.target_market?.value)+field('Kraj działalności (jeśli wskazano)',d.businessCountry||d.meta?.businessCountry||'')))+
+  genericPair(block('Istota pomysłu',text(idea.answers?.idea_description?.value)),block('Zakres działalności',field('Branża',idea.answers?.idea_industry?.value)+field('Forma',reportClosedAnswer('idea_business_type',idea.answers?.idea_business_type?.value))+field('Rynek',idea.answers?.target_market?.value)+field('Kraj działalności (jeśli wskazano)',d.businessCountry||d.meta?.businessCountry||'')))+
   block('Odpowiedzi z wywiadu',answerRows.length?table(['Nr','Pytanie','Odpowiedź','Status'],answerRows):text('Brak zapisanych odpowiedzi.'),'longtable'));
  const r=marketReport;
  const sources=Array.isArray(market.analysis?.sources)?market.analysis.sources:[];
@@ -202,7 +234,7 @@ function makeSections(p){
   block('Szanse i kierunki',text(r.opportunity?.summary)+bullets(r.opportunity?.directions))+
   block('Analiza SWOT',`<div class="quad">${['strengths','weaknesses','opportunities','threats'].map((k,i)=>block(['Mocne strony','Słabe strony','Szanse','Zagrożenia'][i],bullets(r.swot?.[k]))).join('')}</div>`));
  const c3=chapter(3,'BUSINESS MODEL','Wybrany sposób zarabiania, organizacji i dostarczenia wartości.',
-  block('Wybrana koncepcja',field('Wariant',label(model.selected,{minimal:'Minimalny',standard:'Standardowy',ambitious:'Ambitny'}))+field('Dostępny budżet',model.budget)+field('Zasoby',model.assets)+field('Zespół',!model.team||String(model.team).toLowerCase()==='unknown'?'Do ustalenia':model.team))+
+  block('Wybrana koncepcja',field('Wariant',label(model.selected,{minimal:'Minimalny',standard:'Standardowy',ambitious:'Ambitny'}))+field('Dostępny budżet',model.budget)+field('Zasoby',model.assets)+field('Zespół',!model.team||String(model.team).toLowerCase()==='unknown'?'Do ustalenia':reportClosedAnswer('team_plan',model.team)))+
   `<div class="twocol">${Object.entries(modelMap).map(([k,n])=>block(n,text(model.sections?.[k]))).join('')}</div>`+
   (model.aiAssumptions?.length?block('Założenia modelu',bullets(model.aiAssumptions)):''));
  const pfields=['name','description','variants','pricing','delivery','resources'].map((k,i)=>block(['Nazwa oferty','Opis','Warianty i zakres','Sposób ustalania cen','Realizacja','Zasoby i materiały'][i],text(prod[k]))).join('');
@@ -221,8 +253,8 @@ function makeSections(p){
  const c6=chapter(6,'MARKETING STRATEGY','30-dniowy kalendarz, kanały, scenariusze i kampanie.',
   block('Kierunek promocji',text(strategy.scheduleReason)+field('Pozyskiwanie klientów',strategy.acquisition)+field('Grupa docelowa',strategy.audience))+
   block('Kanały komunikacji',`<div class="twocol">${(strategy.channels||[]).map(c=>block(c.name,text(c.plan)+field('Cel',c.purpose))).join('')}</div>`)+
-  block('Kalendarz na 30 dni',table(['Dzień','Typ','Godzina','Działanie / temat'],calendar.length?calendar.map(x=>[x.day,x.kind==='publication'?'Publikacja':x.kind==='rest'?'Bez publikacji':'Przygotowanie',x.time||'—',x.title||'']):slots.map(x=>[x.day,'Publikacja',x.time,x.topic])),'longtable')+
-  block('Scenariusze publikacji',slots.map((x,i)=>`<article class="content-card"><div class="tagline">${esc('DZIEŃ '+x.day+' · '+x.time+' · '+x.channel+' · '+x.contentType)}</div><h4>${esc(x.headline||x.topic||'Publikacja '+(i+1))}</h4>${field('Temat',x.topic)}${field('Scenariusz',x.script)}${field('Opis / caption',x.caption)}${field('CTA',x.cta)}${field('Wizualizacja',x.visual)}${field('Dlaczego ten termin',x.timingReason)}</article>`).join(''))+
+  block('Kalendarz na 30 dni',table(['Dzień','Typ','Godzina','Działanie / temat'],calendar.length?calendar.map(x=>[x.day,x.kind==='publication'?reportContentType('Publikacja'):x.kind==='rest'?reportContentType('Bez publikacji'):reportContentType('Przygotowanie'),x.time||'—',x.title||'']):slots.map(x=>[x.day,reportContentType('Publikacja'),x.time,x.topic])),'longtable')+
+  block('Scenariusze publikacji',slots.map((x,i)=>`<article class="content-card"><div class="tagline">${esc('DZIEŃ '+x.day+' · '+x.time+' · '+x.channel+' · '+reportContentType(x.contentType))}</div><h4>${esc(x.headline||x.topic||'Publikacja '+(i+1))}</h4>${field('Temat',x.topic)}${field('Scenariusz',x.script)}${field('Opis / caption',x.caption)}${field('CTA',x.cta)}${field('Wizualizacja',x.visual)}${field('Dlaczego ten termin',x.timingReason)}</article>`).join(''))+
   block('Kampanie i materiały reklamowe',(strategy.campaigns||[]).map(c=>`<article class="content-card"><h4>${esc(c.title)}</h4>${field('Cel',c.goal)}${field('Tekst reklamy',c.copy)}${field('Nagłówek',c.headline)}${field('Kreacja',c.creative)}${field('Miernik',c.measurement)}</article>`).join(''))+
   genericPair(block('Przygotowania',bullets(strategy.setup)),block('Założenia',bullets(strategy.assumptions))));
  const finRows=Object.entries(scenarioMap).map(([key,name])=>{const x=scenarios[key];return [name,money(x?.revenue),money(x?.operating),money(x?.minimumCapital),money(x?.cumulative)];});
@@ -304,6 +336,9 @@ function makeSections(p){
    block('Punkty kontrolne',bullets(guide.checkpoints)));
  const appendix=chapter('A','ŹRÓDŁA I ZASTRZEŻENIA','Jak należy korzystać z raportu.',
   block('Charakter dokumentu',text('Raport łączy odpowiedzi klienta oraz robocze propozycje DROP LAB. Jego treść nie jest gwarancją sukcesu, analizą księgową ani poradą prawną. Hipotezy rynkowe, ceny, wymagania formalne i założenia finansowe wymagają niezależnej weryfikacji przed podjęciem decyzji.'))+
+  block(currentReportLocale.startsWith('en')?'Declared resources and ownership':'Zadeklarowane zasoby i własność',
+   field(currentReportLocale.startsWith('en')?"Founder's statement":'Deklaracja właściciela',idea.answers?.existing_resources?.value)+
+   text(currentReportLocale.startsWith('en')?'Only the founder’s explicitly declared resources are treated as confirmed. Resources suggested in the business model are hypotheses until checked against this declaration; they must not be automatically removed from startup costs.':'Za potwierdzone uznaje się wyłącznie zasoby jednoznacznie zadeklarowane przez klienta. Zasoby zaproponowane przez AI stanowią hipotezy do weryfikacji, a nie podstawę do automatycznego odjęcia kosztów startowych.'))+
   block('Ograniczenia analizy rynku i źródła',bullets(r.limitations,'Źródła nie potwierdzają jeszcze wszystkich założeń.')+(sourceRows.length?table(['#','Źródło','Adres'],sourceRows):text('Brak zapisanych zewnętrznych źródeł. Analiza zawiera hipotezy do weryfikacji.')))+
   block('Powiązanie twierdzeń ze źródłami',sourceClaims.length?table(['Sekcja','Twierdzenie','Powiązany wynik wyszukiwarki','Adres'],sourceClaims,'longtable')+text('Dopasowanie oparte na fragmencie wyniku wyszukiwania. Nie zastępuje otwarcia i sprawdzenia źródła.') : text('Brak wiarygodnych powiązań poszczególnych twierdzeń ze źródłami. Powyższa bibliografia nie jest dowodem dla każdego zdania.'))+
   (warningLines.length?block('Kontrola brakujących założeń',bullets(warningLines),'longtable'):'')+
@@ -314,7 +349,7 @@ function makeSections(p){
   2:[r.opportunity?.summary,r.limitations?.[0]],
   3:[model.sections?.revenue,model.aiAssumptions?.[0]],
   4:[prod.description,firstValue(prod.tasks?.[0])],
-  5:[brand.aiPositioning,brand.tagline||brand.values||brand.aiPositioning],
+  5:[brand.aiPositioning,null],
   6:[strategy.acquisition,firstValue(strategy.setup?.[0])],
   7:[fp.rationale,firstValue(fp.checks?.[0])],
   8:[lp.startingAdvice,firstValue(lp.prelaunch?.[0])],
@@ -489,6 +524,7 @@ export function createReportHTML(payload,{tocPageNumbers={}}={}){
   p,li{orphans:3;widows:3}
   td,th{overflow-wrap:anywhere;word-break:normal}
   .chapter-insight,.scenario-visual,.roadmap,.biz-flow,.breakeven{break-inside:avoid-page!important}
+  .chapter-insight.pdf-oversized,.scenario-visual.pdf-oversized,.breakeven.pdf-oversized{break-inside:auto!important}
   p,li{orphans:3;widows:3}
   .strategy-spread{break-before:page}
   .ending{break-inside:avoid-page}
@@ -501,7 +537,7 @@ export function createReportHTML(payload,{tocPageNumbers={}}={}){
   #chapter-8 .week{padding:10px 13px;margin-bottom:7px}
   #chapter-8 .week .field{margin:5px 0}
   #chapter-8 .week p,#chapter-8 .week li{line-height:1.44;margin-bottom:4px}
-  #chapter-A{break-before:page!important;margin-top:0!important}
+  #chapter-A{break-before:auto!important;margin-top:9mm!important}
   #chapter-A .panel{padding:6px 0 8px;margin-bottom:7px}
   #chapter-A .panel h3{margin-bottom:6px}
   #chapter-A td,#chapter-A th{padding:5px 7px}

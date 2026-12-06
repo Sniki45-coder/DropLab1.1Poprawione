@@ -2,6 +2,7 @@ import {localizedSystem,normalizeProjectLanguage} from './project_language.mjs';
 import {buildJudgeEvidence,normaliseJudgeVerdict,applyJudgeTextPatches,conditionaliseMarketingClaims} from './independent_review.mjs';
 import {queryGroqJudge,DEFAULT_GROQ_JUDGE_MODEL} from './groq_judge.mjs';
 import {withFactLedger,enforceStageIntegrity,correctRealityClassification} from './integrity_engine.mjs';
+import {enforceRealityFinance} from './finance_semantics.mjs';
 /** DROP LAB TEST 2.0. Independent candidate generation, validation, judge. No hidden model downgrade. */
 import {MARKETING_SYSTEM,marketingPrompt,normalizeMarketingOutput,queryMarketingGemini,repairMarketingScripts} from './marketing_ai.mjs';
 import {FINANCE_SYSTEM,financeSystemForContext,financePrompt,normalizeFinanceOutput,queryFinanceGemini,parseFinanceAIJson} from './finance_ai.mjs';
@@ -96,8 +97,8 @@ export function validateDeep(stage,raw,language='pl'){
   const firstAction=text(raw.firstAction,'firstAction');
   // A brand slogan is not a task: require a verb-led, actionable first step
   // for short single-sentence answers. Longer instructions still undergo QA.
-  const actionVerb=/^(?:check|test|prepare|create|write|draft|compare|measure|contact|list|confirm|research|set up|build|document|calculate|validate|collect|run|book|request|identify|plan|launch|ask|visit|outline|arrange|find|audit|call|buy|define|register|schedule|recruit|obtain|conduct|review|verify|choose|start|assess|sprawdź|przetestuj|przygotuj|zapisz|porównaj|zmierz|skontaktuj|stwórz|ustal|zbierz|oblicz|zweryfikuj|przeprowadź|opracuj|wypisz|wyślij)\b/i;
-  if(firstAction.length<45&&!actionVerb.test(firstAction))throw Error('firstAction must be a concrete first task with an actionable verb, not a tagline.');
+  const actionVerb=/^(?:check|test|prepare|create|write|draft|compare|measure|contact|list|confirm|research|set up|build|document|calculate|validate|collect|run|book|request|identify|plan|launch|ask|visit|outline|arrange|find|audit|call|buy|define|register|schedule|recruit|obtain|conduct|review|verify|choose|start|assess|sprawdź|przetestuj|przygotuj|zapisz|porównaj|zmierz|skontaktuj|stwórz|ustal|zbierz|oblicz|zweryfikuj|przeprowadź|opracuj|wypisz|wyślij)(?=\s|[,.!?:;]|$)/i;
+  if(!actionVerb.test(firstAction))throw Error('firstAction must be a concrete first task with an actionable verb, not a tagline.');
   const checkpoints=arr(raw.checkpoints,'checkpoints',3,7,text);
   validateGuideLogic(steps,checkpoints);
   return {...core,steps,firstAction,checkpoints};
@@ -117,6 +118,7 @@ export function scopedDeepContext(stage,context){
  }else if(stage==='optimization'){
   delete safe.optimization;
  }
+ if(['optimization','guide'].includes(stage)&&safe.reality)enforceRealityFinance(safe.reality,safe);
  return safe;
 }
 function priceTokens(text){
@@ -176,7 +178,7 @@ export async function chooseWinner({stage,context,A,B,judge,judgeModel,modelName
   'Only supplied research excerpts can be checked; they are NOT verified entire websites. Classify unsupported claims as unverified, not proven. Do not invent sources or citations.',
   'For FINANCE: check that revenue streams preserve every approved service, variable vs fixed costs and initial inventory are not double counted, reserve is not spent, and scenario values derive from the financial calculator.',
   'For MARKETING and LAUNCH: do not advertise established results or immediate stock without evidence; preparation precedes sales and promotion. Correct dependencies and first action.',
-  'For REALITY/OPTIMIZATION/GUIDE: financial calculations come only from the current finance baseline, not new AI arithmetic; do not make unapproved optimizations mandatory.',
+  'For REALITY/OPTIMIZATION/GUIDE: revenue is not profit; operating result is not cash flow; cumulative cash is not annual profit. Check each amount against the scenario and month. Financial calculations come only from the current finance baseline; no new AI arithmetic, no unapproved mandatory optimizations.',
   'If a significant issue is fixable, decision=revise, and list 1-7 precise paths in the chosen report (for example slots.0.script or steps.1.how). The correction is carried out by the producer and re-reviewed.',
   'Use decision=reject only when the chosen proposal is fundamentally contradictory or unrepairable. critical=true only for material client-constraint, currency, factual or arithmetic violations.',
   'Use accept if sufficiently supported and structurally correct; minor unverified market estimates can remain explicitly conditional.',

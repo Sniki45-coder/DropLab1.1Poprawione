@@ -25,7 +25,7 @@ export function auditReliability(project){
    &&/(?:machine|equipment|tools?|printer|laser|vehicle|van|maszyn|sprzet|narzedzi|urzadzen|samochod|auto)/.test(t);
  });
  if(unknown(m.assets)&&!confirmedEquipment)issues.push(warning('B001_assets_not_confirmed','model.assets','Nie potwierdzono posiadanych zasobów. Nie wolno odejmować hipotetycznego wyposażenia od kosztów uruchomienia.'));
- const confirmedAssets=clean(answers+' '+String(m.assets||''));
+ const confirmedAssets=clean(founderAssetAnswers.join(' '));
  const claimedAssets=clean(JSON.stringify({model:m.sections,product:p.product?.draft||p.productDevelopment?.draft,guide:p.deepStages?.guide?.report}));
  if(/(?:posiadasz|posiadamy|masz juz|wlasn\w*|dostepn\w*)\s+(?:samochod|auto|bus|furgonetk)/.test(claimedAssets) &&
     !/(?:mam|posiadam|wlasn\w*|dysponuj\w*)\s+(?:samochod|auto|bus|furgonetk)/.test(confirmedAssets))

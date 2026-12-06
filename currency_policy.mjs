@@ -35,3 +35,22 @@ export function formatProjectMoney(amount,currency,language='en'){
  if(!SUPPORTED_CURRENCIES.includes(currency))throw Error('Unsupported currency');
  return new Intl.NumberFormat(currencyLocale(currency,language),{style:'currency',currency,maximumFractionDigits:0}).format(Number(amount));
 }
+
+/** All output text must use the active project currency, not just numeric JSON fields.
+ * Symbols are checked only for explicit GBP/EUR/PLN or £/€; $ is reserved for
+ * USD in supported currencies. ISO identifiers in URLs are not proof of money.
+ */
+export function currencyMismatches(output,currency){
+ if(!SUPPORTED_CURRENCIES.includes(currency)||!output)return [];
+ const issues=[];
+ const tokens={GBP:/\bGBP\b|£(?=\s*\d)/i,USD:/\bUSD\b|\$(?=\s*\d)/i,PLN:/\bPLN\b|\bz\u0142\b/i,EUR:/\bEUR\b|€(?=\s*\d)/i};
+ function visit(value,path='',depth=0){
+  if(depth>8||issues.length>=12)return;
+  if(typeof value==='string'){
+   if(/(?:https?:\/\/|\b(?:sourceurl|uri)\b)/i.test(path))return;
+   for(const [code,re] of Object.entries(tokens))if(code!==currency&&re.test(value))issues.push({code:'B016_AI_TEXT_CURRENCY',path,currency:code,expected:currency});
+  }else if(Array.isArray(value))value.forEach((v,i)=>visit(v,`${path}[${i}]`,depth+1));
+  else if(value&&typeof value==='object')for(const [k,v] of Object.entries(value))if(!['sources','urls','sourceEvidence','metadata'].includes(k))visit(v,path?path+'.'+k:k,depth+1);
+ }
+ visit(output);return issues;
+}

@@ -1,3 +1,5 @@
+import {currencyMismatches} from './currency_policy.mjs';
+import {enforceRealityFinance} from './finance_semantics.mjs';
 import {auditHardConstraints} from './constraints_policy.mjs';
 import {auditFinalQuality} from './final_quality.mjs';
 /** DROP LAB v5.11 – server-side provenance ledger and conservative consistency checks.
@@ -105,16 +107,21 @@ function startBudget(context){
 /** Changes only demonstrably false classifications; does not assert that a business is solvent. */
 export function correctRealityClassification(report,context){
  if(!Array.isArray(report?.findings))return report;
- const {budget,costs}=startBudget(context);
+ const currency=context?.finance?.currency||'PLN';
+ const {budget:legacyBudget,costs}=startBudget(context);
+ const budget=Number.isFinite(context?.finance?.budgetAmount)?context.finance.budgetAmount:null;
+ const funding=(context?.finance?.scenarios?.pessimistic?.minimumCapital??null);
+ const reserve=Math.max(0,Number(context?.finance?.cashReserve)||0);
+ const safeFunds=Number.isFinite(budget)&&Number.isFinite(funding)&&funding+reserve<=budget;
  let changed=false;
  const findings=report.findings.map(item=>{
   const issue=fold(item.issue),evidence=fold(item.evidence);
-  if(budget!==null&&costs!==null&&costs<=budget&&
+  if(safeFunds&&costs!==null&&costs<=budget&&
     /(?:brakuj|niedobor|deficyt|przekracza.*budzet|brak.*srodk|luka finansow)/.test(issue)&&
     /(?:start|uruchom|otwar|inwestycj|budzet)/.test(issue+' '+evidence)){
     changed=true;
     return {...item,issue:'Niewielka rezerwa po pokryciu kosztów uruchomienia',
-      evidence:`Budżet startowy: ${budget} zł; zaplanowane wydatki początkowe: ${costs} zł; pozostała rezerwa: ${Math.round((budget-costs)*100)/100} zł. Dodatkowe wydatki i płynność wymagają sprawdzenia.`,
+      evidence:`Budżet startowy: ${budget} ${currency}; planowane wydatki początkowe: ${costs} ${currency}; oszacowany minimalny kapitał w scenariuszu ostrożnym: ${funding} ${currency}; rezerwa: ${reserve} ${currency}. Dodatkowe wydatki i płynność wymagają sprawdzenia.`,
       action:'Zweryfikuj pełne koszty startu i utrzymania oraz potrzebną rezerwę operacyjną przed wydatkami.'};
   }
   if(/sprzeczn|konflikt|niespojn|rozbiezn/.test(issue)&&
@@ -193,6 +200,10 @@ export function auditStageIntegrity(stage,report,context){
  return {ok:evidence.length===0,issues:evidence,checkedFields:rows.length};
 }
 export function enforceStageIntegrity(stage,report,context){
+ const projectCurrency=context?.currency||context?.finance?.currency||null;
+ if(projectCurrency){const mismatch=currencyMismatches(report,projectCurrency);if(mismatch.length)throw Error('B016: AI output contains '+mismatch[0].currency+' in a '+projectCurrency+' project ('+mismatch[0].path+').');}
+ if(stage==='reality')enforceRealityFinance(report,context);
+ if(['optimization','guide'].includes(stage)&&context?.reality)enforceRealityFinance(context.reality,context);
  const result=auditStageIntegrity(stage,report,context);
  const hard=auditHardConstraints(report,context?.__dlHardConstraints);
  if(hard.length)throw Error(`Client hard constraint: ${hard[0].message}`);

@@ -2804,7 +2804,7 @@ function fpCompute(base,scenario,override=null){
   const cashVariable=inventory ? variable-inventoryConsumed+inventoryPurchased : variable;
   const cashFlow=revenue-cashVariable-fixed;
   cumulative+=cashFlow;
-  monthly.push({month:m,units,revenue,variable,fixed,operating,cumulative,streams:delivered,capacity:capacityResult.limited?{limited:true,requestedUnits:capacityResult.requestedUnits,deliveredUnits:capacityResult.deliveredUnits}:null,cashFlow,cashVariable,inventoryConsumed,inventoryPurchased,stockRemaining:stockValue});
+  monthly.push({month:m,units,revenue,variable,fixed,operating,cumulative,streams:delivered,capacity:capacityResult.confirmed?{limited:capacityResult.limited,requestedUnits:capacityResult.requestedUnits,deliveredUnits:capacityResult.deliveredUnits,timeValidated:capacityResult.timeValidated,unknownServiceTimes:capacityResult.unknownServiceTimes,usedMinutes:capacityResult.usedMinutes,availableMinutes:capacityResult.availableMinutes,streamMix:capacityResult.streamMix}:null,cashFlow,cashVariable,inventoryConsumed,inventoryPurchased,stockRemaining:stockValue});
  }
  const revenue=monthly.reduce((s,m)=>s+m.revenue,0),variable=monthly.reduce((s,m)=>s+m.variable,0),operating=monthly.reduce((s,m)=>s+m.operating,0);
  const deficit=Math.max(0,...monthly.map(m=>-m.cumulative),start);
@@ -2812,7 +2812,7 @@ function fpCompute(base,scenario,override=null){
  const breakEven=margin>0?Math.ceil(fixed/margin):null;
  const firstProfit=monthly.find(m=>m.operating>=0)?.month||null;
  const firstCashPositive=monthly.find(m=>m.cumulative>=0)?.month||null;
- return {scenario,monthly,monthsBeforeFirstSale:Math.max(0,Math.min(6,Math.floor(Number(base.monthsBeforeFirstSale)||0))),capacityCappedMonths:monthly.filter(m=>m.capacity?.limited).length,start,fixed,margin,breakEven,firstProfit,firstCashPositive,revenue,variable,operating,minimumCapital,reserve,recommendedCapital,cumulative,netAfterStartup:operating-start,
+ return {scenario,monthly,monthsBeforeFirstSale:Math.max(0,Math.min(6,Math.floor(Number(base.monthsBeforeFirstSale)||0))),capacityCappedMonths:monthly.filter(m=>m.capacity?.limited).length,start,fixed,margin,breakEven,firstProfit,firstCashPositive,revenue,variable,operating,cashFlow:monthly.reduce((sum,row)=>sum+row.cashFlow,0),minimumCapital,reserve,recommendedCapital,cumulative,netAfterStartup:operating-start,
   inventoryCashMethod:inventory?'Początkowy zapas opłacono w wydatkach startowych; zakupy uzupełniające pojawiają się w gotówce, a zużycie w wyniku operacyjnym. Nie uwzględnia terminów płatności.':'Model przybliżony: koszt zmienny zapłacony w miesiącu sprzedaży.'};
 }
 function fpBuildDemo(){if(projectCurrency()&&projectCurrency()!=='PLN')throw Error('Offline sample finances use PLN assumptions only. Live AI is required to estimate costs in '+projectCurrency()+'.');const template=fpExamples[category()]||fpExamples.generic;const base=JSON.parse(JSON.stringify(template));
@@ -2990,7 +2990,27 @@ function validLaunchReport(report){
   &&Array.isArray(report.phases)&&report.phases.length===3
   &&Array.isArray(report.checklist)&&report.checklist.length>=6);
 }
-function blMakeAIPlan(report){const prev=blBuildDemo();return {...report,kind:category(),brandName:bdConfirmedBrandName(),region:getMarket().region||'Do ustalenia',offer:getProduct().draft?.name||'Oferta do dopracowania',readiness:prev.readiness};}
+function fpSyncLaunchSaleWeek(report){
+ const week=report?.firstSaleWeek;
+ if(!Number.isInteger(week)||week<1||week>12)return false;
+ const monthsBefore=Math.floor((week-1)/4);
+ const financial=getFinance(),plan=financial.plan;
+ if(!plan?.base||!plan.scenarioFactors)return false;
+ const oldMonths=Math.max(0,Number(plan.base.monthsBeforeFirstSale)||0);
+ if(monthsBefore===oldMonths)return false;
+ plan.base={...plan.base,monthsBeforeFirstSale:monthsBefore};
+ for(const name of Object.keys(fpScenarios))plan.scenarios[name]=fpCompute(plan.base,name,plan.scenarioFactors[name]);
+ const budgetAmount=budgetParts(getAnswer('starting_budget'))?.amount,protectedReserve=Math.max(0,Number(plan.base.cashReserve)||0,Number(plan.base.cashReserveFloor)||0);
+ plan.financialGuard={budget:budgetAmount??null,budgetMode:budgetParts(getAnswer('starting_budget'))?.mode||'known',currency:projectCurrency(),protectedReserve,availableAfterReserve:Number.isFinite(budgetAmount)?Math.max(0,budgetAmount-protectedReserve):null,scenarios:{}};
+ for(const [key,scenario] of Object.entries(plan.scenarios)){
+  const requiredCapital=scenario.minimumCapital+protectedReserve;
+  plan.financialGuard.scenarios[key]={requiredCapital,feasibleWithReserve:Number.isFinite(budgetAmount)?requiredCapital<=budgetAmount:null,fundingGap:Number.isFinite(budgetAmount)?Math.max(0,requiredCapital-budgetAmount):null};
+ }
+ plan.salesTiming={firstSaleWeek:week,firstSaleMonth:monthsBefore+1,source:'unverified_stage_08_launch_assumption',forecastRecalculated:true};
+ plan.checks=[...(plan.checks||[]).filter(s=>!String(s).includes('firstSaleWeek')),(projectLanguage()==='en'?'Stage 08 first-sale timing changed the deterministic finance forecast; confirm the actual opening date before spending.':'Harmonogram pierwszej sprzedaży z etapu 08 zmienił prognozę matematyczną; przed wydatkami potwierdź rzeczywisty termin otwarcia.')];
+ return true;
+}
+function blMakeAIPlan(report){fpSyncLaunchSaleWeek(report);const prev=blBuildDemo();return {...report,kind:category(),brandName:bdConfirmedBrandName(),region:getMarket().region||'Do ustalenia',offer:getProduct().draft?.name||'Oferta do dopracowania',readiness:prev.readiness};}
 let blApiBusy=false,blContinueFromFinance=false;
 async function blGenerateAI(run){
  if(blApiBusy)return;blApiBusy=true;const fingerprint=blFingerprint(),l=getLaunch();
@@ -3238,7 +3258,7 @@ function deepContext(){const f=getFinance().plan||{},base=f.base||{},out=f.scena
   offer:{name:getProduct().draft?.name,description:getProduct().draft?.description,delivery:getProduct().draft?.delivery},
   brand:{name:bdConfirmedBrandName(),tagline:bdCurrentTagline()},
   marketing:{scheduleReason:getMarketing().plan?.scheduleReason,slots:(getMarketing().plan?.slots||[]).map(x=>({day:x.day,channel:x.channel,topic:x.topic})),setup:getMarketing().plan?.setup},
-  finance:{currency:f.currency||projectCurrency(),budgetMode:budgetParts(getAnswer('starting_budget'))?.mode||'known',budgetAmount:budgetParts(getAnswer('starting_budget'))?.amount??null,cashReserve:base.cashReserve||0,unit:base.unit,streams:base.streams||null,seasonality:base.seasonality||null,inventory:base.inventory||null,price:base.price,unitCost:base.unitCost,initialUnits:base.initialUnits,growth:base.growth,breakEvenUnits:Number(base.price)>Number(base.unitCost)?Math.ceil((base.fixed||[]).reduce((t,row)=>t+Number(row?.[1]||0),0)/(Number(base.price)-Number(base.unitCost))):null,capacityPerMonth:'Niepotwierdzona; wymaga czasu pracy i liczby stanowisk',startup:base.startup,fixed:base.fixed,scenarios:Object.fromEntries(Object.entries(out).map(([k,v])=>[k,{operating:v.operating,revenue:v.revenue,minimumCapital:v.minimumCapital,maximumUnits:Math.max(...(v.monthly||[]).map(q=>q.units),0)}])),assumptions:f.assumptions,checks:f.checks,monthly:(out.realistic?.monthly||[]).map(x=>({month:x.month,units:x.units,operating:x.operating}))},
+  finance:{currency:f.currency||projectCurrency(),budgetMode:budgetParts(getAnswer('starting_budget'))?.mode||'known',budgetAmount:budgetParts(getAnswer('starting_budget'))?.amount??null,cashReserve:base.cashReserve||0,unit:base.unit,streams:base.streams||null,seasonality:base.seasonality||null,inventory:base.inventory||null,price:base.price,unitCost:base.unitCost,initialUnits:base.initialUnits,growth:base.growth,breakEvenUnits:Number(base.price)>Number(base.unitCost)?Math.ceil((base.fixed||[]).reduce((t,row)=>t+Number(row?.[1]||0),0)/(Number(base.price)-Number(base.unitCost))):null,capacityPerMonth:base.confirmedCapacity?.unitsPerMonth||null,confirmedCapacity:base.confirmedCapacity||null,firstSaleMonth:(Number(base.monthsBeforeFirstSale)||0)+1,financialTerms:{revenue:'Sales before expenses',operating:'Revenue minus variable and fixed operating costs',cashFlow:'Revenue minus cash expenses in the period',cumulative:'Cash balance after startup and monthly flows'},startup:base.startup,fixed:base.fixed,scenarios:Object.fromEntries(Object.entries(out).map(([k,v])=>[k,{operating:v.operating,revenue:v.revenue,variable:v.variable,cashFlow:v.cashFlow,cumulative:v.cumulative,minimumCapital:v.minimumCapital,maximumUnits:Math.max(...(v.monthly||[]).map(q=>q.units),0)}])),assumptions:f.assumptions,checks:f.checks,monthly:(out.realistic?.monthly||[]).map(x=>({month:x.month,units:x.units,revenue:x.revenue,variable:x.variable,fixed:x.fixed,operating:x.operating,cashFlow:x.cashFlow,cumulative:x.cumulative}))},
   launch:{phases:getLaunch().plan?.phases,weeks:(getLaunch().plan?.weeks||[]).map(x=>({week:x.week,title:x.title,tasks:x.tasks,deliverable:x.deliverable})),risks:getLaunch().plan?.risks},
   reality:r.reality?.report||null,optimization:r.optimization?.report||null
 };}
