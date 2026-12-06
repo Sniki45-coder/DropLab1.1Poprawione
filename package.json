@@ -1,7 +1,7 @@
 {
   "name": "drop-lab-platform",
   "private": true,
-  "version": "0.5.26.6-stage6-caption-recovery",
+  "version": "0.5.26.8-providence-judge-payload-hotfix",
   "type": "module",
   "engines": {
     "node": ">=22"
@@ -21,6 +21,9 @@
     "test:brighton": "node TESTY_BRIGHTON_FINANCE.mjs",
     "test:browser-modules": "node TESTY_BROWSER_MODULES.mjs",
     "test:judge01": "node TESTY_JUDGE_01.mjs",
-    "test:minneapolis": "node TESTY_MARKETING_CAPTION_REPAIR.mjs"
+    "test:minneapolis": "node TESTY_MARKETING_CAPTION_REPAIR.mjs",
+    "test:judge02": "node TESTY_JUDGE_02.mjs",
+    "test:current": "node TESTY_JUDGE_01.mjs && node TESTY_JUDGE_02.mjs && node TESTY_MARKETING_CAPTION_REPAIR.mjs && node TESTY_BROWSER_MODULES.mjs && node TESTY_PROVIDENCE_413.mjs",
+    "test:providence": "node TESTY_PROVIDENCE_413.mjs"
   }
 }

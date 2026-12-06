@@ -15,15 +15,16 @@ export async function queryGroqJudge({apiKey,model=DEFAULT_GROQ_JUDGE_MODEL,syst
  for(let i=0;i<3;i++){
   const ctrl=new AbortController();const timer=setTimeout(()=>ctrl.abort(),timeoutMs);
   try{
+   const payload=JSON.stringify({model,messages:[{role:'system',content:system},{role:'user',content:prompt}],
+     response_format:{type:'json_schema',json_schema:{name:'drop_lab_judge',strict:true,schema:verdictSchema}},
+     reasoning_effort:'low',max_completion_tokens:2000});
    const response=await fetchFn('https://api.groq.com/openai/v1/chat/completions',{
     method:'POST',signal:ctrl.signal,
     headers:{'Content-Type':'application/json','Authorization':`Bearer ${apiKey}`},
-    body:JSON.stringify({model,messages:[{role:'system',content:system},{role:'user',content:prompt}],
-     response_format:{type:'json_schema',json_schema:{name:'drop_lab_judge',strict:true,schema:verdictSchema}},
-     reasoning_effort:'low',max_completion_tokens:2000})
+    body:payload
    });
    const raw=await response.json().catch(()=>({}));
-   if(!response.ok){const e=Error(`Groq HTTP ${response.status}`);e.status=response.status;throw e;}
+   if(!response.ok){if(response.status===413)console.warn('[DROP LAB judge 413] provider=groq requestBytes='+Buffer.byteLength(payload,'utf8'));const e=Error(`Groq HTTP ${response.status}`);e.status=response.status;throw e;}
    const content=raw?.choices?.[0]?.message?.content;
    let parsed;try{parsed=JSON.parse(content||'');}catch{throw Error('Groq: nieprawidłowy JSON sędziego.');}
    if(!['A','B'].includes(parsed?.winner)||typeof parsed.reason!=='string'||!parsed.reason.trim())throw Error('Groq: niepoprawny werdykt.');
