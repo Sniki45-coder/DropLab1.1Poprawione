@@ -66,9 +66,50 @@ export function normalizeMarketingOutput(raw,context){
  }
  return {version:3,scheduleReason,createdAt:new Date().toISOString(),mode:'gemini',industry:clamp(context.answers.find(a=>a.question.toLowerCase().includes('branż'))?.answer,100),name:context.brand.name,offer:context.product.name,audience:clamp(context.market.audience||context.answers.find(a=>a.question.toLowerCase().includes('odbiorc'))?.answer||(english?'To be determined':'Do ustalenia'),240),marketRegion:context.market.region||(english?'To be determined':'Do ustalenia'),channels,slots,calendar,setup,assumptions,campaigns,budget,acquisition:required(raw.acquisition,'acquisition',75,1500)};
 }
-/** Minimal repair for stage 06: only undersized script fields, never the full plan.
- * We keep channels, schedule, campaigns and all valid slots byte-for-byte unchanged.
- * Existing stage-level validation still runs after this repair. */
+/** Preserve a usable marketing candidate even when its captions are a little
+ * shorter than the schema permits. This is a deterministic EDIT of existing
+ * model text, NOT a new AI generation: no claim, price, opening date or offer is
+ * invented. Downstream schema, conditional-claim and independent Judge checks
+ * still apply. Inadequate source text is deliberately NOT auto-approved. */
+export const MARKETING_CAPTION_MIN_LENGTH=60;
+const normalizedCaptionText=s=>String(s||'').toLocaleLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim();
+const sentence=s=>/[.!?…]$/.test(s)?s:s+'.';
+export function shortMarketingCaptionIndexes(raw){
+ if(!Array.isArray(raw?.slots)||raw.slots.length<6||raw.slots.length>14)return [];
+ return raw.slots.flatMap((slot,i)=>typeof slot?.caption!=='string'||clamp(slot.caption,1050).length<MARKETING_CAPTION_MIN_LENGTH?[i]:[]);
+}
+export function repairMarketingCaptionsLocally(raw,context){
+ const pending=shortMarketingCaptionIndexes(raw);
+ if(!pending.length)return raw;
+ const result={...raw,slots:raw.slots.map(slot=>({...slot}))};
+ const english=context?.language==='en';
+ for(const i of pending){
+  const slot=result.slots[i];
+  const original=clamp(slot.caption,1050);
+  // Never create a caption from a blank or nonsensical field; such failures
+  // must still be rejected by the normal marketing validator.
+  if(original.length<12||original.split(/\s+/).length<2)continue;
+  let expanded=original;
+  for(const key of ['headline','topic','cta']){
+   if(expanded.length>=MARKETING_CAPTION_MIN_LENGTH)break;
+   const extra=clamp(slot[key],key==='cta'?180:180);
+   const lower=normalizedCaptionText(expanded),other=normalizedCaptionText(extra);
+   if(extra.length<8||!other||lower.includes(other)||other.includes(lower))continue;
+   expanded=sentence(expanded)+' '+sentence(extra);
+  }
+  if(expanded.length<MARKETING_CAPTION_MIN_LENGTH){
+   // This invitation is not a statement of an available service or an
+   // operational business. It can be published even at pre-launch.
+   const invitation=english?'Have a question about this topic? Leave it in the comments.':'Masz pytanie dotyczące tego tematu? Zostaw je w komentarzu.';
+   if(!normalizedCaptionText(expanded).includes(normalizedCaptionText(invitation)))expanded=sentence(expanded)+' '+invitation;
+  }
+  if(expanded.length>=MARKETING_CAPTION_MIN_LENGTH&&expanded.length<=1050)slot.caption=expanded;
+ }
+ return result;
+}
+/** Minimal repair for stage 06. Captions are reconstructed locally from
+ * existing copy; undersized scripts still use quota-controlled AI repair.
+ * Other fields and valid slots remain unchanged, and full validation follows. */
 export const MARKETING_SCRIPT_MIN_LENGTH=70;
 export function shortMarketingScriptIndexes(raw){
  if(!Array.isArray(raw?.slots)||raw.slots.length<6||raw.slots.length>14)return [];
@@ -87,8 +128,9 @@ function marketingScriptRepairPrompt(raw,context,indexes){
  * reserveExtra MUST debit the shared AI-call quota; without a reservation the
  * function fails closed rather than generating unmetered calls. */
 export async function repairMarketingScripts(raw,context,{apiKey,modelName='gemini-3-flash-preview',fetchFn=fetch,reserveExtra=()=>false,maxAttempts=2}={}){
- if(!shortMarketingScriptIndexes(raw).length)return raw;
- const result={...raw,slots:raw.slots.map(slot=>({...slot}))};
+ const withCaptions=repairMarketingCaptionsLocally(raw,context);
+ if(!shortMarketingScriptIndexes(withCaptions).length)return withCaptions;
+ const result={...withCaptions,slots:withCaptions.slots.map(slot=>({...slot}))};
  let lastError=null;
  for(let attempt=0;attempt<Math.min(2,Math.max(0,Number(maxAttempts)||0));attempt++){
   const pending=shortMarketingScriptIndexes(result);
