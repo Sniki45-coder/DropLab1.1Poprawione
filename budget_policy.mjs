@@ -26,8 +26,10 @@ export function parseStartupBudget(value){
  return {amount,currency:first||last};
 }
 export function parseBudgetEstimate(value){
- const match=String(value??'').trim().match(/^ESTIMATE_REQUIRED\s+(PLN|USD|GBP|EUR)$/i);
- return match?{mode:'estimate',currency:match[1].toUpperCase(),amount:null}:null;
+ const match=String(value??'').trim().match(/^ESTIMATE_(MINIMUM|OPTIMAL|REQUIRED)\s+(PLN|USD|GBP|EUR)$/i);
+ if(!match)return null;
+ // Historical ESTIMATE_REQUIRED projects remain readable as the minimum option.
+ return {mode:match[1].toUpperCase()==='OPTIMAL'?'optimal':'minimum',currency:match[2].toUpperCase(),amount:null,legacy:match[1].toUpperCase()==='REQUIRED'};
 }
 export function parseBudgetSelection(value){
  const estimate=parseBudgetEstimate(value);

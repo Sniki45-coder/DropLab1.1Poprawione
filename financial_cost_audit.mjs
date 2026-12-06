@@ -1,0 +1,47 @@
+/** Deterministic cost coherency checks. Never infer costs by changing currencies or inventing purchases. */
+const money=n=>Math.round(Number(n)*100)/100;
+export const COST_PARTS=Object.freeze(['purchase','shipping','platformFees','packaging','other']);
+const norm=v=>String(v||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+const list=rows=>(Array.isArray(rows)?rows:[]).map(r=>Array.isArray(r)?{name:r[0],amount:r[1]}:r);
+export function parseUnitCostBreakdown(value,unitCost){
+ if(value===undefined||value===null)return null;
+ if(!value||typeof value!=='object'||Array.isArray(value))throw Error('unitCostBreakdown must be an object.');
+ const result={};for(const key of COST_PARTS){const v=value[key]??0;if(typeof v!=='number'||!Number.isFinite(v)||v<0||v>20000000)throw Error('Invalid cost component '+key);result[key]=money(v);}
+ const sum=money(Object.values(result).reduce((a,b)=>a+b,0));
+ if(Math.abs(sum-money(unitCost))>.03)throw Error('Variable unit cost components must add up to unitCost, without including warranty reserve twice.');
+ return result;
+}
+export function likelyPerOrderFixed(name){
+ const s=norm(name);
+ if(/subscription|retainer|abonament|stala oplata|fixed contract|licence|software|membership|platform access|dostep do platformy/.test(s))return false;
+ return /(?:^|\b)(shipping|postage|parcel delivery|courier delivery|order fulfilment|fulfillment per order|transaction fee|marketplace commission|payment processing|wysylka|przesylka|kurier|pakowanie|prowizja od sprzedazy|oplata za transakcje)(?:\b|$)/.test(s);
+}
+export function auditFinanceCosts(base){
+ const issues=[];
+ const add=(code,message)=>issues.push({code,message});
+ const streams=Array.isArray(base?.streams)&&base.streams.length>1?base.streams:[{name:String(base?.unit||'Sales'),unitCost:base?.unitCost,unitCostBreakdown:base?.unitCostBreakdown,initialUnits:base?.initialUnits}];
+ const suspicious=list(base?.fixed).filter(r=>likelyPerOrderFixed(r.name));
+ if(suspicious.length)add('VARIABLE_COST_IN_FIXED','Per-order charges appear in monthly fixed costs: '+suspicious.map(x=>x.name).join(', ')+'. Confirm a per-sale rate and move them into the variable cost breakdown. Do not silently add an extra variable charge.');
+ for(const row of streams){
+  if(!row.unitCostBreakdown)add('COST_BREAKDOWN_MISSING','The variable cost for '+row.name+' is not itemised into purchase, shipping, fees, packaging and other direct costs.');
+ }
+ const inventory=base?.inventory;
+ if(inventory){
+  const initialCost=Number(inventory.initialStockCost);
+  const units=Number(inventory.initialUnits);
+  const applies=Array.isArray(inventory.streamNames)?streams.filter(x=>inventory.streamNames.includes(x.name)):streams;
+  if(!Number.isInteger(units)||units<=0)add('STOCK_UNIT_COUNT_MISSING','Initial inventory has a price but no confirmed number of units. It is not possible to compare first-batch price with per-unit purchase cost.');
+  else if(applies.length!==1)add('STOCK_MULTIPLE_STREAMS','Initial inventory spans multiple revenue streams: allocate the quantities and purchase costs separately before asserting a unit-cost match.');
+  else {
+   const stream=applies[0];
+   const perStock=money(initialCost/units);
+   const current=stream.unitCostBreakdown?Number(stream.unitCostBreakdown.purchase):Number(stream.unitCost)*Number(inventory.variableCostShare);
+   if(!Number.isFinite(current)||current<0)add('STOCK_UNIT_COST_UNKNOWN','The purchase portion of variable unit cost is not identifiable.');
+   else if(Math.abs(perStock-current)>Math.max(.05,.05*Math.max(perStock,current))){
+    const note=String(inventory.unitCostDifferenceExplanation||'').trim();
+    add(note?'STOCK_UNIT_COST_DIFFERENCE_EXPLAINED':'STOCK_UNIT_COST_MISMATCH',`Initial stock works out to ${perStock.toFixed(2)} per unit while assumed purchase cost is ${money(current).toFixed(2)} per unit. ${note?'Explanation supplied (not independently verified): '+note:'No explanation was provided; the figures must be reconciled before relying on the forecast.'}`);
+   }
+  }
+ }
+ return issues;
+}

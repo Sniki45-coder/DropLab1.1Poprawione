@@ -1,7 +1,7 @@
 {
   "name": "drop-lab-platform",
   "private": true,
-  "version": "0.5.25.9-launch-auto-recovery",
+  "version": "0.5.26.0-budget-finance-coherence",
   "type": "module",
   "engines": {
     "node": ">=22"

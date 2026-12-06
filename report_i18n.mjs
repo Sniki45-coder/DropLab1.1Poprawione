@@ -88,6 +88,9 @@ const entries = [
  ['Nieokreślono','Not specified'],['Brak adresu','No URL available'],
  ['Brak zapisanych odpowiedzi.','No saved answers.'],['DO ZWERYFIKOWANIA','REQUIRES VERIFICATION'],
  ['CO TO OZNACZA DLA TWOJEGO BIZNESU','WHAT THIS MEANS FOR YOUR BUSINESS'],
+ ['CO TO OZNACZA DLA TWOJEGO BIZNESU?','WHAT THIS MEANS FOR YOUR BUSINESS?'],
+ ['KLUCZOWY WNIOSEK Z ANALIZY','KEY FINDING FROM THE ANALYSIS'],
+ ['Harmonogram graficzny będzie dostępny po przygotowaniu tygodniowych działań.','A visual timeline will appear once the weekly tasks are prepared.'],
  ['Wniosek','Conclusion'],['Pierwszy krok','First step'],['Kierunek działania','Action direction'],
  ['Jak to zrobić','How to do it'],['Dlaczego','Why'],['Co potrzebne wcześniej','Prerequisites'],
  ['Oczekiwany rezultat','Expected outcome'],['Zależność','Dependency'],['Sposób weryfikacji','How to verify'],
@@ -505,7 +508,7 @@ entries.push(...[
  ]
 ]);
 const EXTRA_CHROME_TRANSLATIONS=[
- ['Etap','Stage'],['Kraj działalności (jeśli wskazano)','Country of operation (if specified)'],['Wydatki przed pierwszą sprzedażą','Expenses before the first sale'],
+ ['Etap','Stage'],['Krok','Step'],['Brak','None'],['Bez nowej publikacji','No new post'],['Koszt jednostkowy nie został rozbity na zakup, wysyłkę, prowizje, pakowanie i pozostałe wydatki.','The unit cost has not been itemised into purchase, shipping, fees, packaging and other direct costs.'],['Rozbicie kosztu zmiennego','Variable cost breakdown'],['Składnik kosztu','Cost component'],['Na sztukę','Per unit'],['Kraj działalności (jeśli wskazano)','Country of operation (if specified)'],['Wydatki przed pierwszą sprzedażą','Expenses before the first sale'],
  ['Sygnały rynku','Market signals'],['Konkurencja','Competition'],
  ['Brak ukończonego audytu.','No completed feasibility review.'],
  ['Wniosek będzie dostępny po ukończeniu etapu Reality Check.','A conclusion will appear after the Reality Check stage.'],

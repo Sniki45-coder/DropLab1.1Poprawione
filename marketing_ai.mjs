@@ -52,18 +52,18 @@ export function normalizeMarketingOutput(raw,context){
  if(vals.reduce((a,b)=>a+b,0)<=0)vals=[45,25,20,10];
  const sum=vals.reduce((a,b)=>a+b,0),shares=vals.map(n=>Math.round(n*100/sum));shares[3]+=100-shares.reduce((a,b)=>a+b,0);
  const budget=['Tworzenie treści','Relacje i kontakt','Strona i pomiary','Testowanie działań'].map((label,i)=>[label,shares[i]]);
- const calendar=[];const map=new Map(slots.map((slot,i)=>[slot.day,i]));const tasks=[...setup];
+ const calendar=[];const english=context?.language==='en';const map=new Map(slots.map((slot,i)=>[slot.day,i]));const tasks=[...setup];
  for(let day=1;day<=30;day++){
   if(map.has(day)){
    const index=map.get(day),slot=slots[index];
-   calendar.push({day,kind:'publication',title:slot.topic,detail:`${slot.timingReason}\nPrzygotuj ${slot.contentType} w kanale ${slot.channel}. ${slot.visual}`,time:slot.time,channel:slot.channel,slotIndex:index});
+   calendar.push({day,kind:'publication',title:slot.topic,detail:`${slot.timingReason}\n${english?'Prepare':'Przygotuj'} ${slot.contentType} ${english?'for':'w kanale'} ${slot.channel}. ${slot.visual}`,time:slot.time,channel:slot.channel,slotIndex:index});
   }else{
    const task=tasks.shift();
-   if(task)calendar.push({day,kind:'preparation',title:task,detail:'To zadanie wykonaj tylko raz. Potwierdź rzeczywiste wykonanie i zapisz ewentualne wnioski.',slotIndex:null});
-   else calendar.push({day,kind:'rest',title:'Bez nowej publikacji',detail:'Nie zaplanowano dodatkowego zadania. Ten dzień może pozostać wolny od działań marketingowych; monitorowanie reakcji jest opcjonalne.',slotIndex:null});
+   if(task)calendar.push({day,kind:'preparation',title:task,detail:english?'Complete this setup task once. Confirm it has actually been completed before treating it as finished.':'To zadanie wykonaj tylko raz. Potwierdź rzeczywiste wykonanie i zapisz ewentualne wnioski.',slotIndex:null});
+   else calendar.push({day,kind:'rest',title:english?'No new post':'Bez nowej publikacji',detail:english?'No additional task is scheduled. You may leave this day free of marketing work; monitoring responses is optional.':'Nie zaplanowano dodatkowego zadania. Ten dzień może pozostać wolny od działań marketingowych; monitorowanie reakcji jest opcjonalne.',slotIndex:null});
   }
  }
- return {version:3,scheduleReason,createdAt:new Date().toISOString(),mode:'gemini',industry:clamp(context.answers.find(a=>a.question.toLowerCase().includes('branż'))?.answer,100),name:context.brand.name,offer:context.product.name,audience:clamp(context.market.audience||context.answers.find(a=>a.question.toLowerCase().includes('odbiorc'))?.answer||'Do ustalenia',240),marketRegion:context.market.region||'Do ustalenia',channels,slots,calendar,setup,assumptions,campaigns,budget,acquisition:required(raw.acquisition,'acquisition',75,1500)};
+ return {version:3,scheduleReason,createdAt:new Date().toISOString(),mode:'gemini',industry:clamp(context.answers.find(a=>a.question.toLowerCase().includes('branż'))?.answer,100),name:context.brand.name,offer:context.product.name,audience:clamp(context.market.audience||context.answers.find(a=>a.question.toLowerCase().includes('odbiorc'))?.answer||(english?'To be determined':'Do ustalenia'),240),marketRegion:context.market.region||(english?'To be determined':'Do ustalenia'),channels,slots,calendar,setup,assumptions,campaigns,budget,acquisition:required(raw.acquisition,'acquisition',75,1500)};
 }
 /** Minimal repair for stage 06: only undersized script fields, never the full plan.
  * We keep channels, schedule, campaigns and all valid slots byte-for-byte unchanged.
