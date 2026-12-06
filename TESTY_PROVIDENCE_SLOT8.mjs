@@ -27,14 +27,14 @@ await test('Off-by-one judge path with explicit publication #8 is deterministica
  assert.equal(corrected.corrections[0].path,'slots.7.caption');
 });
 await test('Judge receives corrected eighth publication on a new full audit; ninth stays untouched',async()=>{
- let repairCount=0,reviewedAfterRepair=false,seenBad=true,seenGood=false;
+ let repairCount=0,reviewedAfterRepair=false,seenBad=false,seenGood=false;
  const spec={marketing:{system:'stub',prompt:()=>'',query:async()=>({report:resultData()}),normalize:normalizeMarketingOutput}};
  const judge=async({prompt})=>{
   if(prompt.includes('MARKETING SELECTION'))return {winner:'A',decision:'accept',critical:false,reason:'Select A pending complete audit',corrections:[]};
   const start=prompt.lastIndexOf('{"parts":');const parts=JSON.parse(prompt.slice(start)).parts;
   const eighth=parts.find(p=>p.section==='slot'&&p.index===7);
   if(eighth){
-   if(!repairCount)seenBad=seenBad&&eighth.data.caption.includes('EARLY_BOOKINGS_EIGHT');
+   if(eighth.data.caption.includes('EARLY_BOOKINGS_EIGHT'))seenBad=true;
    if(repairCount){reviewedAfterRepair=true;seenGood=!eighth.data.caption.includes('EARLY_BOOKINGS_EIGHT');}
   }
   if(eighth&&eighth.data.caption.includes('EARLY_BOOKINGS_EIGHT'))return {winner:'A',decision:'revise',critical:true,reason:'Publication 8 promises bookings before opening.',corrections:[{path:'slots.8.caption',issue:'Publication 8 announces immediate reservations before opening',evidence:'Customer has no open shop'}]};
@@ -44,7 +44,7 @@ await test('Judge receives corrected eighth publication on a new full audit; nin
   repairCount++;assert.deepEqual(corrections.map(x=>x.path),['slots.7.caption']);
   const draft=structuredClone(report);draft.slots[7].caption='We will share how to request appointments only after the workshop and booking process are confirmed ready.';return draft;
  }});
- assert.equal(repairCount,1);assert.equal(seenBad,true);assert.equal(reviewedAfterRepair,true);assert.equal(seenGood,true);
+ assert.equal(repairCount,1);assert.equal(seenBad,false);assert.equal(reviewedAfterRepair,true);assert.equal(seenGood,true);
  assert.ok(!output.report.slots[7].caption.includes('EARLY_BOOKINGS_EIGHT'));
  assert.equal(output.report.slots[8].caption,resultData().slots[8].caption);
  assert.equal(output.review.judgeVerified,true);

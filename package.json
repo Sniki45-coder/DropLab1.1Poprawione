@@ -1,7 +1,7 @@
 {
   "name": "drop-lab-platform",
   "private": true,
-  "version": "0.5.26.11-marketing-slot-review-recovery",
+  "version": "0.5.26.12-prejudge-marketing",
   "type": "module",
   "engines": {
     "node": ">=22"
@@ -23,10 +23,11 @@
     "test:judge01": "node TESTY_JUDGE_01.mjs",
     "test:minneapolis": "node TESTY_MARKETING_CAPTION_REPAIR.mjs",
     "test:judge02": "node TESTY_JUDGE_02.mjs",
-    "test:current": "node TESTY_JUDGE_01.mjs && node TESTY_JUDGE_02.mjs && node TESTY_MARKETING_CAPTION_REPAIR.mjs && node TESTY_BROWSER_MODULES.mjs && node TESTY_PROVIDENCE_413.mjs && node TESTY_PROVIDENCE_BATCHED_REVISIONS.mjs && node TESTY_PROVIDENCE_429.mjs && node TESTY_PROVIDENCE_SLOT8.mjs",
+    "test:current": "node TESTY_JUDGE_01.mjs && node TESTY_JUDGE_02.mjs && node TESTY_MARKETING_CAPTION_REPAIR.mjs && node TESTY_BROWSER_MODULES.mjs && node TESTY_PROVIDENCE_413.mjs && node TESTY_PROVIDENCE_BATCHED_REVISIONS.mjs && node TESTY_PROVIDENCE_429.mjs && node TESTY_PROVIDENCE_SLOT8.mjs && node TESTY_PREJUDGE_MARKETING.mjs",
     "test:providence": "node TESTY_PROVIDENCE_413.mjs",
     "test:providence-revisions": "node TESTY_PROVIDENCE_BATCHED_REVISIONS.mjs",
     "test:providence-rate-limit": "node TESTY_PROVIDENCE_429.mjs",
-    "test:providence-slot8": "node TESTY_PROVIDENCE_SLOT8.mjs"
+    "test:providence-slot8": "node TESTY_PROVIDENCE_SLOT8.mjs",
+    "test:prejudge": "node TESTY_PREJUDGE_MARKETING.mjs"
   }
 }

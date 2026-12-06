@@ -5,6 +5,7 @@ import {withFactLedger,enforceStageIntegrity,correctRealityClassification} from 
 import {enforceRealityFinance} from './finance_semantics.mjs';
 import {marketingSelectionPrompt,marketingAuditPrompts,reconcileMarketingPacketCorrections} from './marketing_judge_packets.mjs';
 import {marketingCorrectionBatches,marketingCorrectionPrompt,assertCompleteMarketingPatches,mergeMarketingCorrections} from './marketing_revision_batches.mjs';
+import {auditMarketingPrejudge,assertMarketingPrejudgeClear} from './marketing_prejudge.mjs';
 import {logRateEvent,responseRetryAfterMs} from './provider_rate_control.mjs';
 /** DROP LAB TEST 2.0. Independent candidate generation, validation, judge. No hidden model downgrade. */
 import {MARKETING_SYSTEM,marketingPrompt,normalizeMarketingOutput,queryMarketingGemini,repairMarketingScripts} from './marketing_ai.mjs';
@@ -309,7 +310,7 @@ export async function compareStage({stage,context,apiKey,primaryModel,secondaryM
  }
  const [a,b]=await Promise.allSettled([generate('A'),generate('B')]);
  let A=a.status==='fulfilled'?a.value:null,B=b.status==='fulfilled'?b.value:null;
- const providerA=primaryModel,providerB=openRouterKey&&openRouterModel?`openrouter:${openRouterModel}`:(secondaryModel||primaryModel);
+ let providerA=primaryModel;const providerB=openRouterKey&&openRouterModel?`openrouter:${openRouterModel}`:(secondaryModel||primaryModel);
  if(!A&&!B&&stage==='launch'){
   // B019: one automatic bounded rescue when the AI supplied invalid JSON and
   // the paid fallback failed (e.g. HTTP 402). No client retry required.
@@ -343,7 +344,7 @@ export async function compareStage({stage,context,apiKey,primaryModel,secondaryM
  // Stages 06/07 accept a single fully validated result if the second provider
  // is unavailable. Never regenerate valid financial assumptions just to duplicate
  // the full stage: a fresh result can introduce unrelated schema errors.
- if(!A){A=B;B=['marketing','finance'].includes(stage)?null:await generate('B',true).catch(()=>null);}
+ if(!A){A=B;providerA=providerB;B=['marketing','finance'].includes(stage)?null:await generate('B',true).catch(()=>null);}
  else if(!B){B=['marketing','finance'].includes(stage)?null:await generate('A',true).catch(()=>null);}
  const judge=judgeOverride|| (async({model,prompt,system})=>{
   if(stage==='marketing')console.info('[DROP LAB judge payload] stage=marketing provider='+judgeProvider+' bytes='+Buffer.byteLength(String(prompt),'utf8')+' systemBytes='+Buffer.byteLength(String(system),'utf8'));
@@ -462,6 +463,53 @@ export async function compareStage({stage,context,apiKey,primaryModel,secondaryM
   const checked=spec?.normalize?spec.normalize(patched.report,context):patched.report;
   return enforceStageIntegrity(stage,stage==='marketing'?conditionaliseMarketingClaims(checked,context):checked,context);
  }
+ // v5.26.12: a cheap deterministic check BEFORE spending calls on the
+ // independent judge. Fix unsafe lifecycle/booking/partner claims using the
+ // existing scoped, transactional correction batches. The judge still reviews
+ // ALL content after preflight; this is not a substitute for its approval.
+ const preJudgeActions=[];
+ async function preJudgeMarketing(initial,label){
+  if(stage!=='marketing'||!initial)return initial;
+  let candidate=initial;
+  for(let round=0;round<2;round++){
+   const check=auditMarketingPrejudge(candidate,context);
+   if(!check.findings.length){
+    console.info('[DROP LAB pre-judge] candidate='+label+' cleared; forwarded to independent judge if selected.');
+    return candidate;
+   }
+   preJudgeActions.push({candidate:label,round:round+1,fields:check.findings.length,paths:check.findings.map(x=>x.path).slice(0,20)});
+   console.info('[DROP LAB pre-judge] candidate='+label+' round='+(round+1)+' flaggedFields='+check.findings.length+' firstPath='+check.findings[0].path);
+   // Each correction is scoped to an existing text field. No changed numbers,
+   // days, capacity or confirmed facts are allowed by the patch gate.
+   candidate=await correctCandidate(candidate,check.findings);
+  }
+  assertMarketingPrejudgeClear(candidate,context);
+  return candidate;
+ }
+ if(stage==='marketing'){
+  // Two identical drafts cannot improve selection quality. Avoid charging
+  // twice for the same pre-judge repairs (metadata is not proposal content).
+  if(A&&B){
+   const comparable=x=>JSON.stringify(Object.fromEntries(Object.entries(x).filter(([k])=>!['createdAt','mode','version'].includes(k))));
+   if(comparable(A)===comparable(B)){
+    console.info('[DROP LAB pre-judge] duplicate marketing candidates; auditing one complete candidate.');
+    B=null;
+   }
+  }
+  const preflight=[];
+  for(const [label,candidate] of [['A',A],['B',B]]){
+   if(!candidate){preflight.push(null);continue;}
+   try{preflight.push(await preJudgeMarketing(candidate,label));}
+   catch(error){
+    console.warn('[DROP LAB pre-judge] candidate='+label+' not approved; remaining validated candidate may continue:',briefFailure(error));
+    preflight.push(null);
+   }
+  }
+  [A,B]=preflight;
+  if(!A&&!B)throw Error('Pre-Judge Validation: both marketing candidates contain unresolved unconfirmed claims or failed internal correction. Existing stages remain saved.');
+  // The selection prompt requires its first candidate in position A.
+  if(!A){A=B;providerA=providerB;B=null;}
+ }
  let latest=await chooseWinner({stage,context,A,B,judge,judgeModel,modelName:primaryModel,judgeProvider});
  let selected=latest.winner==='B'&&B?B:A;
  let unresolvedCritical=latest.judgeVerified&&latest.critical&&latest.decision!=='accept';
@@ -472,7 +520,7 @@ export async function compareStage({stage,context,apiKey,primaryModel,secondaryM
   try{
    const revised=await correctCandidate(selected,latest.corrections.length?latest.corrections:[{path:'summary',issue:latest.reason,evidence:'judge'}]);
    // Never silently promote a new numeric financial scenario without validation.
-   selected=revised;
+   selected=stage==='marketing'?await preJudgeMarketing(revised,'post-judge-'+(attempt+1)):revised;
    actions.push({iteration:attempt+1,paths:latest.corrections.map(x=>x.path),count:latest.corrections.length,result:'corrected'});
    latest=await chooseWinner({stage,context,A:selected,B:null,judge,judgeModel,modelName:primaryModel,judgeProvider});
    unresolvedCritical=unresolvedCritical&&!(latest.judgeVerified&&latest.decision==='accept');
@@ -483,10 +531,11 @@ export async function compareStage({stage,context,apiKey,primaryModel,secondaryM
    if(/HTTP\s*(?:401|402|403|429)|quota|brak środków|limit zapytań/i.test(String(error?.message||error)))break;
   }
  }
+ if(stage==='marketing')assertMarketingPrejudgeClear(selected,context);
  if(!latest.judgeVerified)throw Error('Independent judge unavailable at '+stage+'. Previously saved stages are unchanged. '+String(latest.reason||'Unknown provider error').slice(0,200));
  if(latest.decision!=='accept'||latest.critical)throw Error('Independent review did not approve the stage. Revisions must be resolved internally before proceeding: '+briefFailure(latest.reason));
  // A failed independent assessment is not represented as a successful review.
  const accepted=latest.judgeVerified&&latest.decision==='accept'&&!latest.critical;
- return{report:selected,review:{mode:accepted?(B?'compared_and_reviewed':'single_independently_reviewed'):(latest.judgeVerified?'review_unresolved':B?'candidates_only':'single'),winner:latest.winner,judgeVerified:accepted,judgeProvider:latest.judgeProvider,reason:latest.reason,decision:latest.decision,corrections:actions,sourceVerification:'saved_excerpts_only_not_full_page_verification',sources:[providerA,providerB]}};
+ return{report:selected,review:{mode:accepted?(B?'compared_and_reviewed':'single_independently_reviewed'):(latest.judgeVerified?'review_unresolved':B?'candidates_only':'single'),winner:latest.winner,judgeVerified:accepted,judgeProvider:latest.judgeProvider,reason:latest.reason,decision:latest.decision,corrections:actions,preJudge:stage==='marketing'?{checked:true,repairRounds:preJudgeActions.length,findingsProcessed:preJudgeActions.reduce((n,x)=>n+x.fields,0),rounds:preJudgeActions}:undefined,sourceVerification:'saved_excerpts_only_not_full_page_verification',sources:[providerA,providerB]}};
 
 }

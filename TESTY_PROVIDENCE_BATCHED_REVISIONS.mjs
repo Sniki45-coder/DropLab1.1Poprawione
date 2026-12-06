@@ -56,8 +56,8 @@ await check('All three batches run BEFORE any independent re-review; entire plan
   for(const item of corrections){const index=Number(item.path.split('.')[1]);updated.slots[index].caption=goodCaption(index);}
   return updated;
  }});
- assert.equal(calls,3);assert.ok(trace.indexOf('PATCH')>0);assert.deepEqual(trace.slice(trace.indexOf('PATCH'),trace.indexOf('PATCH')+3),['PATCH','PATCH','PATCH']);assert.ok(trace.slice(trace.indexOf('PATCH')+3).every(x=>x==='JUDGE'));
- assert.equal(result.review.judgeVerified,true);assert.equal(result.review.corrections[0].count,9);
+ assert.equal(calls,3);assert.deepEqual(trace.slice(0,3),['PATCH','PATCH','PATCH']);assert.ok(trace.slice(3).length>=1&&trace.slice(3).every(x=>x==='JUDGE'));
+ assert.equal(result.review.judgeVerified,true);assert.equal(result.review.corrections.length,0); // pre-judge has already repaired all nine findings
  assert.ok(result.report.slots.slice(0,9).every((x,i)=>x.caption===goodCaption(i)));
  assert.equal(result.report.slots[9].caption,goodCaption(9));
  assert.deepEqual(result.report.budget.map(x=>x[1]),[38,27,25,10]);
@@ -95,8 +95,8 @@ await check('Primary Gemini HTTP 402 falls back to OpenRouter for exact marketin
 await check('A missing patch prevents re-review and cannot be accepted',async()=>{
  const trace=[];
  const fakeFetch=async()=>({ok:true,status:200,json:async()=>({candidates:[{content:{parts:[{text:'{"patches":[]}' }]}}]})});
- await assert.rejects(compareStage({stage:'marketing',context:ctx,apiKey:'fixture',primaryModel:'stub',reserve:()=>true,queryOverrides:specs(),judgeOverride:judgeWithNine(trace),fetchFn:fakeFetch,maxJudgeCorrections:1}),/did not approve/);
- assert.ok(trace.length>=1&&trace.every(x=>x==='JUDGE'));
+ await assert.rejects(compareStage({stage:'marketing',context:ctx,apiKey:'fixture',primaryModel:'stub',reserve:()=>true,queryOverrides:specs(),judgeOverride:judgeWithNine(trace),fetchFn:fakeFetch,maxJudgeCorrections:1}),/Pre-Judge Validation/);
+ assert.equal(trace.length,0); // fail closed BEFORE judge if mandatory pre-judge patch is missing
 });
 await check('A non-prose numeric correction requests producer regeneration, not text patching',async()=>{
  const structural=[{path:'slots.0.day',issue:'Move day after readiness',evidence:'Not operational'},
