@@ -36,7 +36,24 @@ export function extractHardConstraints(snapshot){
   }
  }
  const resourceExclusions=negative.filter((x,i,a)=>a.findIndex(y=>y.resource===x.resource)===i);
- return {version:1,excludedResources:resourceExclusions,clientStatements:rows.filter(([k])=>/budget|resources|assets|limit|constraint|scope|lokali|zasob|ogranicze/i.test(k)).slice(0,12).map(([key,value])=>({key,value:compact(value).slice(0,260)}))};
+ // Explicit business-model vetoes are distinct from resources not yet owned.
+ const prohibitions={
+  leasing:/\b(?:leasing|lease financing|leasingu)\b/i,
+  borrowing:/\b(?:loans?|borrowing|pozyczka|pozyczki|kredyt(?:u|y|ow)?|credit financing)\b/i,
+  dropshipping:/\bdropshipp?ing\b/i,
+  paid_ads:/\b(?:paid ads?|paid advertising|facebook ads|google ads|platn\w* reklam\w*|reklam\w* platn\w*)\b/i,
+  hiring:/\b(?:hiring|hire employees|zatrudnianie|zatrudniac pracownik|personel etatowy)\b/i
+ };
+ const bans=[];
+ for(const [id,value] of rows){
+  for(const sentence of String(value).split(/[;\n.!?]/).filter(Boolean)){
+   const folded=fold(sentence);
+   if(!/(?:nie chce|nie zamierzam|nie moge|bez|wykluczam|zakaz|dont want|don't want|do not want|will not|won't|no |without |must not|do not use|never use|exclude)/i.test(folded))continue;
+   for(const [option,re] of Object.entries(prohibitions))if(re.test(folded))bans.push({option,source:`answers.${id}`,quote:compact(sentence).slice(0,150)});
+  }
+ }
+ const forbiddenOptions=bans.filter((x,i,a)=>a.findIndex(y=>y.option===x.option)===i);
+ return {version:2,excludedResources:resourceExclusions,forbiddenOptions,clientStatements:rows.filter(([k])=>/budget|resources|assets|limit|constraint|scope|lokali|zasob|ogranicze/i.test(k)).slice(0,12).map(([key,value])=>({key,value:compact(value).slice(0,260)}))};
 }
 function flatten(x,out=[],depth=0){
  if(depth>7||out.length>350)return out;
@@ -57,6 +74,17 @@ export function auditHardConstraints(output,constraints){
    if(!re.test(s))continue;
    const affirm=/(?:\bposiadam\w*\b|\bposiadamy\w*\b|\bmasz\b|\bma juz\b|\bnasz\w*\b|\bwlasn\w*\b|\bwe (?:have|own|already have|already own)\b|\byou (?:have|own|already have|already own)\b|\bour\b|\balready owned\b|\bexisting\b)/;
    if(affirm.test(s)&&!/\b(?:nie|not|no|without|brak|bez)\b/.test(s))issues.push({code:'hard_constraint_resource',resource:ex.resource,source:ex.source,message:`AI presented ${ex.resource} as already owned despite explicit client constraint.`});
+  }
+ }
+ for(const ban of constraints?.forbiddenOptions||[]){
+  const re={leasing:/\b(?:leasing|lease financing)\b/i,borrowing:/\b(?:loan|borrow|credit financing|pozyczk|kredyt)\w*/i,dropshipping:/\bdropshipp?ing\b/i,paid_ads:/\b(?:paid ads?|paid advertising|facebook ads|google ads|platn\w* reklam\w*|reklam\w* platn\w*)\b/i,hiring:/\b(?:hire employees|hiring staff|zatrudni\w* pracownik|zatrudnianie)\b/i}[ban.option];
+  if(!re)continue;
+  for(const line of flatten(output,[]).slice(0,240)){
+   const text=fold(line);
+   if(!re.test(text)||/(?:\bno\b|\bnot\b|\bwithout\b|\bavoid\b|\bnever\b|\bnie\b|\bbez\b|\bwyklucz\w*|\bzakaz\b|\bdo not\b|\bdont\b|\bdon't\b|\bunless approved\b|\btylko po potwierdzeniu\b)/.test(text))continue;
+   if(/(?:\buse\b|\bstart\b|\bimplement\b|\blaunch\b|\bapply for\b|\bwe will\b|\bshould\b|\bneed to\b|\buzyskaj\b|\bwdroz\b|\bskorzystaj\b|\buruchom\b|\bzalecam\b|\bproponuje\b)/.test(text)){
+    issues.push({code:'hard_constraint_forbidden_option',option:ban.option,source:ban.source,message:`AI recommends a forbidden option (${ban.option}) against explicit client instruction.`});break;
+   }
   }
  }
  return issues.slice(0,12);

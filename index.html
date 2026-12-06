@@ -2833,7 +2833,7 @@ async function fpGenerateAI(run){
  $('#fp-error').hidden=true;$('#fp-output').hidden=true;$('#fp-loading').hidden=false;
  $('#fp-loading-title').textContent='DROP LAB analizuje założenia finansowe…';$('#fp-loading-text').textContent='Gemini dobiera koszty i prognozę sprzedaży do biznesu. Obliczenia i wykresy wykona sam DROP LAB.';$('#fp-loading-bar').style.width='21%';
  try{
-  const response=await fetch('/api/finance/generate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(fpContext()),signal:AbortSignal.timeout(240000)});
+  const response=await fetch('/api/finance/generate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(fpContext()),signal:AbortSignal.timeout(420000)});
   const output=await response.json().catch(()=>({}));if(!response.ok)throw Error(output.error||'Brak założeń finansowych z serwera.');
   if(!output.report||output.report.version<2||!output.report.base||!output.report.scenarioFactors)throw Error('Otrzymane założenia są niekompletne.');
   if(fp!==fpFingerprint())throw Error('Dane projektu zmieniły się podczas obliczania. Wróć do etapu 07, aby wykonać aktualną analizę.');
@@ -3268,7 +3268,7 @@ async function autoPost(url,context){
  for(let attempt=0;attempt<(mayRetry?2:1);attempt++){
   let status=0;
   try{
-   const response=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(context),signal:AbortSignal.timeout(240000)});
+   const response=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(context),signal:AbortSignal.timeout(420000)});
    status=response.status;
    const result=await response.json().catch(()=>({}));
    if(!response.ok)throw Error(result.error||'Serwer nie zwrócił poprawnego wyniku.');

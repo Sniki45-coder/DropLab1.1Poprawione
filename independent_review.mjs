@@ -1,0 +1,100 @@
+/** DROP LAB v5.26.4 — bounded, source-aware independent judge input.
+ * This module NEVER fetches a source, treats a snippet as verified evidence,
+ * or promotes an AI suggestion to a confirmed client fact.
+ */
+const compact=(v,max=700)=>String(v??'').replace(/[\u0000-\u001f]/g,' ').replace(/\s+/g,' ').trim().slice(0,max);
+const tokens=text=>new Set(compact(text,1600).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().split(/[^a-z0-9]+/).filter(w=>w.length>=5&&!/^(these|their|which|about|would|could|after|before|business|company|market|customers|source|price|costs|cena|koszt|firma|rynek)$/.test(w)));
+function urlOf(value){const s=typeof value==='string'?value:value?.uri||value?.url||'';return /^https?:\/\//i.test(String(s))?String(s).slice(0,400):'';}
+export function extractSourceEvidence(snapshot){
+ const m=snapshot?.marketIntelligence||snapshot?.market||{};
+ const analysis=m.analysis||m;
+ const rows=analysis.sources||m.sources||[];
+ const refs=analysis.claimReferences||m.claimReferences||[];
+ return {sources:(Array.isArray(rows)?rows:[]).slice(0,10).map((s,i)=>({id:`S${i+1}`,title:compact(s?.title,150),url:urlOf(s?.url||s?.uri),excerpt:compact(s?.snippet||s?.excerpt||s?.content,950)})).filter(s=>s.url&&s.title),claims:(Array.isArray(refs)?refs:[]).slice(0,16).map((r,i)=>({id:`C${i+1}`,claim:compact(r?.claim,420),sourceUrl:urlOf(r?.sourceUrl||r?.url),title:compact(r?.sourceTitle,140)})).filter(r=>r.claim)};
+}
+function snapshotFacts(context){
+ const memo=context?.__dlProjectMemory||{};
+ const rows=(Array.isArray(memo.entries)?memo.entries:[]).filter(r=>['client_fact','accepted_plan','calculated_estimate','research_hypothesis'].includes(r.kind));
+ return rows.slice(0,48).map(x=>({kind:x.kind,source:compact(x.source,110),statement:compact(x.value,340)}));
+}
+export function checkSourceClaims(evidence){
+ const sources=evidence?.sources||[],claims=evidence?.claims||[],byURL=new Map(sources.map(x=>[x.url.replace(/\/$/,''),x]));
+ return claims.map(c=>{
+  const src=byURL.get((c.sourceUrl||'').replace(/\/$/,''));
+  if(!src)return{id:c.id,status:'no_matching_source',claim:c.claim};
+  const a=tokens(c.claim),b=tokens(src.title+' '+src.excerpt),overlap=[...a].filter(x=>b.has(x)).length;
+  // Currency values and exact numbers cannot be proven by topical similarity.
+  const amounts=t=>[...compact(t,1800).matchAll(/(?:[£€$]\s*\d[\d,.]*|\b\d[\d,.]*\s*(?:GBP|USD|PLN|EUR|%|zł)\b)/gi)].map(m=>{
+   const raw=m[0].replace(/\s+/g,'').toUpperCase();
+   const match=raw.match(/^([£€$])([\d,.]+)$/)||raw.match(/^([\d,.]+)(GBP|USD|PLN|EUR|%|ZŁ)$/);
+   if(!match)return raw;
+   const currency=Object.hasOwn({GBP:1,USD:1,PLN:1,EUR:1,'%':1},match[1])?match[1]:({'£':'GBP','€':'EUR','$':'USD','ZŁ':'PLN'}[match[1]]||match[2]);
+   const num=match[1]===currency?match[2]:match[2]?.match(/[\d,.]+/)?.[0]||match[1];
+   const numeric=String(num).replace(/,(?=\d{3}(?:\D|$))/g,'').replace(',','.');
+   return `${Number(numeric)}:${currency}`;
+  });
+  const missingNumbers=amounts(c.claim).filter(n=>!amounts(src.title+' '+src.excerpt).includes(n));
+  return{id:c.id,sourceId:src.id,status:missingNumbers.length?'number_not_in_excerpt':overlap<2?'weak_excerpt_match':'excerpt_topical_match_only',claim:c.claim};
+ });
+}
+export function buildJudgeEvidence(context){
+ const evidence=context?.__dlSourceEvidence||{sources:[],claims:[]};
+ const facts=snapshotFacts(context);
+ const answers=Array.isArray(context?.answers)?context.answers.slice(0,26).filter(x=>x?.answer).map((x,i)=>({source:x.question||`answer_${i}`,statement:compact(x.answer,340),status:x.status||'client_answer'})):[];
+ return {language:context?.language==='en'?'en':'pl',currency:context?.currency||context?.__dlProjectMemory?.financeBaseline?.currency||null,businessCountry:context?.businessCountry||null,
+  confirmedFacts:facts.filter(f=>f.kind==='client_fact'),approvedPlans:facts.filter(f=>f.kind==='accepted_plan'),estimates:facts.filter(f=>f.kind==='calculated_estimate'),founderAnswers:answers,
+  hardConstraints:context?.__dlHardConstraints||{},financeBaseline:context?.__dlProjectMemory?.financeBaseline||context?.finance?.base||null,
+  sourceExcerpts:(evidence.sources||[]).slice(0,8),claimChecks:checkSourceClaims(evidence).slice(0,14),
+  sourceLimitation:'Search snippets are untrusted excerpts, NOT independently checked full pages. A source supports a claim only if the specific evidence matches; missing evidence means UNVERIFIED, not necessarily false.'};
+}
+export function normaliseJudgeVerdict(raw,{single=false}={}){
+ if(!raw||typeof raw!=='object')throw Error('Missing independent review verdict.');
+ const winner=single?'A':(['A','B'].includes(raw.winner)?raw.winner:null);
+ if(!winner)throw Error('Independent review selected no valid candidate.');
+ let decision=String(raw.decision||'accept').toLowerCase();
+ if(!['accept','revise','reject'].includes(decision))throw Error('Invalid judge decision.');
+ const corrections=(Array.isArray(raw.corrections)?raw.corrections:[]).slice(0,7).map(c=>({path:compact(c?.path,110),issue:compact(c?.issue||c?.reason,310),evidence:compact(c?.evidence,180)})).filter(x=>x.path&&x.issue);
+ if(raw.critical===true&&decision==='accept')throw Error('Judge verdict contradictory: critical unresolved issue marked accepted.');
+ if(decision==='revise'&&!corrections.length)throw Error('Judge requested correction without a specific path/reason.');
+ return{winner,decision,corrections,reason:compact(raw.reason,300)||'Independent review completed.',critical:raw.critical===true};
+}
+const PROHIBITED=new Set(['__proto__','prototype','constructor']);
+const numericKey=/^(?:price|quantity|unitcost|startup|fixed|cashreserve|cost|amount|currency|growth|factors|initialunits|scenarios|capacitypermonth|serviceminutes)$/i;
+/** Judge-requested patching of prose only. Numeric financial changes require
+ * rerunning the deterministic calculator on newly validated assumptions. */
+export function applyJudgeTextPatches(report,patches,requested){
+ if(!report||typeof report!=='object'||!Array.isArray(patches)||patches.length<1||patches.length>8)throw Error('Invalid judge patch batch.');
+ const allowed=new Set((requested||[]).map(x=>String(x.path||'').replace(/\[(\d+)\]/g,'.$1')));
+ const result=structuredClone(report),changed=[];
+ for(const row of patches){
+  const path=String(row?.path||'').replace(/\[(\d+)\]/g,'.$1');
+  const keys=path.split('.');
+  if(!allowed.has(path)||keys.length<1||keys.length>7||keys.some(k=>!/^\w+$/.test(k)||PROHIBITED.has(k)||numericKey.test(k)))throw Error('Judge patch is outside an approved prose field: '+path);
+  let cur=result;for(const k of keys.slice(0,-1)){if(!cur||!Object.hasOwn(cur,k))throw Error('Unknown patch path: '+path);cur=cur[k];}
+  const k=keys.at(-1),old=cur?.[k],value=row?.value;
+  if(typeof old!=='string'||typeof value!=='string'||!value.trim()||value.length>Math.max(1800,old.length*3))throw Error('Judge patches must replace only existing text fields.');
+  cur[k]=value.trim();changed.push(path);
+ }
+ return {report:result,changed};
+}
+
+/** A draft advertisement must not masquerade as an established company.
+ * This deterministic safeguard only touches unverified, clearly factual
+ * marketing assertions. It does NOT censor conditional questions or hypotheticals.
+ */
+export function conditionaliseMarketingClaims(report,context){
+ if(!report||typeof report!=='object')return report;
+ const answers=Array.isArray(context?.answers)?context.answers.filter(x=>!/^(?:unknown|preliminary|to_be_determined|unconfirmed)$/i.test(x?.status||'')).map(x=>String(x?.answer||'')).join(' '):'';
+ const claimRe=/(?:\b(?:in stock now|available now|appointments? available now|slots available now|we (?:have|already) (?:served|completed|delivered)|we've (?:served|completed|delivered)|over\s+\d+\s+(?:orders|customers)|[1-5]-star reviews?|guaranteed results?|fully certified|officially certified)\b|\b(?:dost[eę]pn[ae] od r[eę]ki|mamy wolne terminy|zrealizowali[sś]my|obs[lł]u[zż]yli[sś]my\s+\d+|gwarantowan[yae] (?:efekt|wynik)|certyfikowan[yae])\b)/i;
+ const conditional=/(?:\b(?:only if|once verified|if confirmed|if available|subject to confirmation|when verified|do not publish until)\b|\b(?:pod warunkiem|jeśli potwierdz|po potwierdzeniu|nie publikuj zanim|gdy dost[eę]pn)\b)/i;
+ const src=structuredClone(report),language=context?.language==='en'?'en':'pl';
+ const note=language==='en'?'[Conditional draft — publish this claim only after verifying it; otherwise remove the claim.] ':'[Treść warunkowa — opublikuj to twierdzenie tylko po jego potwierdzeniu, w przeciwnym razie usuń je.] ';
+ const transform=(v)=>{
+  if(typeof v!=='string'||!claimRe.test(v)||conditional.test(v))return v;
+  if(claimRe.test(answers)&&answers.toLowerCase().includes(v.toLowerCase().slice(0,30)))return v;
+  return note+v;
+ };
+ for(const row of src.slots||[])for(const field of ['headline','caption','script','cta'])if(typeof row?.[field]==='string')row[field]=transform(row[field]);
+ for(const row of src.campaigns||[])for(const field of ['headline','copy'])if(typeof row?.[field]==='string')row[field]=transform(row[field]);
+ return src;
+}

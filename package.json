@@ -1,7 +1,7 @@
 {
   "name": "drop-lab-platform",
   "private": true,
-  "version": "0.5.26.3-finance-field-repair",
+  "version": "0.5.26.4-independent-review",
   "type": "module",
   "engines": {
     "node": ">=22"

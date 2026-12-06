@@ -86,10 +86,13 @@ const openRouterModel=process.env.OPENROUTER_MODEL||'';
 const judgeProvider=process.env.DROP_LAB_JUDGE_PROVIDER==='groq'?'groq':'gemini';
 const groqApiKey=process.env.GROQ_API_KEY||'';
 const groqJudgeModel=process.env.GROQ_JUDGE_MODEL||'openai/gpt-oss-120b';
-// Avoid hiding a third-party failure; explicit opt-in to Gemini backup only.
-const judgeGeminiFallback=process.env.DROP_LAB_JUDGE_GEMINI_FALLBACK==='1';
+// The judge should still review a single valid candidate when Groq is
+// unavailable; the owner explicitly accepts additional AI costs for review.
+// Setting DROP_LAB_JUDGE_GEMINI_FALLBACK=0 disables this extra provider.
+const judgeGeminiFallback=process.env.DROP_LAB_JUDGE_GEMINI_FALLBACK!=='0';
+const maxJudgeCorrections=Math.min(2,Math.max(0,Number(process.env.DROP_LAB_JUDGE_CORRECTIONS??2)||0));
 function reserveAiCall(){if(calls>=limit)return false;calls++;return true;}
-const compare=(stage,context)=>compareStage({stage,context,apiKey:key,primaryModel:model,secondaryModel,openRouterKey,openRouterModel,judgeModel,judgeProvider,groqApiKey,groqJudgeModel,judgeGeminiFallback,reserve:reserveAiCall,fetchFn:resilientGeminiFetch});
+const compare=(stage,context)=>compareStage({stage,context,apiKey:key,primaryModel:model,secondaryModel,openRouterKey,openRouterModel,judgeModel,judgeProvider,groqApiKey,groqJudgeModel,judgeGeminiFallback,maxJudgeCorrections,reserve:reserveAiCall,fetchFn:resilientGeminiFetch});
 const imagesEnabled=false;
 const imageCacheRoot=path.join(root,'generated');
 // A prepared PDF is served as a normal browser download, not a Blob URL click.
@@ -175,7 +178,7 @@ const server=http.createServer(async(req,res)=>{
       return json(res,200,auditCompletedProject(project));
     }
     if(req.method==='GET'&&url.pathname==='/api/status')
-      return json(res,200,{provider,active:provider==='gemini'&&!!key,model:provider==='gemini'?model:null,remainingCalls:Math.max(0,limit-calls),marketSearchEnabled:marketSearch,marketSearchProvider:marketSearch?marketSearchProvider:null,tavilySearchesRemaining:Math.max(0,tavilyLimit-tavilySearches),comparativeAI:true,judgeProvider,judgeConfigured:judgeProvider==='groq'?!!groqApiKey:!!key,judgeModel:judgeProvider==='groq'?groqJudgeModel:judgeModel,judgeGeminiFallback,secondaryProvider:openRouterKey&&openRouterModel?'openrouter':'gemini',imagesEnabled,imageProvider:null,localOnly:!publicMode,directPdfEnabled,onlineTest:publicMode});
+      return json(res,200,{provider,active:provider==='gemini'&&!!key,model:provider==='gemini'?model:null,remainingCalls:Math.max(0,limit-calls),marketSearchEnabled:marketSearch,marketSearchProvider:marketSearch?marketSearchProvider:null,tavilySearchesRemaining:Math.max(0,tavilyLimit-tavilySearches),comparativeAI:true,judgeProvider,judgeConfigured:judgeProvider==='groq'?!!groqApiKey:!!key,judgeModel:judgeProvider==='groq'?groqJudgeModel:judgeModel,judgeGeminiFallback,judgeCorrections:maxJudgeCorrections,secondaryProvider:openRouterKey&&openRouterModel?'openrouter':'gemini',imagesEnabled,imageProvider:null,localOnly:!publicMode,directPdfEnabled,onlineTest:publicMode});
     if(req.method==='POST'&&url.pathname==='/api/report/pdf'){
       if(!directPdfEnabled)return json(res,503,{error:'Bezpośredni eksport PDF jest wyłączony na tym hostingu. Użyj Podglądu A4 i zapisu PDF w przeglądarce.'});
       const origin=req.headers.origin;
@@ -345,7 +348,7 @@ const server=http.createServer(async(req,res)=>{
     }
     if(req.method!=='GET')return json(res,405,{error:'Metoda niedozwolona.'});
     const requested=platform.enabled?(url.pathname==='/'?'/portal.html':url.pathname==='/studio'?'/index.html':url.pathname):(url.pathname==='/'?'/index.html':url.pathname);
-    if(!['/index.html','/portal.html','/portal.mjs','/studio_i18n.js','/capacity_engine.js','/constraints_policy.mjs','/report_i18n.mjs','/cloud_bridge.mjs','/snapshot_recovery.mjs','/currency_policy.mjs','/budget_policy.mjs','/report_reliability.mjs','/final_quality.mjs','/platform.css','/landing.css','/favicon.ico','/report_print.mjs','/project_memory.mjs','/assets/drop-lab-logo.png','/assets/drop-lab-mark.png','/assets/favicon.png','/assets/premium-architecture.png'].includes(requested)){return json(res,404,{error:'Nie znaleziono.'});}
+    if(!['/index.html','/portal.html','/portal.mjs','/studio_i18n.js','/capacity_engine.js','/constraints_policy.mjs','/report_i18n.mjs','/cloud_bridge.mjs','/snapshot_recovery.mjs','/currency_policy.mjs','/budget_policy.mjs','/report_reliability.mjs','/final_quality.mjs','/platform.css','/landing.css','/favicon.ico','/report_print.mjs','/project_memory.mjs','/independent_review.mjs','/assets/drop-lab-logo.png','/assets/drop-lab-mark.png','/assets/favicon.png','/assets/premium-architecture.png'].includes(requested)){return json(res,404,{error:'Nie znaleziono.'});}
     const file=path.join(root,requested.slice(1));
     if(!fs.existsSync(file))return json(res,404,{error:'Plik nie istnieje.'});
     res.writeHead(200,{'Content-Type':requested.endsWith('.html')?'text/html; charset=utf-8':(/\.(?:mjs|js)$/.test(requested))?'text/javascript; charset=utf-8':requested.endsWith('.css')?'text/css; charset=utf-8':requested.endsWith('.png')?'image/png':'image/x-icon','X-Content-Type-Options':'nosniff','Cache-Control':'no-store','Referrer-Policy':'no-referrer'});
