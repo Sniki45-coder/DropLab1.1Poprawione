@@ -1538,7 +1538,7 @@ function canExtra(){const unusedOffline=[...blueprint(),...extraBank].filter(q=>
 async function generateAIQuestions(){
  ideaAiPending=true;ideaAiError='';render();
  try{
-  const r=await fetch('/api/idea/next',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({project:{questions:data.questions,answers:data.answers,aiTargetCount:data.aiTargetCount||20,language:projectLanguage(),budgetRequired:true}}),signal:AbortSignal.timeout(52000)});
+  const r=await fetch('/api/idea/next',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({project:{questions:data.questions,answers:data.answers,aiTargetCount:data.aiTargetCount||20,language:projectLanguage(),budgetRequired:true}}),signal:AbortSignal.timeout(420000)});
   const response=await r.json().catch(()=>({}));
   if(!r.ok)throw Error(response.error||'Błąd serwera AI');
   if(!Array.isArray(response.questions)||response.questions.length>3)throw Error('Nieprawidłowe pytania AI.');
@@ -1550,6 +1550,7 @@ async function generateAIQuestions(){
     ids.add(q.id);
     data.questions.push({...q,kind:'ai',status:'open'});
   }
+  if(response.review?.judgeVerified){data.ideaJudgeReviews=data.ideaJudgeReviews||[];data.ideaJudgeReviews.push({at:new Date().toISOString(),...response.review});data.ideaJudgeReviews=data.ideaJudgeReviews.slice(-40);}
   data.aiQuestionMode=response.mode;
   data.aiUnderstanding=typeof response.understandingScore==='number'?response.understandingScore:null;
   data.aiQuestionFinished=!response.questions.length && activeQuestions().length>=(data.aiTargetCount||20);
@@ -2035,7 +2036,7 @@ async function beginMarketAnalysis(){
   if(!response.ok)throw Error(payload.error||'DROP LAB nie mógł ukończyć analizy.');
   if(!payload.report?.research||!payload.report?.swot)throw Error('Nie udało się przygotować wszystkich wymaganych sekcji.');
   const stillCurrent=fingerprint===marketFingerprint();
-  m.analysis={fingerprint,generatedAt:new Date().toISOString(),mode:payload.mode,report:payload.report,sources:payload.sources||[],claimReferences:payload.claimReferences||[],marketDataVerified:false,searchUsed:!!payload.searchUsed};
+  m.analysis={fingerprint,generatedAt:new Date().toISOString(),mode:payload.mode,report:payload.report,sources:payload.sources||[],claimReferences:payload.claimReferences||[],marketDataVerified:false,searchUsed:!!payload.searchUsed,review:payload.review||null};
   m.approved=false;m.needsRefresh=!stillCurrent;m.visited=[];m.startedAt=new Date().toISOString();marketTab='research';
   trace('stage_2_gemini_generated',{sources:m.analysis.sources.length,search:m.analysis.searchUsed});persist();
   notify(stillCurrent?'Analiza DROP LAB jest gotowa. Sprawdź źródła i ograniczenia.':'Analiza gotowa, ale dane wejściowe zmieniły się — uruchom ją jeszcze raz.');
@@ -2152,7 +2153,7 @@ async function beginModelAI({silent=false}={}){
   if(!report||!['minimal','standard','ambitious'].includes(report.recommended)||!report.variants)throw Error('Serwer zwrócił niekompletne warianty modelu.');
   // Never silently mix an outdated AI result with new client decisions.
   const stillCurrent=fingerprint===modelSourceFingerprint();
-  current.generated=true;current.mode='gemini';current.aiVariants=report.variants;current.aiReason=report.reason;current.aiAssumptions=report.assumptions;
+  current.generated=true;current.mode='gemini';current.aiVariants=report.variants;current.aiReason=report.reason;current.aiAssumptions=report.assumptions;current.review=result.review||null;
   const selectedVariant=current.preferredVariant||report.recommended;
   current.selected=selectedVariant;current.aiRecommended=report.recommended;current.generatedAt=new Date().toISOString();current.sourceFingerprint=fingerprint;
   current.needsRefresh=!stillCurrent;current.approved=false;current.edited={};current.sections={};current.sources={};current.reviewNeeded=[];
@@ -2403,7 +2404,7 @@ async function beginProductAI(){
   const keep=p.generated?{at:new Date().toISOString(),variant:p.variant,draft:JSON.parse(JSON.stringify(p.draft))}:null;
   if(keep){p.previousDrafts=p.previousDrafts||[];p.previousDrafts.push(keep);p.previousDrafts=p.previousDrafts.slice(-8);}
   const chosen=p.scopeChosenByUser?p.variant:report.recommended;
-  p.mode='gemini';p.aiVariants=report.variants;p.aiRecommended=report.recommended;p.aiReason=report.reason;
+  p.mode='gemini';p.aiVariants=report.variants;p.aiRecommended=report.recommended;p.aiReason=report.reason;p.review=result.review||null;
   p.variantDrafts={};p.generated=true;p.approved=false;p.variant=chosen;
   p.draft=JSON.parse(JSON.stringify(report.variants[chosen]));p.edits={};p.tasks={};
   p.generatedAt=new Date().toISOString();p.sourceFingerprint=fingerprint;
@@ -2677,7 +2678,7 @@ async function beginBrandAI(){
   if(!r||!['luxe','clean','bold'].every(k=>r.directions?.[k]?.palette?.accent))throw Error('Niekompletna odpowiedź AI.');
   if(b.aiResult){b.aiHistory.push({at:new Date().toISOString(),report:b.aiResult});b.aiHistory=b.aiHistory.slice(-4);}
   const keepCustomTagline=!!b.customTagline;
-  b.aiResult=r;b.aiGeneratedAt=new Date().toISOString();b.sourceFingerprint=fp;b.approved=false;
+  b.aiResult=r;b.review=result.review||null;b.aiGeneratedAt=new Date().toISOString();b.sourceFingerprint=fp;b.approved=false;
   const chosen=r.recommended,d=r.directions[chosen];b.concept=chosen;b.accent=d.palette.accent;b.secondary=d.palette.secondary;b.surface=d.palette.surface;b.font=d.font;b.tone=d.tone;b.logoStyle=d.logoStyle;
   if(!keepCustomTagline)b.tagline=d.tagline;
   if(!b.customValues)b.values=d.values;
