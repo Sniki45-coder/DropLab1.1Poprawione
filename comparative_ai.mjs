@@ -204,7 +204,7 @@ export async function compareStage({stage,context,apiKey,primaryModel,secondaryM
   // Never repair figures by guessing/relabeling currency or altering a client's
   // confirmed inputs. API billing/auth/quota failures are not retried.
   const reason=String(a.reason?.message||a.reason||'');
-  if(!/\b(?:HTTP\s*)?(?:401|402|403|429)\b|\b(?:billing|credit|quota|limit zapytań|brak środków)\b/i.test(reason)){
+  if(!a.reason?.financePatchAttempted && !/\b(?:HTTP\s*)?(?:401|402|403|429)\b|\b(?:billing|credit|quota|limit zapytań|brak środków)\b/i.test(reason)){
    console.warn('[DROP LAB finance] Retrying invalid finance assumptions once:',briefFailure(a.reason));
    A=await generate('A',true,reason.slice(0,200)).catch(err=>{
     console.warn('[DROP LAB finance] Recovery failed:',briefFailure(err));
@@ -214,10 +214,11 @@ export async function compareStage({stage,context,apiKey,primaryModel,secondaryM
  }
  if(!A&&!B)throw Error(`Nie udało się zaakceptować odpowiedzi żadnego generatora. A (Gemini): ${briefFailure(a.reason)}; B (${openRouterKey&&openRouterModel?'OpenRouter':'Gemini'}): ${briefFailure(b.reason)}.`);
  // When A or B is unavailable, the available generator produces two results.
- // Stage 06 accepts one repaired and validated plan if the second provider fails.
- // Never discard good marketing work just to duplicate the complete strategy.
- if(!A){A=B;B=stage==='marketing'?null:await generate('B',true).catch(()=>null);}
- else if(!B){B=stage==='marketing'?null:await generate('A',true).catch(()=>null);}
+ // Stages 06/07 accept a single fully validated result if the second provider
+ // is unavailable. Never regenerate valid financial assumptions just to duplicate
+ // the full stage: a fresh result can introduce unrelated schema errors.
+ if(!A){A=B;B=['marketing','finance'].includes(stage)?null:await generate('B',true).catch(()=>null);}
+ else if(!B){B=['marketing','finance'].includes(stage)?null:await generate('A',true).catch(()=>null);}
  if(!B)return{report:A,review:{mode:'single',judgeVerified:false,judgeProvider:'none',reason:'Udało się uzyskać jedną poprawną propozycję. Druga próba była niedostępna.',sources:[providerA,providerB]}};
  const judge=async({model,prompt,system})=>{
   if(!reserve())throw Error('Limit zapytań — pominięto ocenę AI.');

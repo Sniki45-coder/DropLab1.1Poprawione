@@ -1,7 +1,7 @@
 {
   "name": "drop-lab-platform",
   "private": true,
-  "version": "0.5.26.2-finance-en-integrity",
+  "version": "0.5.26.3-finance-field-repair",
   "type": "module",
   "engines": {
     "node": ">=22"
