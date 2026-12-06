@@ -40,7 +40,7 @@ const AUDIT_RULES=[
  'An unpublished, unconfirmed venture must not claim to be open, have bookings, customers, partners, or guaranteed results.',
  'Check all copy, scripts, captions, CTA, campaigns, dates, source claims, capacity and confirmed client constraints.',
  'The schedule is relative to launch; no paid sales or bookings before the business is operational.',
- 'Cite original exact field paths: slots.4.caption, campaigns.1.copy, setup.2, etc; indices are global zero-based.',
+ 'Cite only the EXACT canonical fieldPath supplied in each content object; NEVER convert publication number to an array index yourself. Publication #8 is slots.7, NOT slots.8.',
  'If a significant issue exists use decision=revise, with precise corrections; reject if intrinsically unrepairable.',
  'Only accept if no material error is found in THIS part. Do not demand text or facts that are not established.',
  'Return only valid JSON with winner:"A", decision:accept|revise|reject, critical:boolean, reason:string, corrections:[{path,issue,evidence}].'
@@ -67,7 +67,7 @@ export function marketingAuditPrompts(context,report,{maxBytes=MAX_MARKETING_JUD
  const units=[
   {section:'strategy',data:{scheduleReason:report.scheduleReason,channels:report.channels,setup:report.setup,acquisition:report.acquisition,effort:report.effort,assumptions:report.assumptions}},
   ...(Array.isArray(report.campaigns)?report.campaigns:[]).map((c,i)=>({section:'campaign',index:i,data:c})),
-  ...(Array.isArray(report.slots)?report.slots:[]).map((s,i)=>({section:'slot',index:i,data:s}))
+  ...(Array.isArray(report.slots)?report.slots:[]).map((s,i)=>({section:'slot',index:i,publicationNumber:i+1,publicationId:`SLOT-${String(i+1).padStart(3,'0')}`,fieldPaths:Object.keys(s).filter(k=>typeof s[k]==='string').map(k=>`slots.${i}.${k}`),data:s}))
  ];
  const packets=[];let group=[];
  const render=list=>prefix+JSON.stringify({parts:list});
@@ -80,4 +80,48 @@ export function marketingAuditPrompts(context,report,{maxBytes=MAX_MARKETING_JUD
  if(group.length)packets.push(render(group));
  if(!packets.length)throw Error('Marketing judge received no content.');
  return packets;
+}
+
+/** Validate judge's exact paths against the content actually supplied in a
+ * marketing packet. This prevents a one-based "publication 8" from silently
+ * editing the 9th slot (zero-based slots.8). No arbitrary off-packet edits. */
+export function reconcileMarketingPacketCorrections(prompt,verdict,report){
+ const marker='"parts":';
+ const at=String(prompt).lastIndexOf(marker);
+ if(at<0)throw Error('Marketing audit packet missing content index.');
+ const payload=JSON.parse(String(prompt).slice(at-1));
+ const units=payload.parts||[];
+ const allowed=new Set();
+ for(const unit of units){
+  const prefix=unit.section==='slot'?`slots.${unit.index}`:unit.section==='campaign'?`campaigns.${unit.index}`:null;
+  if(prefix){for(const k of Object.keys(unit.data||{}))allowed.add(`${prefix}.${k}`);}
+  else if(unit.section==='strategy'){
+   for(const k of ['scheduleReason','acquisition','channels','setup','assumptions','effort'])allowed.add(k);
+   for(const [key,entries] of Object.entries({channels:unit.data?.channels,setup:unit.data?.setup,assumptions:unit.data?.assumptions})){
+    for(let i=0;i<(entries||[]).length;i++){
+     allowed.add(`${key}.${i}`);
+     if(entries[i]&&typeof entries[i]==='object')for(const field of Object.keys(entries[i]))allowed.add(`${key}.${i}.${field}`);
+    }
+   }
+  }
+ }
+ const repaired=[];
+ for(const row of verdict.corrections||[]){
+  let path=String(row.path||'').replace(/\[(\d+)\]/g,'.$1');
+  const ref=/(?:material|materia[lł]|publication|post|slot|item|publikacj[aię]|film(?:ik)?|reel|rolk[aei])\s*(?:nr\.?|no\.?|number|#)?\s*(\d{1,2})\b/i;
+  const match=ref.exec(`${row.issue||''} ${row.evidence||''}`);
+  const slotPath=/^slots\.(\d+)\.(\w+)$/.exec(path);
+  if(slotPath&&match){
+   const ordinal=Number(match[1]);
+   if(ordinal>=1&&ordinal<=(report?.slots?.length||0)&&Number(slotPath[1])!==ordinal-1){
+    const corrected=`slots.${ordinal-1}.${slotPath[2]}`;
+    if(!allowed.has(corrected))throw Error(`Marketing packet correction path contradicts publication #${ordinal}; re-review required.`);
+    console.warn('[DROP LAB marketing judge] canonicalized publication reference #'+ordinal+' to '+corrected);
+    path=corrected;
+   }
+  }
+  if(!allowed.has(path))throw Error('Marketing packet correction path not present in the audited packet: '+path);
+  repaired.push({...row,path});
+ }
+ return {...verdict,corrections:repaired};
 }

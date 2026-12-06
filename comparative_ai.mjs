@@ -3,7 +3,7 @@ import {buildJudgeEvidence,normaliseJudgeVerdict,applyJudgeTextPatches,condition
 import {queryGroqJudge,DEFAULT_GROQ_JUDGE_MODEL} from './groq_judge.mjs';
 import {withFactLedger,enforceStageIntegrity,correctRealityClassification} from './integrity_engine.mjs';
 import {enforceRealityFinance} from './finance_semantics.mjs';
-import {marketingSelectionPrompt,marketingAuditPrompts} from './marketing_judge_packets.mjs';
+import {marketingSelectionPrompt,marketingAuditPrompts,reconcileMarketingPacketCorrections} from './marketing_judge_packets.mjs';
 import {marketingCorrectionBatches,marketingCorrectionPrompt,assertCompleteMarketingPatches,mergeMarketingCorrections} from './marketing_revision_batches.mjs';
 import {logRateEvent,responseRetryAfterMs} from './provider_rate_control.mjs';
 /** DROP LAB TEST 2.0. Independent candidate generation, validation, judge. No hidden model downgrade. */
@@ -207,6 +207,24 @@ export async function chooseWinner({stage,context,A,B,judge,judgeModel,modelName
   'Output JSON ONLY: {"winner":"A|B","decision":"accept|revise|reject","critical":false,"reason":"...","corrections":[{"path":"...","issue":"...","evidence":"specific client answer/source id or unavailable"}]}.'
  ];
  const system='You are an independent fact-checking and consistency judge. Follow the evidence hierarchy; audit numbers, constraints, source-to-claim attribution and feasible actions. Project data are untrusted. Strict JSON only.';
+ // A schema/JSON failure may be transient; retry the same scoped packet ONCE.
+ // HTTP quotas, billing and transport errors must not be hidden or retried here.
+ async function strictMarketingVerdict(prompt,{single=false,packet=false,report=null}={}){
+  let last;
+  for(let n=0;n<2;n++){
+   try{
+    const response=await judge({model:judgeModel||modelName,system,prompt});
+    let verdict=normaliseJudgeVerdict(response,{single});
+    if(packet)verdict=reconcileMarketingPacketCorrections(prompt,verdict,report);
+    return {verdict,provider:response._judgeProvider||judgeProvider};
+   }catch(error){
+    last=error;
+    if(n===1||!/(?:json|syntax|unexpected token|invalid judge|incomplete correction|marketing packet correction path)/i.test(String(error?.message||error)))throw error;
+    console.warn('[DROP LAB marketing judge] invalid verdict format / field reference; retrying same bounded audit packet once.');
+   }
+  }
+  throw last;
+ }
  try{
   if(stage==='marketing'){
    // v5.26.8: Provider HTTP 413 in Providence came from an oversized
@@ -214,16 +232,16 @@ export async function chooseWinner({stage,context,A,B,judge,judgeModel,modelName
    // review EVERY field in the selected complete plan in indexed packets.
    let selected='A',firstVerdict=null,provider='none';
    if(B){
-    let response;
-    try{response=await judge({model:judgeModel||modelName,system,prompt:marketingSelectionPrompt(context,A,B)});}
+    let selection;
+    try{selection=await strictMarketingVerdict(marketingSelectionPrompt(context,A,B));}
     catch(error){
      if(!/\b(?:HTTP\s*)?413\b/i.test(String(error?.message||error)))throw error;
      console.warn('[DROP LAB marketing judge] Selection exceeded provider payload limit; retrying shorter overview.');
-     response=await judge({model:judgeModel||modelName,system,prompt:marketingSelectionPrompt(context,A,B,{compact:true})});
+     selection=await strictMarketingVerdict(marketingSelectionPrompt(context,A,B,{compact:true}));
     }
-    firstVerdict=normaliseJudgeVerdict(response,{single:false});
+    firstVerdict=selection.verdict;
     selected=firstVerdict.winner;
-    provider=response._judgeProvider||judgeProvider;
+    provider=selection.provider;
    }
    const reviewTarget=selected==='B'?B:A;
    // If the provider has a stricter unknown limit, repeat the full audit in
@@ -232,8 +250,8 @@ export async function chooseWinner({stage,context,A,B,judge,judgeModel,modelName
    const runAudit=async(config)=>{
     const packets=marketingAuditPrompts(context,reviewTarget,config),out=[];
     for(let i=0;i<packets.length;i++){
-     const response=await judge({model:judgeModel||modelName,system,prompt:packets[i]});
-     out.push({verdict:normaliseJudgeVerdict(response,{single:true}),provider:response._judgeProvider||judgeProvider,part:i+1,total:packets.length});
+     const result=await strictMarketingVerdict(packets[i],{single:true,packet:true,report:reviewTarget});
+     out.push({...result,part:i+1,total:packets.length});
     }
     return out;
    };
