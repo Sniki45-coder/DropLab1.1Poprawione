@@ -1,3 +1,4 @@
+import {extractHardConstraints,auditHardConstraints} from './constraints_policy.mjs';
 import {assertCurrencyMatchesBudget} from './currency_policy.mjs';
 import {auditReliability} from './report_reliability.mjs';
 /** DROP LAB v5.15 — deterministic final checks against SAVED values.
@@ -14,7 +15,7 @@ function total(items){if(!Array.isArray(items))return null;let s=0;for(const row
 export function auditScenarioCapacity(project){
  const plan=project?.financialPlanning?.plan||project?.finance?.plan||{};
  const scenarios=plan?.scenarios||{};
- const confirmed=project?.operationalCapacity||project?.businessModel?.capacity||{};
+ const confirmed=project?.operationalCapacity||project?.businessModel?.capacity||plan?.base?.confirmedCapacity||{};
  const hardLimit=confirmed?.status==='customer_confirmed'||confirmed?.source==='customer_confirmed'||confirmed?.confirmed===true;
  const capacity=Number.isFinite(Number(confirmed?.unitsPerMonth))&&Number(confirmed.unitsPerMonth)>0?Number(confirmed.unitsPerMonth):
   Number.isFinite(Number(plan.base?.capacityPerMonth))&&Number(plan.base.capacityPerMonth)>0?Number(plan.base.capacityPerMonth):null;
@@ -24,7 +25,20 @@ export function auditScenarioCapacity(project){
   const values=rows.map((r,i)=>({month:Number(r.month)||i+1,units:n(r.units)}));
   if(values.some(v=>v.units===null)){issues.push(issue('B_capacity_missing_units','warning',`scenarios.${name}.monthly`,'Sales volume cannot be checked: this scenario has no numerical unit counts.'));continue;}
   const max=values.reduce((a,b)=>a.units>b.units?a:b);
-  if(capacity===null){issues.push(issue('B_capacity_unverified','warning',`scenarios.${name}.monthly`,`Peak demand in ${name}: ${max.units} units/month (month ${max.month}). Verified maximum capacity is missing; check available staff hours, equipment and service time.`));continue;}
+  if(capacity===null){
+   const timeCap=Number(confirmed.minutesPerMonth)||Number(confirmed.staffHoursPerMonth)*60;
+   if(hardLimit&&timeCap>0){
+    const base=plan.base||{};
+    for(const row of rows){
+     const lines=row.streams||[],allKnown=lines.length&&lines.every((line,i)=>Number((base.streams||[])[i]?.serviceMinutes||base.serviceMinutes)>0);
+     if(!allKnown){issues.push(issue('B_capacity_service_time_unknown','warning',`scenarios.${name}.monthly`,`Cannot validate confirmed hours for ${name}; service time per revenue stream is incomplete.`));break;}
+     const minutes=lines.reduce((sum,line,i)=>sum+line.units*Number((base.streams||[])[i]?.serviceMinutes||base.serviceMinutes),0);
+     if(minutes>timeCap+1e-8)issues.push(issue('B_capacity_hours_exceeded','blocking',`scenarios.${name}.monthly[${row.month}]`,`Required ${minutes} minutes exceeds available ${timeCap} minutes.`));
+    }
+    continue;
+   }
+   issues.push(issue('B_capacity_unverified','warning',`scenarios.${name}.monthly`,`Peak demand in ${name}: ${max.units} units/month (month ${max.month}). Verified maximum capacity is missing; check available staff hours, equipment and service time.`));continue;
+  }
   const breaches=values.filter(x=>x.units>capacity);
   if(breaches.length)issues.push(issue('B_capacity_exceeded',hardLimit?'blocking':'warning',`scenarios.${name}.monthly`,`Declared capacity ${capacity} units/month is exceeded in ${name} (${breaches.length} months; peak ${max.units} in month ${max.month}).`));
  }
@@ -118,7 +132,43 @@ export function auditFinancialCoverage(project){
  if(/leasing/.test(context+' '+strings(plan))&&!/leasing|rata/.test(labels))issues.push(issue('leasing_unverified','warning','financialPlanning.plan.base.fixed','Leasing pojawia się w planie, ale nie jest jawnie wykazany w stałych kosztach miesięcznych.'));
  return issues;
 }
+/** Stage outputs that contradict explicit client exclusions cannot be treated as final. */
+export function auditHardClientConstraints(project){
+ const constraints=extractHardConstraints(project),sections={
+  market:project?.marketIntelligence?.analysis?.report,
+  model:project?.businessModel?.sections,
+  product:project?.productDevelopment?.draft,
+  brand:project?.brandDevelopment,
+  marketing:project?.marketingStrategy?.plan,
+  finance:project?.financialPlanning?.plan?.base?.assetAdvice,
+  launch:project?.businessLaunch?.plan,
+  reality:project?.deepStages?.reality?.report,
+  optimization:project?.deepStages?.optimization?.report,
+  guide:project?.deepStages?.guide?.report
+ };
+ return Object.entries(sections).flatMap(([stage,value])=>auditHardConstraints(value,constraints).map(v=>issue(v.code,'blocking',stage,v.message)));
+}
+export function auditLaunchOrder(project){
+ const weeks=project?.businessLaunch?.plan?.weeks||[],issues=[];
+ for(const row of weeks){
+  const week=Number(row.week),dep=String(row.dependency||'');
+  const refs=[...dep.matchAll(/(?:\bweek|\btydzie[nń]|\btyg(?:odnia)?\.?)[\s:#-]*(\d{1,2})/gi)].map(m=>Number(m[1]));
+  if(refs.some(n=>n<1||n>=week))issues.push(issue('B_launch_invalid_dependency','blocking',`businessLaunch.plan.weeks.${week}`,`Week ${week} references a prerequisite scheduled for week ${refs.find(n=>n<1||n>=week)}.`));
+ }
+ return issues;
+}
+export function auditConditionalMarketing(project){
+ const marketing=project?.marketingStrategy?.plan;
+ if(!marketing)return [];
+ const copy=JSON.stringify({slots:marketing.slots,campaigns:marketing.campaigns});
+ const assertions=[
+  [/\b(?:guaranteed profits?|guaranteed results?|100% success|gwarantowan\w* zysk|100% skuteczno)\b/i,'Guaranteed outcome claim'],
+  [/\b(?:fully licensed|officially certified|certified mechanics|uprawnienia potwierdzone)\b/i,'Certification or licence claim'],
+  [/\b(?:free delivery|darmowa dostawa|open now|otwarte teraz)\b/i,'Conditional availability or free-delivery claim']
+ ];
+ return assertions.filter(([re])=>re.test(copy)).map(([,label])=>issue('B_marketing_claim_unconfirmed','warning','marketingStrategy.plan',`${label} must be supported by confirmed facts and local rules before publication.`));
+}
 export function auditFinalQuality(project){
- const issues=[...auditFinanceArithmetic(project),...auditScenarioCapacity(project),...auditMarketingCalendar(project),...auditFinancialCoverage(project),...auditDeclaredResources(project),...auditReliability(project)];
+ const issues=[...auditHardClientConstraints(project),...auditFinanceArithmetic(project),...auditScenarioCapacity(project),...auditLaunchOrder(project),...auditConditionalMarketing(project),...auditMarketingCalendar(project),...auditFinancialCoverage(project),...auditDeclaredResources(project),...auditReliability(project)];
  return {issues,blocking:issues.filter(x=>x.severity==='blocking').length,warnings:issues.filter(x=>x.severity==='warning').length};
 }

@@ -1182,6 +1182,7 @@ body{font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",Arial,sa
   </div>
 </section>
 
+<script src="/capacity_engine.js?v=5256"></script>
 <script>
 (() => {
 'use strict';
@@ -2758,19 +2759,22 @@ function fpCompute(base,scenario,override=null){
       const direct=units*(base.unitCost-(Number(base.warrantyReservePerUnit)||0));
       return {name:base.unit,unit:base.unit,units,revenue:units*base.price,variable:direct+warranty,direct,warranty,season};
      })()];
-  const units=lines.reduce((n,x)=>n+x.units,0);
-  const revenue=lines.reduce((n,x)=>n+x.revenue,0),variable=lines.reduce((n,x)=>n+x.variable,0);
+  const confirmedLimit=base.confirmedCapacity||(typeof data!=='undefined'?(data.operationalCapacity||((typeof getModel==='function')?getModel()?.capacity:null)||globalThis.DLCapacity?.capacityFromAnswers(data.answers)):null);
+  const capacityResult=globalThis.DLCapacity?.capFinanceLines(lines,confirmedLimit,lines.map((row,i)=>Array.isArray(base.streams)&&base.streams.length>1?Number(base.streams[i]?.serviceMinutes)||null:Number(base.serviceMinutes)||null))||{lines,limited:false,confirmed:false};
+  const delivered=capacityResult.lines;
+  const units=delivered.reduce((n,x)=>n+x.units,0);
+  const revenue=delivered.reduce((n,x)=>n+x.revenue,0),variable=delivered.reduce((n,x)=>n+x.variable,0);
   const operating=revenue-variable-fixed;
   let inventoryConsumed=0,inventoryPurchased=0;
   if(inventory){
-    inventoryConsumed=lines.filter(x=>!Array.isArray(inventory.streamNames)||inventory.streamNames.includes(x.name)).reduce((n,x)=>n+x.direct,0)*inventory.variableCostShare;
+    inventoryConsumed=delivered.filter(x=>!Array.isArray(inventory.streamNames)||inventory.streamNames.includes(x.name)).reduce((n,x)=>n+x.direct,0)*inventory.variableCostShare;
     inventoryPurchased=Math.max(0,inventoryConsumed-stockValue);
     stockValue=Math.max(0,stockValue-inventoryConsumed);
   }
   const cashVariable=inventory ? variable-inventoryConsumed+inventoryPurchased : variable;
   const cashFlow=revenue-cashVariable-fixed;
   cumulative+=cashFlow;
-  monthly.push({month:m,units,revenue,variable,fixed,operating,cumulative,streams:lines,cashFlow,cashVariable,inventoryConsumed,inventoryPurchased,stockRemaining:stockValue});
+  monthly.push({month:m,units,revenue,variable,fixed,operating,cumulative,streams:delivered,capacity:capacityResult.limited?{limited:true,requestedUnits:capacityResult.requestedUnits,deliveredUnits:capacityResult.deliveredUnits}:null,cashFlow,cashVariable,inventoryConsumed,inventoryPurchased,stockRemaining:stockValue});
  }
  const revenue=monthly.reduce((s,m)=>s+m.revenue,0),variable=monthly.reduce((s,m)=>s+m.variable,0),operating=monthly.reduce((s,m)=>s+m.operating,0);
  const deficit=Math.max(0,...monthly.map(m=>-m.cumulative),start);
@@ -2778,7 +2782,7 @@ function fpCompute(base,scenario,override=null){
  const breakEven=margin>0?Math.ceil(fixed/margin):null;
  const firstProfit=monthly.find(m=>m.operating>=0)?.month||null;
  const firstCashPositive=monthly.find(m=>m.cumulative>=0)?.month||null;
- return {scenario,monthly,start,fixed,margin,breakEven,firstProfit,firstCashPositive,revenue,variable,operating,minimumCapital,reserve,recommendedCapital,cumulative,netAfterStartup:operating-start,
+ return {scenario,monthly,capacityCappedMonths:monthly.filter(m=>m.capacity?.limited).length,start,fixed,margin,breakEven,firstProfit,firstCashPositive,revenue,variable,operating,minimumCapital,reserve,recommendedCapital,cumulative,netAfterStartup:operating-start,
   inventoryCashMethod:inventory?'Początkowy zapas opłacono w wydatkach startowych; zakupy uzupełniające pojawiają się w gotówce, a zużycie w wyniku operacyjnym. Nie uwzględnia terminów płatności.':'Model przybliżony: koszt zmienny zapłacony w miesiącu sprzedaży.'};
 }
 function fpBuildDemo(){if(projectCurrency()&&projectCurrency()!=='PLN')throw Error('Offline sample finances use PLN assumptions only. Live AI is required to estimate costs in '+projectCurrency()+'.');const template=fpExamples[category()]||fpExamples.generic;const base=JSON.parse(JSON.stringify(template));
@@ -2794,8 +2798,15 @@ function fpContext(){const brand=getBrand(),model=getModel(),product=getProduct(
  brand:{approved:brand.approved,name:bdBrandLabel()},
  marketing:{completed:isMarketingReady(),plan:{channels:marketing.plan?.channels,slots:marketing.plan?.slots?.map(s=>({day:s.day,channel:s.channel,topic:s.topic})),setup:marketing.plan?.setup}}
 };}
-function fpMakePlan(report){if(!report.currency||report.currency!==projectCurrency())throw Error('B016: Budget and forecast currencies differ.');const base=report.base,scenarios={};for(const key of Object.keys(fpScenarios))scenarios[key]=fpCompute(base,key,report.scenarioFactors[key]);
- return {...report,scenarios,assetsProvided:getModel().assets||'',budgetProvided:getModel().budget||''};}
+function fpMakePlan(report){if(!report.currency||report.currency!==projectCurrency())throw Error('B016: Budget and forecast currencies differ.');const base={...report.base};const confirmed=data.operationalCapacity||getModel()?.capacity||globalThis.DLCapacity?.capacityFromAnswers(data.answers)||null;if(confirmed&&globalThis.DLCapacity?.confirmedCapacity(confirmed))base.confirmedCapacity={...confirmed};const scenarios={};for(const key of Object.keys(fpScenarios))scenarios[key]=fpCompute(base,key,report.scenarioFactors[key]);
+ const budgetAmount=budgetParts(getAnswer('starting_budget'))?.amount;
+ const reserved=Math.max(0,Number(base.cashReserve)||0,Number(base.cashReserveFloor)||0);
+ const financialGuard={budget:budgetAmount??null,currency:projectCurrency(),protectedReserve:reserved,availableAfterReserve:Number.isFinite(budgetAmount)?Math.max(0,budgetAmount-reserved):null,scenarios:{}};
+ for(const [key,result] of Object.entries(scenarios)){
+  const requirement=result.minimumCapital+reserved;
+  financialGuard.scenarios[key]={requiredCapital:requirement,feasibleWithReserve:Number.isFinite(budgetAmount)?requirement<=budgetAmount:null,fundingGap:Number.isFinite(budgetAmount)?Math.max(0,requirement-budgetAmount):null};
+ }
+ return {...report,base,scenarios,financialGuard,assetsProvided:getModel().assets||'',budgetProvided:getModel().budget||''};}
 let fpApiBusy=false;
 async function fpGenerateAI(run){
  if(fpApiBusy)return;fpApiBusy=true;const fp=fpFingerprint(),f=getFinance();
@@ -2832,7 +2843,7 @@ function fpRender(){const f=getFinance();if(!f.plan)return;const p=f.plan,b=p.ba
  $('#fp-assumptions').innerHTML=[['Średnia cena',fpMoney(b.price)],['Koszt na sprzedaż',fpMoney(b.unitCost)],['Startowa sprzedaż',fpNumber(b.initialUnits)+' '+b.unit],['Miesięczny wzrost',Math.round(b.growth*1000)/10+'%'],['Stałe / miesiąc',fpMoney(r.fixed)],['Koszt uruchomienia',fpMoney(r.start)]].map(([l,v])=>`<div class="fp-assumption"><small>${escapeHtml(l)}</small><b>${escapeHtml(v)}</b><em>${live?'ZAŁOŻENIE AI':'TYLKO PRZYKŁAD'}</em></div>`).join('');
  $('#fp-asset-note').textContent=b.assetAdvice+' Zapisane zasoby klienta (niezweryfikowane): '+(p.assetsProvided||'Nie podano')+'.';
  $('#fp-monthly-rows').innerHTML=r.monthly.map(m=>`<tr><td>${String(m.month).padStart(2,'0')}</td><td>${fpNumber(m.units)}</td><td>${fpMoney(m.revenue)}</td><td>${fpMoney(m.variable)}</td><td>${fpMoney(m.fixed)}</td><td class="${m.operating<0?'fp-negative':'fp-positive'}">${fpMoney(m.operating)}</td><td class="${m.cumulative<0?'fp-negative':'fp-positive'}">${fpMoney(m.cumulative)}</td></tr>`).join('');
- $('#fp-scenario-cards').innerHTML=Object.keys(fpScenarios).map(key=>{const v=p.scenarios[key],info=fpScenarios[key];return `<article class="fp-scenario-card ${key===fpScenario?'active':''}"><small>SCENARIUSZ ${live?'AI':'DEMO'}</small><h3>${info.label}</h3><dl><div><dt>Przychody roczne</dt><dd>${fpMoney(v.revenue)}</dd></div><div><dt>Wynik operacyjny</dt><dd>${fpMoney(v.operating)}</dd></div><div><dt>Potrzebny kapitał</dt><dd>${fpMoney(v.minimumCapital)}</dd></div><div><dt>Gotówka na koniec</dt><dd>${fpMoney(v.cumulative)}</dd></div></dl></article>`;}).join('');
+ $('#fp-scenario-cards').innerHTML=Object.keys(fpScenarios).map(key=>{const v=p.scenarios[key],info=fpScenarios[key];return `<article class="fp-scenario-card ${key===fpScenario?'active':''}"><small>SCENARIUSZ ${live?'AI':'DEMO'}</small><h3>${info.label}</h3>${p.financialGuard?.scenarios?.[key]?.feasibleWithReserve===false?`<p class="fp-note" style="color:#e2af83">${projectLanguage()==='en'?'Not feasible within available funding while preserving the minimum cash reserve.':'Przekroczenie budżetu przy zachowaniu wymaganej rezerwy gotówkowej.'}</p>`:''}<dl><div><dt>Przychody roczne</dt><dd>${fpMoney(v.revenue)}</dd></div><div><dt>Wynik operacyjny</dt><dd>${fpMoney(v.operating)}</dd></div><div><dt>Potrzebny kapitał</dt><dd>${fpMoney(v.minimumCapital)}</dd></div><div><dt>Gotówka na koniec</dt><dd>${fpMoney(v.cumulative)}</dd></div></dl></article>`;}).join('');
  $('#fp-cash-chart').innerHTML=fpCashSvg(r.monthly,r.start);
  $('#fp-capital-detail').innerHTML=`<h3>Szacowany kapitał · ${live?'model AI':'tylko demo'}</h3><div class="fp-cost-rows"><div class="fp-cost-row"><span>Wydatki na uruchomienie</span><span></span><b>${fpMoney(r.start)}</b></div><div class="fp-cost-row"><span>Największa strata operacyjna skumulowana na starcie*</span><span></span><b>${fpMoney(r.minimumCapital-r.start)}</b></div><div class="fp-cost-row"><span>Minimum kapitału w symulacji*</span><span></span><b>${fpMoney(r.minimumCapital)}</b></div><div class="fp-cost-row"><span>Przykładowa dodatkowa rezerwa (2 mies.)</span><span></span><b>${fpMoney(r.reserve)}</b></div><div class="fp-cost-row"><span>Minimum + rezerwa</span><span></span><b>${fpMoney(r.recommendedCapital)}</b></div></div><div class="fp-note">* Model liczy potrzebę pokrycia najniższego salda gotówki, nie sumuje wielokrotnie tego samego niedoboru. To nie gwarancja wypłacalności.</div>`;
  $('#fp-report').innerHTML=reportInclusionCard(7,'Założenia finansowe, koszty uruchomienia, koszty stałe i zmienne, 12-miesięczne prognozy przychodów i wyników, próg rentowności, cash flow oraz trzy scenariusze z wykresami.');

@@ -1,3 +1,4 @@
+import {auditHardConstraints} from './constraints_policy.mjs';
 import {auditFinalQuality} from './final_quality.mjs';
 /** DROP LAB v5.11 – server-side provenance ledger and conservative consistency checks.
  * Rebuilt from the saved project on every request. It is not a second database.
@@ -193,6 +194,8 @@ export function auditStageIntegrity(stage,report,context){
 }
 export function enforceStageIntegrity(stage,report,context){
  const result=auditStageIntegrity(stage,report,context);
+ const hard=auditHardConstraints(report,context?.__dlHardConstraints);
+ if(hard.length)throw Error(`Client hard constraint: ${hard[0].message}`);
  if(!result.ok){const e=result.issues[0];throw Error(`Kontrola spójności (${e.code}, ${e.path}): ${e.message}`);}
  return report;
 }

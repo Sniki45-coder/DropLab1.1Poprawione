@@ -1,5 +1,6 @@
 import {requireCurrencyForContext,currencyForContext,SUPPORTED_CURRENCIES} from './currency_policy.mjs';
 import {localizedSystem} from './project_language.mjs';
+import {parseStartupBudget} from './budget_policy.mjs';
 /** DROP LAB / stage 07. Gemini proposes assumptions; all money arithmetic is deterministic. */
 const cut=(v,max=500)=>String(v??'').replace(/[\u0000-\u001f]/g,' ').trim().slice(0,max);
 const need=(v,name,min=8,max=650)=>{const s=cut(v,max);if(s.length<min)throw Error('Brak lub zbyt krótki opis: '+name);return s;};
@@ -62,7 +63,7 @@ Uwzględnij branżę i lokalizację, sposób sprzedaży, wybraną ofertę, model
 To NIE jest wyszukiwanie cen. Wszystkie kwoty muszą być wyłącznie w walucie context.currency, wybranej przez klienta (PLN/USD/GBP/EUR). Nie przeliczaj walut bez potwierdzonych kursów i nie używaj domyślnego PLN. Nie zmieniaj wartości 900 GBP na 900 PLN. Kwoty to wyłącznie robocze szacunki (NIE zweryfikowane rynkowo). Jeżeli istnieje konkretny budżet/liczba z odpowiedzi klienta, uwzględnij go jako ograniczenie, ale NIE mów, że wyceny są potwierdzone. Bez potwierdzenia nie zakładaj, że zasoby są darmowe. Unikaj prognoz wzrostu ponad realistyczne możliwości obsługi.
 Spójność liczb (bez tworzenia dodatkowych pól):
 - Dla jednego rodzaju sprzedaży stosuj jedną jednostkę. Dla rzeczywiście mieszanej oferty policz oddzielne strumienie (streams) z osobnymi cenami, kosztami i liczbami transakcji. Uśredniony koszyk stosuj tylko w ramach jednorodnej kategorii. Nie mieszaj przychodów innych kategorii po cichu.
-- Jeśli firma ma REALNIE różne typy przychodów (np. kawa na miejscu, sprzedaż ceramiki, sklep online), nie wrzucaj ich do jednego koszyka. Dodaj do JSON pole streams: tablica 2–4 obiektów {name,unit,price,unitCost,initialUnits,growth}. Każdy strumień ma osobną średnią cenę JEDNEJ właściwej transakcji, koszt zmienny, transakcje w pierwszym miesiącu i tempo wzrostu. Np. kawa (kubki) i ceramika (sztuki) muszą mieć odrębne jednostki. NIE zakładaj, że wszystkie strumienie są równie zyskowne. Jeżeli biznes ma jeden typ przychodu, pomiń streams. Pole streams jest wewnętrzne, nie dodaje rozdziałów do raportu. Pola price,unitCost,initialUnits,growth,unit na głównym poziomie są tylko danymi kompatybilności wstecznej — serwer wyliczy średnie ważone przy streams, więc nie mieszaj jednostek w pozostałych polach.
+- Jeśli firma ma REALNIE różne typy przychodów (np. kawa na miejscu, sprzedaż ceramiki, sklep online), nie wrzucaj ich do jednego koszyka. Dodaj do JSON pole streams: tablica 2–4 obiektów {name,unit,price,unitCost,initialUnits,growth,serviceMinutes}. Każdy strumień ma osobną średnią cenę JEDNEJ właściwej transakcji, koszt zmienny, transakcje w pierwszym miesiącu i tempo wzrostu. Dla każdej usługi podaj serviceMinutes jako oszacowany czas realizacji JEDNEJ transakcji (1–10080 minut), osobno dla każdego strumienia; jeśli nie masz podstaw do szacunku, wpisz null i wyraźnie zaznacz brak danych w checks. Dla nieserwisowej sprzedaży bez obsługi jednostkowej również użyj null. Czas to założenie, nie fakt potwierdzony przez klienta. Np. kawa (kubki) i ceramika (sztuki) muszą mieć odrębne jednostki. NIE zakładaj, że wszystkie strumienie są równie zyskowne. Jeżeli biznes ma jeden typ przychodu, pomiń streams. Pole streams jest wewnętrzne, nie dodaje rozdziałów do raportu. Pola price,unitCost,initialUnits,growth,unit na głównym poziomie są tylko danymi kompatybilności wstecznej — serwer wyliczy średnie ważone przy streams, więc nie mieszaj jednostek w pozostałych polach.
 - Rozdziel wydatek jednorazowy od abonamentu miesięcznego i kosztu zmiennego na jednostkę. Nie powtarzaj tej samej pozycji w jednej liście. Zapas początkowy może wymagać gotówki na start, ale nie jest automatycznie drugim, dodatkowym kosztem każdej sprzedanej sztuki: opisz to jako uproszczenie modelu w assumptions.
 - Jeżeli klient NIE określił budżetu, napisz jawnie w checks, że dostępny kapitał nie został podany i nie można potwierdzić wykonalności inwestycji. Jeżeli klient określił budżet startowy, porównaj go z sumą proponowanych kosztów. Jeśli koszty go przekraczają, opisz lukę finansowania lub konieczne ograniczenie zakresu w istniejących polach rationale/assumptions/checks; nie pomijaj niedoboru.
 - Sezonowość: dla wyraźnie sezonowych branż (np. rowery, turystyka) zaproponuj 12 liczb seasonality w przedziale 0.4–1.6, średnia około 1, osobno dla każdego strumienia jeśli profil popytu różny. Element 1 oznacza pierwszy miesiąc SYMULACJI, nie styczeń. Nie zakładaj, że start jest w styczniu. Jeśli miesiąc kalendarzowy nie został potwierdzony, oznacz w checks konieczność potwierdzenia terminu startu, a seasonality traktuj jako poglądowy profil do przesunięcia. Miesiące słabszego popytu powinny naprawdę obniżać liczbę jednostek w prognozie, a nie występować tylko w opisie. Jeśli brak podstaw sezonowości, nie wymyślaj liczb i pomiń pole seasonality.
@@ -83,10 +84,11 @@ export const financePrompt=context=>'Waluta wszystkich wartości liczbowych: '+c
 export function normalizeAssetAdvice(value,context){
  const advice=cut(value,700);
  if(advice.length>=22)return advice;
+ const english=context?.language==='en';
  const assets=cut(context?.model?.assets,180);
  if(assets && !/^(?:nie podano|do ustalenia|brak danych)$/i.test(assets))
-  return `Zasoby zgłoszone przez klienta: ${assets}. Przed użyciem w budżecie potwierdź dostępność, stan oraz rzeczywiste koszty korzystania.`.slice(0,700);
- return 'Brak zweryfikowanych informacji o dostępnych zasobach. Przed inwestycją potwierdź sprzęt, lokal oraz rzeczywiste koszty użytkowania.';
+  return (english?`Founder-reported resources: ${assets}. Their availability, condition and ongoing costs require verification before using them to reduce the startup budget.`:`Zasoby zgłoszone przez klienta: ${assets}. Przed użyciem w budżecie potwierdź dostępność, stan oraz rzeczywiste koszty korzystania.`).slice(0,700);
+ return english?'No verified details about existing resources. Check available equipment, premises and operating costs before committing funds.':'Brak zweryfikowanych informacji o dostępnych zasobach. Przed inwestycją potwierdź sprzęt, lokal oraz rzeczywiste koszty użytkowania.';
 }
 export function normalizeFinanceOutput(raw,context){
  const currency=currencyForContext(context)||context?.currency||'PLN';
@@ -134,16 +136,17 @@ export function normalizeFinanceOutput(raw,context){
  let checks=arr(raw.checks,'checks',4,8,(v,n)=>need(v,n,12,340));
  uniqueDescriptions(assumptions,'assumptions');uniqueDescriptions(checks,'checks');
  const modelText=JSON.stringify({product:context?.product,model:context?.model,answers:context?.answers}).toLowerCase();
+ const en=context?.language==='en';
  const requireCheck=note=>{if(checks.some(x=>x===note))return;if(checks.length>=8)checks=[...checks.slice(0,-1),note];else checks=[...checks,note];};
- if(/zatrudni|pracownik|mechanik|etat|personel/.test(String(context?.model?.team||'').toLowerCase()))requireCheck('Potwierdź pełen koszt zatrudnienia (wynagrodzenie brutto, składki pracodawcy, wymiar pracy i rodzaj umowy) na podstawie aktualnej wyceny.');
- if(/gwaranc|reklamacj/.test(modelText)&&!(Number(raw.warrantyReservePerUnit||0)>0||raw.streams?.some(x=>Number(x.warrantyReservePerUnit||0)>0)))requireCheck('Zmierz częstość i średni koszt reklamacji oraz wyznacz rezerwę na naprawy gwarancyjne; obecny model może ich nie obejmować.');
- if((raw.streams?.some(x=>x.seasonality)||raw.seasonality) && !/miesiąc.*start|termin.*start|sezonow/i.test(checks.join(' ')))requireCheck('Sprawdź sezonowość na danych branżowych oraz miesiąc rozpoczęcia sprzedaży; współczynniki są hipotetyczne.');
+ if(/zatrudni|pracownik|mechanik|etat|personel/.test(String(context?.model?.team||'').toLowerCase()))requireCheck(en?'Verify full employment costs (gross pay, employer contributions, working hours and contract terms) against current local sources.':'Potwierdź pełen koszt zatrudnienia (wynagrodzenie brutto, składki pracodawcy, wymiar pracy i rodzaj umowy) na podstawie aktualnej wyceny.');
+ if(/gwaranc|reklamacj/.test(modelText)&&!(Number(raw.warrantyReservePerUnit||0)>0||raw.streams?.some(x=>Number(x.warrantyReservePerUnit||0)>0)))requireCheck(en?'Measure the frequency and cost of returns or warranty claims, and assess whether a warranty allowance is required.':'Zmierz częstość i średni koszt reklamacji oraz wyznacz rezerwę na naprawy gwarancyjne; obecny model może ich nie obejmować.');
+ if((raw.streams?.some(x=>x.seasonality)||raw.seasonality) && !/miesiąc.*start|termin.*start|sezonow/i.test(checks.join(' ')))requireCheck(en?'Verify seasonal factors and the launch month against relevant market evidence; seasonal multipliers remain assumptions.':'Sprawdź sezonowość na danych branżowych oraz miesiąc rozpoczęcia sprzedaży; współczynniki są hipotetyczne.');
  const assets=String(context?.model?.assets||'').toLowerCase();
  const explicitRent=JSON.stringify(context?.answers||[]).toLowerCase()+' '+assets;
  if(/lokal|pomieszczeni|nieruchomo[sś][cć]/.test(assets)&&
     !/(?:bez czynszu|czynsz.{0,15}0\s*z[lł]|bezp[lł]atne korzystanie)/.test(explicitRent)&&
     !checks.some(x=>/czynsz|koszt.{0,25}lokal|op[lł]at.{0,25}lokal|u[zż]ytkowani.{0,20}lokal/i.test(x))){
-  const note='Potwierdź koszty użytkowania posiadanego lokalu (czynsz, media, podatki i inne opłaty); sam fakt posiadania lokalu nie oznacza zerowych kosztów.';
+  const note=en?'Verify the ongoing cost of using premises (rent, utilities, business rates and maintenance); ownership or access does not imply zero costs.':'Potwierdź koszty użytkowania posiadanego lokalu (czynsz, media, podatki i inne opłaty); sam fakt posiadania lokalu nie oznacza zerowych kosztów.';
   checks=checks.length<8?[...checks,note]:[...checks.slice(0,-1),note];
  }
  // Opcjonalny model wielu STRUMIENI PRZYCHODÓW. Dane są wewnętrzne:
@@ -163,7 +166,8 @@ export function normalizeFinanceOutput(raw,context){
    initialUnits:number(v?.initialUnits,n+'.initialUnits',1,1_000_000),
    growth:number(v?.growth,n+'.growth',0,.25),
    warrantyReservePerUnit:money(number(v?.warrantyReservePerUnit??0,n+'.warrantyReservePerUnit',0,20_000_000)),
-   seasonality:validateSeasonality(v?.seasonality,n+'.seasonality')
+   seasonality:validateSeasonality(v?.seasonality,n+'.seasonality'),
+   serviceMinutes:v?.serviceMinutes===null||v?.serviceMinutes===undefined?null:number(v.serviceMinutes,n+'.serviceMinutes',1,10080)
   }));
   uniqueDescriptions(streams,'streams');
   for(const [i,x] of streams.entries()){
@@ -183,6 +187,7 @@ export function normalizeFinanceOutput(raw,context){
   }
  }
  const base={startup:startup.map(x=>[x.name,x.amount]),fixed:fixed.map(x=>[x.name,x.amount]),price:money(price),unitCost:money(unitCost+warrantyReservePerUnit),initialUnits,growth,unit,assetAdvice:normalizeAssetAdvice(raw.assetAdvice,context)};
+ if(raw.serviceMinutes!==undefined&&raw.serviceMinutes!==null)base.serviceMinutes=number(raw.serviceMinutes,'serviceMinutes',1,10080);
  if(seasonality)base.seasonality=seasonality;
  if(inventory)base.inventory=inventory;
  if(!hybrid&&warrantyReservePerUnit)base.warrantyReservePerUnit=warrantyReservePerUnit;
@@ -197,10 +202,33 @@ export function normalizeFinanceOutput(raw,context){
   base.unit=context?.language==='en'?'total transactions':'transakcji łącznie';
  }
 
+ if(streams&&streams.some(x=>x.serviceMinutes===null))requireCheck(en?'Measure service or fulfilment time for each revenue stream before applying a shared-hours capacity limit.':'Zmierz czas realizacji dla każdego źródła przychodu przed ograniczaniem prognozy wspólnym limitem godzin.');
  if(base.unitCost>=base.price)throw Error('Po zaokrągleniu ceny i kosztu nie ma dodatniej marży jednostkowej.');
  const rationale=need(raw.rationale,'rationale',45,950);
- const streamNote=streams?' Wewnętrzny podział sprzedaży: '+streams.map(x=>`${x.name} (${x.initialUnits} ${x.unit} w miesiącu 1, średnio ${x.price} ${currency}, koszt zmienny ${x.unitCost} ${currency}`).join('; ')+'. Cena i marża łączne to średnie ważone według transakcji początkowych; próg rentowności jest orientacyjny i zależy od struktury sprzedaży.':'';
- if(cashReserve)base.cashReserve=cashReserve;
+ const streamNote=streams?(context?.language==='en'?' Revenue mix (estimated): ':' Wewnętrzny podział sprzedaży: ')+streams.map(x=>`${x.name} (${x.initialUnits} ${x.unit}, ${x.price} ${currency} per transaction, variable cost ${x.unitCost} ${currency}${x.serviceMinutes?`, ${x.serviceMinutes} minutes per transaction (estimate)`:''})`).join('; ')+(context?.language==='en'?'. Weighted averages depend on the initial sales mix; service times require validation.':'. Średnie ważone zależą od początkowej struktury sprzedaży; czasy obsługi wymagają weryfikacji.'):'';
+ // The cash reserve is a customer constraint, not a startup expense.
+ // Parse amounts with the same locale-safe parser as the mandatory budget.
+ let reserveFloor=0;
+ for(const row of context?.answers||[]){
+  if(!/rezerw|reserve|cash buffer/i.test(row.question||''))continue;
+  if(/^(?:preliminary|to_be_determined|unknown|needs_review|unconfirmed)$/i.test(row.status||''))continue;
+  const answer=String(row.answer||'').trim();
+  const candidates=[answer,...(answer.match(/(?:GBP|PLN|USD|EUR|zł|£|€|\$)\s*\d[\d\s,.]*|\d[\d\s,.]*\s*(?:GBP|PLN|USD|EUR|zł|£|€|\$)/gi)||[])];
+  const parsed=candidates.map(x=>parseStartupBudget(x.trim())).filter(Boolean);
+  if(parsed.length){
+   if(parsed.some(x=>x.currency!==currency))throw Error('B016: Cash reserve currency differs from the confirmed project currency.');
+   reserveFloor=Math.max(reserveFloor,...parsed.map(x=>x.amount));
+   continue;
+  }
+  // Bare amounts may use the project's currency only when the dedicated answer
+  // contains nothing but a number (never silently extract figures from prose).
+  if(/^[\d\s.,]+$/.test(answer)){
+   const bare=parseStartupBudget(answer+' '+currency);
+   if(bare)reserveFloor=Math.max(reserveFloor,bare.amount);
+  }
+ }
+ if(cashReserve||reserveFloor)base.cashReserve=Math.max(cashReserve,reserveFloor);
+ if(reserveFloor)base.cashReserveFloor=reserveFloor;
  return {version:2,mode:'gemini',currency,periodMonths:12,verifiedCosts:false,taxesIncluded:false,base,scenarioFactors:factors,rationale:(rationale+streamNote).slice(0,1300),assumptions,checks,brandName:context.brand.name,offer:context.product.name,generatedAt:new Date().toISOString()};
 }
 /** Minimal repair of separators and numeric notation, never invents model facts or values. */

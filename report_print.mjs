@@ -20,7 +20,7 @@ const money=v=>notEmpty(v)&&Number.isFinite(Number(v))?(currentReportLocale==='p
 // Only a small, escaped text subset is interpreted: paragraphs, explicit bullets and headings.
 function readableText(value,fallback='Do ustalenia'){
  const raw=clean(humanizeTechnical(notEmpty(value)?value:fallback)).replace(/\r\n?/g,'\n');
- if(!raw)return '<p class="muted">Do ustalenia</p>';
+ if(!raw)return '<p class="muted">'+(currentReportLocale.startsWith('en')?'To be determined':'Do ustalenia')+'</p>';
  const lines=raw.split('\n');
  let output='',list='';
  const close=()=>{if(list){output+=`</${list}>`;list='';}};
@@ -37,9 +37,9 @@ function readableText(value,fallback='Do ustalenia'){
  close();return output;
 }
 const text=(v,fallback='Do ustalenia')=>readableText(v,fallback);
-const bullets=(items,empty='Nie określono.')=>{const arr=(Array.isArray(items)?items:[]).filter(notEmpty);return arr.length?`<ul class="smart-list">${arr.map(x=>`<li>${esc(typeof x==='string'?x:(x?.description||x?.name||x?.title||x?.message||'Additional information requiring review'))}</li>`).join('')}</ul>`:`<p class="muted">${esc(empty)}</p>`;};
+const bullets=(items,empty=null)=>{const arr=(Array.isArray(items)?items:[]).filter(notEmpty);return arr.length?`<ul class="smart-list">${arr.map(x=>`<li>${esc(typeof x==='string'?x:(x?.description||x?.name||x?.title||x?.message||'Additional information requiring review'))}</li>`).join('')}</ul>`:`<p class="muted">${esc(empty|| (currentReportLocale.startsWith('en')?'Not specified.':'Nie określono.'))}</p>`;};
 const field=(name,val)=>notEmpty(val)?`<div class="field"><small>${esc(name)}</small><div class="field-body">${readableText(val)}</div></div>`:'';
-const block=(name,html,cls='')=>`<section class="panel ${cls}"><h3>${esc(name)}</h3>${html||'<p class="muted">Brak danych.</p>'}</section>`;
+const block=(name,html,cls='')=>`<section class="panel ${cls}"><h3>${esc(name)}</h3>${html||('<p class="muted">'+(currentReportLocale.startsWith('en')?'No data available.':'Brak danych.')+'</p>')}</section>`;
 const chapter=(num,name,description,html)=>`<section class="chapter" id="chapter-${num}"><div class="chapter-top"><span>${num==='A'?'ANEKS':'ETAP '+String(num).padStart(2,'0')+' / 11'}</span><span>DROP LAB · BUSINESS INTELLIGENCE</span></div><div class="chapter-heading"><span class="chapter-index">${num==='A'?'A':String(num).padStart(2,'0')}</span><div><h2>${esc(name)}</h2><p class="chapter-lead">${esc(description)}</p></div></div>${html}</section>`;
 const table=(headers,rows,cls='')=>`<div class="table-container"><table class="${cls}"><thead><tr>${headers.map(h=>`<th scope="col">${esc(h)}</th>`).join('')}</tr></thead><tbody>${rows.length?rows.map(row=>`<tr>${row.map(v=>`<td>${typeof v==='object'&&v?.html?v.html:esc(v)}</td>`).join('')}</tr>`).join(''):`<tr><td class="no-data" colspan="${headers.length}">Brak danych do zestawienia.</td></tr>`}</tbody></table></div>`;
 const itemLines=items=>(Array.isArray(items)?items:[]).map(a=>Array.isArray(a)?`${a[0]} — ${a[1]}`:typeof a==='object'?(a.name||'Pozycja')+': '+(a.description||a.detail||''):a);
@@ -74,7 +74,7 @@ const readableMode=v=>{
 };
 const displayDate=v=>{
  const d=new Date(v);
- return Number.isFinite(d.getTime())?new Intl.DateTimeFormat(currentReportLocale,{day:'numeric',month:'long',year:'numeric',timeZone:'UTC'}).format(d):'Data nieustalona';
+ return Number.isFinite(d.getTime())?new Intl.DateTimeFormat(currentReportLocale,{day:'numeric',month:'long',year:'numeric',timeZone:'UTC'}).format(d):(currentReportLocale.startsWith('en')?'Date not available':'Data nieustalona');
 };
 const genericPair=(a,b)=>`<div class="twocol">${a}${b}</div>`;
 function financeChart(months){
@@ -223,7 +223,7 @@ function makeSections(p){
  const costRows=a=>(Array.isArray(a)?a:[]).map(([name,cost])=>[name,money(cost)]);
  const c7=chapter(7,'FINANCIAL PLANNING','Uproszczona symulacja 12 miesięcy, trzy scenariusze i jawne założenia.',
   (currentReportLocale.startsWith('en')?`<div class="warning">BETA: Financial figures below use ${esc(currentReportCurrency)}. Changing the report language does not convert values or apply country-specific taxes, legal rules or financial assumptions. Verify locally before investing.</div>`:'')+
-  (()=>{const budget=budgetForSnapshot(d),heldReserve=Math.max(0,Number(base.cashReserve)||0);if(!budget)return '';
+  (()=>{const budget=budgetForSnapshot(d),heldReserve=Math.max(0,Number(base.cashReserve)||0,Number(base.cashReserveFloor)||0);if(!budget)return '';
    return Object.entries(scenarioMap).map(([key,title])=>{const needed=scenarios[key]?.minimumCapital;if(!Number.isFinite(needed)||needed+heldReserve<=budget.amount)return '';
     const gap=needed+heldReserve-budget.amount;
     const message=currentReportLocale.startsWith('en')?`Estimated funding needed: ${formatProjectMoney(needed,budget.currency,'en')}; cash reserve to retain: ${formatProjectMoney(heldReserve,budget.currency,'en')} (not an expense). This exceeds the ${formatProjectMoney(budget.amount,budget.currency,'en')} available budget by ${formatProjectMoney(gap,budget.currency,'en')}. Verify before committing funds.`:`Kapitał wymagany: ${formatProjectMoney(needed,budget.currency,'pl')}; rezerwa do zachowania: ${formatProjectMoney(heldReserve,budget.currency,'pl')} (nie jest wydatkiem). Kwota przekracza budżet ${formatProjectMoney(budget.amount,budget.currency,'pl')} o ${formatProjectMoney(gap,budget.currency,'pl')}. Sprawdź możliwość sfinansowania.`;
@@ -237,6 +237,8 @@ function makeSections(p){
 
   `<div class="warning">Wszystkie kwoty to szacunki do weryfikacji, nie potwierdzone ceny ani prognoza gwarantowanych zysków. Wyniki nie obejmują pełnych podatków, VAT, amortyzacji, finansowania ani rzeczywistych terminów płatności. Wynik operacyjny nie jest wynagrodzeniem właściciela; jeśli go nie uwzględniono w kosztach, należy oddzielnie odjąć wartość własnej pracy. Oferty leasingu, stawki ubezpieczeń i koszty serwisu wymagają potwierdzenia u dostawców. Podana wpłata leasingowa nie oznacza całkowitego kapitału potrzebnego do uruchomienia firmy.</div>`+
   `<div class="stats">${metricCards}</div>`+
+  (()=>{const capped=Object.entries(scenarios).filter(([,v])=>Number(v?.capacityCappedMonths)>0);return capped.length?`<div class="warning">${currentReportLocale.startsWith('en')?'CAPACITY-ADJUSTED FORECAST':'PROGNOZA OGRANICZONA PRZEPUSTOWOŚCIĄ'}: ${esc(capped.map(([name,v])=>name+' — '+v.capacityCappedMonths+'/12').join('; '))}. ${currentReportLocale.startsWith('en')?'Demand, revenue and variable costs were recalculated from available confirmed limits; service times remain assumptions unless separately measured.':'Sprzedaż, przychody i koszty zmienne przeliczono zgodnie z potwierdzonymi limitami; czas obsługi pozostaje szacunkiem do pomiaru.'}</div>`:'';})()+
+  ((Array.isArray(base.streams)&&base.streams.length>1)?block('Czas realizacji według źródeł przychodu',table(['Źródło przychodu','Czas jednej realizacji'],base.streams.map(v=>[v.name,v.serviceMinutes?`${v.serviceMinutes} min (${currentReportLocale.startsWith('en')?'estimate':'szacunek'})`:(currentReportLocale.startsWith('en')?'Requires measurement':'Do pomiaru')]))):'')+
   block('Parametry obliczeń',genericPair(field('Jednostka sprzedaży',base.unit)+field('Cena średnia / jednostka',money(base.price))+field('Koszt zmienny / jednostka',money(base.unitCost)),field('Sprzedaż w miesiącu 1',fmt(base.initialUnits))+field('Założony miesięczny wzrost',notEmpty(base.growth)?(Number(base.growth)*100).toFixed(1)+'%':'—')+field('Wyjaśnienie',fp.rationale)))+
   genericPair(block('Koszty uruchomienia',table(['Pozycja','Kwota'],costRows(base.startup))),block('Stałe koszty miesięczne',table(['Pozycja','Kwota'],costRows(base.fixed))))+
   scenarioVisual(scenarios)+

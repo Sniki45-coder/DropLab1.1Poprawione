@@ -1,0 +1,63 @@
+/** Shared, conservative hard-constraint extraction from customer-authored answers.
+ * Do not turn AI recommendations, scenario forecasts or assumed assets into facts.
+ */
+const compact=v=>String(v??'').replace(/\s+/g,' ').trim().slice(0,800);
+const fold=v=>compact(v).normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/ł/g,'l').toLowerCase();
+const val=v=>v&&typeof v==='object'?(v.value??v.answer??''):v;
+function customerRows(snapshot){
+ const answers=snapshot?.answers||snapshot?.idea?.answers||{};
+ return (Array.isArray(answers)?answers.filter(x=>x?.id&&!/^(?:preliminary|to_be_determined|unknown)$/i.test(x.status||x.informationStatus||'')).map(x=>[x.id,val(x)]):Object.entries(answers).filter(([,v])=>!v||typeof v!=='object'||!/^(?:preliminary|to_be_determined|unknown)$/i.test(v.informationStatus||v.status||'')).map(([k,v])=>[k,val(v)]))
+  .filter(([,v])=>typeof v==='string'&&compact(v)).slice(0,85);
+}
+const terms={
+ vehicle:/(?:\bsamochod\w*|\bpojazd\w*|\bauto\b|\bcar\b|\bvan\b|\bvehicle\b)/,
+ premises:/(?:\blokal\w*|\bwarsztat\w*|\bpremises\b|\bworkshop\b|\bshop space\b)/,
+ staff:/(?:\bpracownik\w*|\bpersonel\b|\bzatrudn\w*|\bemployees?\b|\bstaff\b)/
+};
+function isExplicitlyMissing(fragment,term){
+ // Keep each denial in its own clause: "no car but two employees" must not
+ // mark employees as missing merely because the same sentence contains "no".
+ const clauses=fold(fragment).split(/\b(?:but|ale|however|natomiast)\b|[,;]+/);
+ const denial=/(?:\bnie mam\b|\bnie posiadam\b|\bnie mamy\b|\bbrak\b|\bbez\b|\bno\b|\bwithout\b|\bdo not have\b|\bdon't have\b|\bdo not own\b|\bdon't own\b|\bnot owned\b|\bno existing\b|\bzero\b|\b0\b)/g;
+ for(const clause of clauses){
+  for(const match of clause.matchAll(denial)){
+   const within=clause.slice(match.index+match[0].length).trimStart().split(/\s+/).slice(0,6).join(' ');
+   if(term.test(within))return true;
+  }
+ }
+ return false;
+}
+export function extractHardConstraints(snapshot){
+ const rows=customerRows(snapshot),negative=[];
+ for(const [id,value] of rows){
+  const sentences=String(value).split(/[;\n.!?]/).filter(Boolean);
+  for(const sentence of sentences)for(const [key,term] of Object.entries(terms)){
+   if(isExplicitlyMissing(sentence,term))negative.push({type:'not_owned',resource:key,source:`answers.${id}`,quote:compact(sentence).slice(0,150)});
+  }
+ }
+ const resourceExclusions=negative.filter((x,i,a)=>a.findIndex(y=>y.resource===x.resource)===i);
+ return {version:1,excludedResources:resourceExclusions,clientStatements:rows.filter(([k])=>/budget|resources|assets|limit|constraint|scope|lokali|zasob|ogranicze/i.test(k)).slice(0,12).map(([key,value])=>({key,value:compact(value).slice(0,260)}))};
+}
+function flatten(x,out=[],depth=0){
+ if(depth>7||out.length>350)return out;
+ if(typeof x==='string'){out.push(x);return out;}
+ if(Array.isArray(x)){for(const v of x)flatten(v,out,depth+1);return out;}
+ if(x&&typeof x==='object')for(const [k,v] of Object.entries(x))if(!/^(?:source|evidence|question|warning|risk|checks|assumptions|dependency|prerequisites|tradeoff)$/i.test(k))flatten(v,out,depth+1);
+ return out;
+}
+/** Only affirmative, present-tense claims are blocked. Conditional purchase/verification is allowed. */
+export function auditHardConstraints(output,constraints){
+ const issues=[];
+ for(const line of flatten(output)){
+  const s=fold(line);
+  if(/(?:\bif\b|\bjezeli\b|\bjesli\b|\bw razie\b|\bwhen available\b|\bshould acquire\b|\bneed to (?:buy|rent|hire)\b|\bzakup\w*\b|\bwynaj\w*\b|\bpozysk\w*\b|\bdo sprawdzenia\b|\bzweryfik\w*\b|\bassum\w*\b|\bhipotetycz\w*\b)/.test(s))continue;
+  for(const ex of constraints?.excludedResources||[]){
+   const re=ex.resource==='vehicle'?/(?:samochod|pojazd|auto\b|car\b|van\b|vehicle\b)/:
+      ex.resource==='premises'?/(?:lokal|warsztat|premises|workshop|shop space)/:/(?:pracownik|personel|zatrudn|employees?|staff)/;
+   if(!re.test(s))continue;
+   const affirm=/(?:\bposiadam\w*\b|\bposiadamy\w*\b|\bmasz\b|\bma juz\b|\bnasz\w*\b|\bwlasn\w*\b|\bwe (?:have|own|already have|already own)\b|\byou (?:have|own|already have|already own)\b|\bour\b|\balready owned\b|\bexisting\b)/;
+   if(affirm.test(s)&&!/\b(?:nie|not|no|without|brak|bez)\b/.test(s))issues.push({code:'hard_constraint_resource',resource:ex.resource,source:ex.source,message:`AI presented ${ex.resource} as already owned despite explicit client constraint.`});
+  }
+ }
+ return issues.slice(0,12);
+}

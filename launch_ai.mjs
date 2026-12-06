@@ -58,6 +58,15 @@ export function normalizeLaunchOutput(raw,context){
   deliverable:required(v?.deliverable,l+'.deliverable',12,300),dependency:v?.week===1&&(!clean(v?.dependency)||/^(no prerequisites|none|brak zależności|brak wymagań|not applicable|n\/a)$/i.test(clean(v?.dependency)))?'No prerequisites':required(v?.dependency,l+'.dependency',10,290)
  }));
  for(let i=0;i<12;i++)if(weeks[i].week!==i+1)throw Error('Tygodnie muszą być kolejno ponumerowane od 1 do 12.');
+ // A week may depend only on work that happens earlier. Never allow a later
+ // task to be cited as a prerequisite for an earlier one.
+ for(const row of weeks){
+  const dep=String(row.dependency||'');
+  const mentions=[...dep.matchAll(/(?:\bweek|\btydzie[nń]|\btyg(?:odnia)?\.?)[\s:#-]*(\d{1,2})/gi)].map(m=>Number(m[1]));
+  if(mentions.some(n=>n<1||n>=row.week))throw Error(`Invalid task order: week ${row.week} depends on week ${mentions.join(', ')}.`);
+  if(row.week>1&&/^(?:no prerequisites|none|brak zale[zż]no[sś]ci|n\/a)$/i.test(dep.trim()))throw Error(`Week ${row.week} requires a real earlier prerequisite.`);
+ }
+
  const prelaunch=array(raw.prelaunch,'prelaunch',4,8,(v,l)=>required(v,l,13,270));
  const checklist=array(raw.checklist,'checklist',6,10,pair).map(x=>[x.name,x.desc]);
  const resources=array(raw.resources,'resources',4,7,pair).map(x=>[x.name,x.desc]);

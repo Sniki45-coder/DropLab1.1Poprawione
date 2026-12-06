@@ -27,7 +27,7 @@ await new Promise((resolve,reject)=>{
 const address=server.address();
 const base=`http://127.0.0.1:${address.port}`;
 const seen=new Set();
-const queue=['/index.html','/portal.html','/cloud_bridge.mjs','/report_print.mjs'];
+const queue=['/index.html','/portal.html','/cloud_bridge.mjs','/report_print.mjs','/capacity_engine.js'];
 const failures=[];
 
 function localModulePath(specifier,from){
@@ -60,7 +60,7 @@ try{
   for(const moduleName of extractImports(source,url))if(!seen.has(moduleName))queue.push(moduleName);
  }
  assert.deepEqual(failures,[],`Broken browser module dependencies:\n${failures.join('\n')}`);
- for(const moduleName of ['/cloud_bridge.mjs','/project_memory.mjs','/snapshot_recovery.mjs','/currency_policy.mjs','/budget_policy.mjs','/report_print.mjs','/report_reliability.mjs']){
+ for(const moduleName of ['/cloud_bridge.mjs','/project_memory.mjs','/snapshot_recovery.mjs','/currency_policy.mjs','/budget_policy.mjs','/report_print.mjs','/report_reliability.mjs','/constraints_policy.mjs','/capacity_engine.js']){
   assert.ok(seen.has(moduleName),`Missing dependency coverage: ${moduleName}`);
  }
  console.log(`PASS browser module dependency graph: ${seen.size} URLs load over HTTP with valid MIME.`);

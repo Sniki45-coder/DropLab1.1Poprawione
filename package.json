@@ -1,7 +1,7 @@
 {
   "name": "drop-lab-platform",
   "private": true,
-  "version": "0.5.25.5-report-reliability",
+  "version": "0.5.25.6-reliability-constraints",
   "type": "module",
   "engines": {
     "node": ">=22"

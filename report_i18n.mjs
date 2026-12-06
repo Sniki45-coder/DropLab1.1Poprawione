@@ -522,7 +522,11 @@ const EXTRA_CHROME_TRANSLATIONS=[
  ['Minimalny','Minimal'],['Standardowy','Standard'],['Ambitny','Ambitious'],
  ['Brak zapisanych źródeł','No saved sources'],
  ['Wersja demonstracyjna pokazuje tylko zarys faz.','The demonstration only provides an outline of the phases.'],
- ['Od klienta.','From the customer.'],['Do przychodu.','To revenue.']
+ ['Od klienta.','From the customer.'],['Do przychodu.','To revenue.'],
+ ['Czas realizacji według źródeł przychodu','Fulfilment time by revenue stream'],
+ ['Źródło przychodu','Revenue stream'],['Czas jednej realizacji','Time per transaction'],
+ ['Do pomiaru','To be measured'],['PROGNOZA OGRANICZONA PRZEPUSTOWOŚCIĄ','CAPACITY-ADJUSTED FORECAST'],
+ ['Data nieustalona','Date unavailable'],['Niezweryfikowane','Unverified'],['Do sprawdzenia','To verify']
 ];
 const dict=new Map([...entries,...EXTRA_CHROME_TRANSLATIONS]);
 function translateText(raw){
