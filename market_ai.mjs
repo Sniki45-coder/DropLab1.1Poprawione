@@ -20,7 +20,7 @@ export function marketContext(project, scope, region){
   const place=clip(region,150);
   if((resolvedScope==='local'||physical)&&(!place||/^(nieustalony|nie wiem|do ustalenia|lokalnie|polska)$/i.test(place)))
     throw Error('Aby zbadać lokalną konkurencję, podaj miejscowość lub konkretny region działalności w etapie MARKET INTELLIGENCE.');
-  return {scope:resolvedScope,region:place||'nieustalony',answers};
+  return {scope:resolvedScope,region:place||'nieustalony',businessCountry:clip(project.businessCountry,100)||null,answers};
 }
 
 export const MARKET_SYSTEM=`Jesteś analitykiem rynku DROP LAB. Odpowiadasz WYŁĄCZNIE poprawnym JSON-em, po polsku, według istniejącego schematu. Nie dodawaj nowych pól, rozdziałów ani podsumowań.

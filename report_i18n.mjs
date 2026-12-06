@@ -505,7 +505,7 @@ entries.push(...[
  ]
 ]);
 const EXTRA_CHROME_TRANSLATIONS=[
- ['Etap','Stage'],
+ ['Etap','Stage'],['Kraj działalności (jeśli wskazano)','Country of operation (if specified)'],['Wydatki przed pierwszą sprzedażą','Expenses before the first sale'],
  ['Sygnały rynku','Market signals'],['Konkurencja','Competition'],
  ['Brak ukończonego audytu.','No completed feasibility review.'],
  ['Wniosek będzie dostępny po ukończeniu etapu Reality Check.','A conclusion will appear after the Reality Check stage.'],
@@ -539,6 +539,7 @@ function translateText(raw){
   else if(/^DZIEŃ\s+\d+/i.test(core))result=core.replace(/^DZIEŃ/i,'DAY');
   else if(/^KROK\s+\d{2}$/i.test(core))result=core.replace(/^KROK/i,'STEP');
   else if(/^FAZA\s+\d+\s*·\s*TYGODNIE\s+\d+–\d+$/i.test(core))result=core.replace(/^FAZA/i,'PHASE').replace('TYGODNIE','WEEKS');
+  else if(/^\d+ tygodni działań, zasoby i kontrola gotowości przed startem\.$/.test(core))result=core.replace(/^(\d+) tygodni działań, zasoby i kontrola gotowości przed startem\.$/,'$1-week implementation roadmap, resources and readiness checks.');
   else if(/^12 miesięcy · /.test(core))result=core.replace(/^12 miesięcy/,'12 months').replace(/Ostrożny$/,'Conservative').replace(/Bazowy$/,'Base case').replace(/Optymistyczny$/,'Optimistic');
   else if(/^Wynik operacyjny \/ 12 mies\. · /.test(core))result=core.replace(/^Wynik operacyjny \/ 12 mies\. · /,'Operating result / 12 months · ');
   else if(/^Linia środkowa oznacza 0 (?:zł|(?:PLN|USD|GBP|EUR))\./.test(core))result=core.replace(/^Linia środkowa oznacza 0 (zł|PLN|USD|GBP|EUR)\./,(_full,cur)=>'The centre line marks zero '+(cur==='zł'?'PLN':cur)+'.').replace('Wykres pokazuje wyłącznie scenariusze zapisane w projekcie — nie są gwarancją wyniku.','The chart only shows saved scenarios and does not guarantee outcomes.');

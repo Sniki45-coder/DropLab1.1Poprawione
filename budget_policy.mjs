@@ -25,4 +25,12 @@ export function parseStartupBudget(value){
  if(!Number.isFinite(amount)||amount<0||amount>1e12)return null;
  return {amount,currency:first||last};
 }
-export const isValidStartupBudget=value=>parseStartupBudget(value)!==null;
+export function parseBudgetEstimate(value){
+ const match=String(value??'').trim().match(/^ESTIMATE_REQUIRED\s+(PLN|USD|GBP|EUR)$/i);
+ return match?{mode:'estimate',currency:match[1].toUpperCase(),amount:null}:null;
+}
+export function parseBudgetSelection(value){
+ const estimate=parseBudgetEstimate(value);
+ return estimate||(()=>{const known=parseStartupBudget(value);return known?{mode:'known',...known}:null;})();
+}
+export const isValidStartupBudget=value=>parseBudgetSelection(value)!==null;

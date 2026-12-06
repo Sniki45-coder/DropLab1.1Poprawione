@@ -1,7 +1,7 @@
 {
   "name": "drop-lab-platform",
   "private": true,
-  "version": "0.5.25.6-reliability-constraints",
+  "version": "0.5.25.8-budget-country-roadmap",
   "type": "module",
   "engines": {
     "node": ">=22"

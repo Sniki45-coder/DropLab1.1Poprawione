@@ -9,6 +9,9 @@ import {assertCurrencyMatchesBudget,budgetForSnapshot,formatProjectMoney} from '
 const clean=v=>String(v??'').trim();
 // Humanize only known internal identifiers in report prose; do not strip source links.
 const humanizeTechnical=v=>String(v??'')
+ .replace(/\bcapacityPerMonth\b/g,currentReportLocale==='en-GB'?'monthly capacity':'miesięczna przepustowość')
+ .replace(/\bserviceMinutes\b/g,currentReportLocale==='en-GB'?'service time (minutes)':'czas obsługi (minuty)')
+ .replace(/\bunitCost\b/g,currentReportLocale==='en-GB'?'cost per unit':'koszt na jednostkę')
  .replace(/\bfinance\.streams\b/g,'revenue streams').replace(/\bfinance\.base\b/g,'financial assumptions').replace(/\breview\.mode\b/g,'review status')
  .replace(/\b(?:B0?\d{2}_[a-z0-9_]+|stage_\d+_[a-z0-9_]+|projectMemory|sourceFingerprint|scenarioFactors)\b/gi,'internal review item');
 const esc=v=>clean(humanizeTechnical(v)).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -53,7 +56,7 @@ const EN_STANDARD_QUESTION_LABELS={
  idea_industry:'Which industry or niche will your business operate in?',
  idea_maturity:'How far along is your business idea?',
  idea_description:'What will your business do? Describe the products or services.',
- starting_budget:'What amount of money is available to start? Enter a number and currency.',
+ starting_budget:'Available startup capital or request for an estimate',
  target_customer:'Who is the main customer for your offer?',
  customer_problem:'What customer problem or need does your business address?',
  unique_value:'How will your business stand out from alternatives?',
@@ -116,8 +119,9 @@ function businessModelDiagram(d){
 }
 function roadmapVisual(weeks,phases){
  if(!Array.isArray(weeks)||!weeks.length)return '<p class="muted">Harmonogram graficzny będzie dostępny po przygotowaniu tygodniowych działań.</p>';
- const ordered=Array.from({length:12},(_,i)=>weeks.find(w=>Number(w.week)===i+1)||weeks[i]||null);
- return `<figure class="roadmap"><div class="roadmap-grid">${Array.from({length:3},(_,phase)=>`<div class="roadmap-phase"><div class="roadmap-phase-head"><small>FAZA ${phase+1} · TYGODNIE ${phase*4+1}–${phase*4+4}</small><strong>${esc(brief(phases?.[phase]?.title||'Etap planu',50))}</strong></div>${ordered.slice(phase*4,phase*4+4).map((w,k)=>`<div class="roadmap-week"><b>${String(phase*4+k+1).padStart(2,'0')}</b><div><strong>${esc(brief(w?.title||'Nie zaplanowano',65))}</strong><span>${esc(brief(w?.deliverable||'Rezultat do ustalenia',90))}</span></div></div>`).join('')}</div>`).join('')}</div><figcaption>Oś czasu jest oparta na zapisanym planie. Zależności i szczegółowe zadania znajdują się w dalszej części rozdziału.</figcaption></figure>`;
+ const ordered=Array.from({length:weeks.length},(_,i)=>weeks.find(w=>Number(w.week)===i+1)||weeks[i]||null);
+ const phaseSize=Math.ceil(ordered.length/3);
+ return `<figure class="roadmap"><div class="roadmap-grid">${Array.from({length:3},(_,phase)=>`<div class="roadmap-phase"><div class="roadmap-phase-head"><small>FAZA ${phase+1} · TYGODNIE ${phase*phaseSize+1}–${Math.min(ordered.length,(phase+1)*phaseSize)}</small><strong>${esc(brief(phases?.[phase]?.title||'Etap planu',50))}</strong></div>${ordered.slice(phase*phaseSize,(phase+1)*phaseSize).map((w,k)=>`<div class="roadmap-week"><b>${String(phase*phaseSize+k+1).padStart(2,'0')}</b><div><strong>${esc(brief(w?.title||'Nie zaplanowano',65))}</strong><span>${esc(brief(w?.deliverable||'Rezultat do ustalenia',90))}</span></div></div>`).join('')}</div>`).join('')}</div><figcaption>Oś czasu jest oparta na zapisanym planie. Zależności i szczegółowe zadania znajdują się w dalszej części rozdziału.</figcaption></figure>`;
 }
 function scenarioVisual(scenarios){
  const pairs=[['pessimistic','Ostrożny'],['realistic','Bazowy'],['optimistic','Optymistyczny']];
@@ -150,9 +154,9 @@ function makeStrategySpread(p){
 function makeSections(p){
  const d=p||{},idea=d.idea||{},market=d.market||{},model=d.model||{},product=d.product||{},brand=d.brand||{},ms=d.marketing||{},fin=d.finance||{},launch=d.launch||{},deep=d.deepStages||{};
  const marketReport=market.analysis?.report||{},prod=product.draft||{},strategy=ms.plan||{},fp=fin.plan||{},base=fp.base||{},scenarios=fp.scenarios||{},lp=launch.plan||{};
- const answerRows=(idea.questions||[]).filter(q=>idea.answers?.[q.id]&&notEmpty(idea.answers[q.id].value)&&q.status!=='archived').map((q,i)=>[String(i+1).padStart(2,'0'),currentReportLocale.startsWith('en')&&EN_STANDARD_QUESTION_LABELS[q.id]?EN_STANDARD_QUESTION_LABELS[q.id]:(q.prompt||q.id),idea.answers[q.id].value,idea.answers[q.id].informationStatus==='unknown'?'Do potwierdzenia':'Deklaracja klienta']);
+ const answerRows=(idea.questions||[]).filter(q=>idea.answers?.[q.id]&&notEmpty(idea.answers[q.id].value)&&q.status!=='archived').map((q,i)=>[String(i+1).padStart(2,'0'),currentReportLocale.startsWith('en')&&EN_STANDARD_QUESTION_LABELS[q.id]?EN_STANDARD_QUESTION_LABELS[q.id]:(q.prompt||q.id),q.id==='starting_budget'&&/^ESTIMATE_REQUIRED\s+/i.test(String(idea.answers[q.id].value))?(currentReportLocale.startsWith('en')?'Requested: estimate startup capital in ':'Prośba o oszacowanie potrzebnego kapitału w ')+String(idea.answers[q.id].value).split(/\s+/)[1]:idea.answers[q.id].value,idea.answers[q.id].informationStatus==='unknown'?'Do potwierdzenia':'Deklaracja klienta']);
  const c1=chapter(1,'IDEA DISCOVERY','Pomysł, cele i odpowiedzi właściciela projektu.',
-  genericPair(block('Istota pomysłu',text(idea.answers?.idea_description?.value)),block('Zakres działalności',field('Branża',idea.answers?.idea_industry?.value)+field('Forma',idea.answers?.idea_business_type?.value)+field('Rynek',idea.answers?.target_market?.value)))+
+  genericPair(block('Istota pomysłu',text(idea.answers?.idea_description?.value)),block('Zakres działalności',field('Branża',idea.answers?.idea_industry?.value)+field('Forma',idea.answers?.idea_business_type?.value)+field('Rynek',idea.answers?.target_market?.value)+field('Kraj działalności (jeśli wskazano)',d.businessCountry||d.meta?.businessCountry||'')))+
   block('Odpowiedzi z wywiadu',answerRows.length?table(['Nr','Pytanie','Odpowiedź','Status'],answerRows):text('Brak zapisanych odpowiedzi.'),'longtable'));
  const r=marketReport;
  const sources=Array.isArray(market.analysis?.sources)?market.analysis.sources:[];
@@ -246,14 +250,15 @@ function makeSections(p){
   block('Porównanie scenariuszy',table(['Scenariusz','Przychód / rok','Wynik operacyjny','Min. kapitał*','Gotówka na koniec*'],finRows,'numeric'))+
   (scenarios.realistic?.monthly?block('Wykres scenariusza bazowego',financeChart(scenarios.realistic.monthly)):'')+
   monthly+
+  (base.monthsBeforeFirstSale>0?block('Wydatki przed pierwszą sprzedażą',text((currentReportLocale.startsWith('en')?'Estimated months before the first sale: ':'Szacunkowa liczba miesięcy przed pierwszą sprzedażą: ')+base.monthsBeforeFirstSale+'. '+(currentReportLocale.startsWith('en')?'Fixed operating costs accrue from the first month.':'Koszty stałe są naliczane już od pierwszego miesiąca.'))):'')+
   genericPair(block('Założenia i ograniczenia',bullets(fp.assumptions)+field('Zasoby',base.assetAdvice)),block('Do weryfikacji przed inwestycją',bullets(fp.checks)))+
   `<p class="fineprint">* Uproszczony przepływ gotówki bez podatków, terminów płatności i finansowania. Zapas opłacony na starcie nie jest ponownie opłacany w miesiącu sprzedaży, jeśli model ma potwierdzony podział magazynu; późniejsze zakupy pokrywa symulacja. Prognozowana sezonowość i rezerwy gwarancyjne są szacunkowe. Min. kapitał jest wynikiem symulacji, nie rekomendacją inwestycyjną.</p>`);
  const weeks=Array.isArray(lp.weeks)?lp.weeks:[];
- const c8=chapter(8,'BUSINESS LAUNCH','12 tygodni działań, zasoby i kontrola gotowości przed startem.',
+ const c8=chapter(8,'BUSINESS LAUNCH',currentReportLocale.startsWith('en')?`${lp.periodWeeks||lp.weeks?.length||12}-week implementation roadmap, resources and readiness checks.`:`${lp.periodWeeks||lp.weeks?.length||12} tygodni działań, zasoby i kontrola gotowości przed startem.`,
   roadmapVisual(weeks,lp.phases)+
-  block('Trzy fazy',(lp.phases||[]).map((ph,i)=>`<article class="content-card"><div class="tagline">FAZA ${i+1} · TYGODNIE ${i*4+1}–${i*4+4}</div><h4>${esc(ph.title)}</h4>${text(ph.desc)}${field('Oczekiwany rezultat',ph.goal)}</article>`).join(''))+
+  block('Trzy fazy',(lp.phases||[]).map((ph,i)=>`<article class="content-card"><div class="tagline">FAZA ${i+1} · TYGODNIE ${i*Math.ceil((lp.periodWeeks||12)/3)+1}–${Math.min(lp.periodWeeks||12,(i+1)*Math.ceil((lp.periodWeeks||12)/3))}</div><h4>${esc(ph.title)}</h4>${text(ph.desc)}${field('Oczekiwany rezultat',ph.goal)}</article>`).join(''))+
   block('Harmonogram tygodniowy',weeks.map(w=>`<article class="week"><div class="tagline">TYDZIEŃ ${esc(w.week)}</div><h4>${esc(w.title)}</h4>${text(w.objective)}${bullets(w.tasks)}${field('Rezultat do sprawdzenia',w.deliverable)}${field('Zależność',w.dependency)}</article>`).join('')||text('Wersja demonstracyjna pokazuje tylko zarys faz.'))+
-  genericPair(block('Lista przedstartowa',bullets(lp.prelaunch)),block('Formalności i ryzyka',text(lp.formal)+bullets(lp.risks)))+
+  genericPair(block('Lista przedstartowa',bullets(lp.prelaunch)),block('Formalności i ryzyka',text(!(d.businessCountry||d.meta?.businessCountry)&&/\b(?:HMRC|IRS|ZUS|KRS|Companies House|Gewerbeamt|US sales tax)\b/i.test(String(lp.formal||''))?(currentReportLocale.startsWith('en')?'Check the registration and tax requirements in the country where the business will actually operate. The country has not yet been specified.':'Sprawdź wymogi rejestracyjne i podatkowe w kraju faktycznego prowadzenia działalności. Kraj nie został jeszcze wskazany.'):lp.formal)+bullets(lp.risks)))+
   block('Lista kontrolna',table(['Obszar','Co należy sprawdzić'],(lp.checklist||[]).map(x=>Array.isArray(x)?x:[x.name,x.desc])))+
   block('Zasoby',table(['Rodzaj zasobu','Opis'],(lp.resources||[]).map(x=>Array.isArray(x)?x:[x.name,x.desc])))+
   block('Pierwszy krok',text(lp.startingAdvice)));
@@ -297,7 +302,7 @@ function makeSections(p){
   const m=section.match(/^<section class="chapter" id="chapter-(\d+)">/);
   if(!m)return section;
   const item=insightData[Number(m[1])]||[];
-  return section.replace(/(<div class="chapter-heading">[\s\S]*?<\/div><\/div>)/,`$1${insightBlock(item[0],item[1])}`);
+  return section.replace(/(<div class="chapter-heading">[\s\S]*?<\/div><\/div>)/,(whole)=>whole+insightBlock(item[0],item[1]));
  });
 }
 function previewText(v,max=240){return brief(v,max);}
@@ -338,6 +343,7 @@ export function createReportHTML(payload,{tocPageNumbers={}}={}){
  const projectName=[meta.name,brand.name,payload?.product?.draft?.name,'Projekt biznesowy'].find(v=>!unknown(v));
  const name=clean(projectName).slice(0,160);
  const region=unknown(meta.region)?'':clean(meta.region).slice(0,160);
+ const businessCountry=clean(payload?.businessCountry||meta.businessCountry||'').slice(0,160);
  const sections=makeSections(payload||{});
  const date=new Intl.DateTimeFormat(currentReportLocale,{dateStyle:'long'}).format(new Date(meta.generatedAt||Date.now()));
  const coverLogo=/^data:image\/(png|jpeg|webp);base64,[a-z0-9+/=]+$/i.test(brand.logoData||'')?`<img class="cover-logo" src="${brand.logoData}" alt="Logo klienta">`:'';

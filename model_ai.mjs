@@ -28,6 +28,7 @@ export function modelContext(input){
   const report=JSON.parse(JSON.stringify(market.report));
   // Cap the amount of sourced content forwarded to keep requests cost-conscious.
   return {
+    businessCountry:clip(input?.project?.businessCountry,100)||null,
     answers:projectAnswers,
     market:{region:clip(market.region,160),scope:clip(market.scope,40),searchUsed:!!market.searchUsed,
       research:clip(report?.research?.summary,1400),customers:clip(report?.customer?.summary,1400),

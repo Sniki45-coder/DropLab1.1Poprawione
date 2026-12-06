@@ -1065,7 +1065,7 @@ body{font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",Arial,sa
           <div class="bd-field" style="margin-top:22px;border-top:1px solid #3e372e;padding-top:20px"><label for="bd-change-request">Dodatkowe uwagi do projektu (opcjonalnie)</label><textarea id="bd-change-request" maxlength="1000" placeholder="Np. zachowaj moje logo, ale przygotuj bardziej minimalistyczny kierunek..."></textarea><span class="bd-small">Uwagi są zapisywane. Po wygenerowaniu kierunków możesz ręcznie zmienić nazwę, kolory, hasło i wartości.</span></div>
         </section>
       </div>
-      <aside class="bd-side"><section class="bd-card"><p class="bd-kicker">PODGLĄD NA ŻYWO</p><h2>Twoja identyfikacja</h2><div id="bd-preview-art" class="bd-preview" aria-label="Wizualny podgląd marki"><div id="bd-preview-mark" class="bd-brandmark"></div><div id="bd-preview-name" class="bd-brandword">TWOJA MARKA</div><div id="bd-preview-tag" class="bd-brandtag">Twoja idea. Twoja marka.</div><div class="bd-preview-palette"><i></i><i></i><i></i></div></div><div id="bd-preview-status" class="bd-mini-status">Kierunek demonstracyjny · można zmienić</div></section>
+      <aside class="bd-side"><section class="bd-card"><p class="bd-kicker">PODGLĄD NA ŻYWO</p><h2>Twoja identyfikacja</h2><div id="bd-preview-art" class="bd-preview" aria-label="Wizualny podgląd marki"><div id="bd-preview-mark" class="bd-brandmark"></div><div id="bd-preview-name" class="bd-brandword">NAZWA DO WYBORU</div><div id="bd-preview-tag" class="bd-brandtag">Twoja idea. Twoja marka.</div><div class="bd-preview-palette"><i></i><i></i><i></i></div></div><div id="bd-preview-status" class="bd-mini-status">Kierunek demonstracyjny · można zmienić</div></section>
       <section class="bd-card"><p class="bd-kicker">PODSTAWA IDENTYFIKACJI</p><h2>Co zachowujemy z pomysłu?</h2><div id="bd-context" class="bd-identity-copy"></div></section>
       <section class="bd-card"><p class="bd-kicker">WARTO WIEDZIEĆ</p><h2>Co wymaga sprawdzenia?</h2><p>Nazwy, domeny i prawa do oznaczeń trzeba zweryfikować przed publikacją. To tylko podgląd identyfikacji — nie gotowe pliki wektorowe ani rejestracja znaku.</p></section></aside>
     </div>
@@ -1199,7 +1199,7 @@ const initial=[
  {id:'idea_industry',prompt:'W jakiej branży lub niszy chcesz działać?',type:'open',kind:'initial'},
  {id:'idea_maturity',prompt:'Na jakim etapie jest obecnie Twój pomysł?',type:'single_choice',options:['Mam tylko ogólny pomysł','Mam kilka konkretnych koncepcji','Mam już szczegółowy plan','Mam produkt lub usługę i chcę zbudować wokół nich biznes'],kind:'initial'},
  {id:'idea_description',prompt:ideaDescriptionPrompt,type:'long_text',kind:'initial'},
- {id:'starting_budget',prompt:'Jaki realny budżet masz do dyspozycji na start? Podaj konkretną kwotę i walutę, np. 5000 PLN (0 PLN także jest poprawną odpowiedzią).',type:'open',kind:'initial',required:true},
+ {id:'starting_budget',prompt:'Jaki budżet masz na start? Możesz też wybrać oszacowanie potrzebnego kapitału.',type:'open',kind:'initial',required:true},
 ];
 const stages=[['IDEA DISCOVERY','Pomysł'],['MARKET INTELLIGENCE','Rynek'],['BUSINESS MODEL','Model'],['PRODUCT DEVELOPMENT','Oferta'],['BRAND DEVELOPMENT','Marka'],['MARKETING STRATEGY','Marketing'],['FINANCIAL PLANNING','Finanse'],['BUSINESS LAUNCH','Uruchomienie'],['REALITY CHECK','Wykonalność'],['OPTIMIZATION','Ulepszenia'],['EXECUTION GUIDE','Instrukcja']];
 const q=(id,prompt,dependsOn=[],type='open',options=[])=>({id,prompt,dependsOn,type,options,kind:'main'});
@@ -1262,7 +1262,7 @@ const EN_IDEA={
  idea_industry:'Which industry or niche will your business operate in?',
  idea_maturity:'How far along is your business idea?',
  idea_description:'What will your business do? Describe the products or services.',
- starting_budget:'What amount of your own money is available to start? Enter a number and currency (e.g. 5000 USD, or 0 USD).',
+ starting_budget:'How much capital do you have available, or would you like DROP LAB to estimate what you need?',
  target_customer:'Who is the main customer for your offer?',
  customer_problem:'What customer problem or need does your business address?',
  unique_value:'How will your business stand out from alternatives?',
@@ -1283,8 +1283,10 @@ const EN_CHOICES={
  'W ciągu miesiąca':'Within one month','1–3 miesiące':'1–3 months','3–6 miesięcy':'3–6 months','Później / bez terminu':'Later / no set date'
 };
 const projectLanguage=()=>data.language==='en'?'en':'pl';
-const budgetParts=value=>{const m=String(value||'').trim().match(/^(?:(PLN|USD|GBP|EUR|zł|\$|£|€)\s*)?([0-9][0-9\s.,]*)\s*(PLN|USD|GBP|EUR|zł|\$|£|€)?$/i);if(!m)return null;const token=m[3]||m[1];const currency=({'ZŁ':'PLN','$':'USD','£':'GBP','€':'EUR'})[String(token).toUpperCase()]||String(token||'').toUpperCase();if(!['PLN','USD','GBP','EUR'].includes(currency))return null;const digits=m[2].replace(/\s/g,'').replace(/,(?=\d{1,2}$)/,'.').replace(/[.,](?=\d{3}(?:[.,]|$))/g,'');const amount=Number(digits);return Number.isFinite(amount)&&amount>=0?{amount,currency}:null;};
-const projectCurrency=()=>budgetParts(getAnswer('starting_budget'))?.currency||null;
+const budgetParts=value=>{const estimate=String(value||'').trim().match(/^ESTIMATE_REQUIRED\s+(PLN|USD|GBP|EUR)$/i);if(estimate)return{mode:'estimate',amount:null,currency:estimate[1].toUpperCase()};const m=String(value||'').trim().match(/^(?:(PLN|USD|GBP|EUR|zł|\$|£|€)\s*)?([0-9][0-9\s.,]*)\s*(PLN|USD|GBP|EUR|zł|\$|£|€)?$/i);if(!m)return null;const token=m[3]||m[1];const currency=({'ZŁ':'PLN','$':'USD','£':'GBP','€':'EUR'})[String(token).toUpperCase()]||String(token||'').toUpperCase();if(!['PLN','USD','GBP','EUR'].includes(currency))return null;const digits=m[2].replace(/\s/g,'').replace(/,(?=\d{1,2}$)/,'.').replace(/[.,](?=\d{3}(?:[.,]|$))/g,'');const amount=Number(digits);return Number.isFinite(amount)&&amount>=0?{amount,currency}:null;};
+const projectCurrency=()=>budgetParts(getAnswer('starting_budget'))?.currency||data?.financialCurrency||null;
+const budgetIsEstimate=()=>budgetParts(getAnswer('starting_budget'))?.mode==='estimate';
+const projectCountry=()=>String(data?.businessCountry||'').trim();
 
 const tr=(pl,en)=>projectLanguage()==='en'?en:pl;
 function localizeIdeaChrome(){
@@ -1321,6 +1323,7 @@ function questionPrompt(item){return projectLanguage()==='en'?(EN_IDEA[item.id]|
 function choiceText(value){return projectLanguage()==='en'?(EN_CHOICES[value]||value):value;}
 function validBudgetAnswer(value){
  const text=String(value??'').trim();
+ if(/^ESTIMATE_REQUIRED\s+(PLN|USD|GBP|EUR)$/i.test(text))return true;
  if(!text||/^(?:do ustalenia|jeszcze nie wiem|nie wiem|brak danych|not sure|unknown|tbd|to be determined)$/i.test(text))return false;
  const money=/^(?:(?:PLN|USD|EUR|GBP|zł|€|\$|£)\s*)?\d[\d\s.,]*\s*(?:PLN|USD|EUR|GBP|zł|€|\$|£)$/i;
  const prefixed=/^(?:PLN|USD|EUR|GBP|zł|€|\$|£)\s*\d[\d\s.,]*$/i;
@@ -1339,7 +1342,7 @@ function ensureRequiredBudget(){
   if(data.stageApproved)data.stageApproved=false;
  }
 }
-function blank(){return{version:'2.2',language:'pl',id:'drop-'+Date.now().toString(36),createdAt:new Date().toISOString(),updatedAt:null,questions:initial.map(x=>({...x,status:'open'})),answers:{},extraCount:0,aiTargetCount:20,stageApproved:false,summaryOpened:false,events:[],generationCount:0,selected:null};}
+function blank(){return{version:'2.2',language:'pl',businessCountry:'',financialCurrency:null,id:'drop-'+Date.now().toString(36),createdAt:new Date().toISOString(),updatedAt:null,questions:initial.map(x=>({...x,status:'open'})),answers:{},extraCount:0,aiTargetCount:20,stageApproved:false,summaryOpened:false,events:[],generationCount:0,selected:null};}
 // Zachowujemy istniejący klucz, aby aktualizacja nie usuwała poprzednich projektów.
 const storageKey='drop_lab_dev_v60_ai_isolated';
 let data=blank(),busy=false,selected=null,stagedValue='',stagedStatus='confirmed',helpOpen=false,toastTimeout=null,summaryOpen=false;
@@ -1603,7 +1606,7 @@ function finishIdeaAnswer(){
  return action;
 }
 function saveAnswer(id,value,infoStatus){const wasApproved=data.stageApproved;
- value=String(value??'').trim();if(!value)throw Error(tr('Uzupełnij odpowiedź lub wybierz „Do ustalenia”.','Enter an answer or mark it as undecided.'));if(id==='starting_budget'&&(!validBudgetAnswer(value)||infoStatus==='to_be_determined'))throw Error(tr('Podaj konkretną kwotę i walutę (np. 5000 PLN lub 0 PLN). Budżet jest obowiązkowy.','Enter a specific amount and currency (e.g. 5000 USD or 0 USD). Your budget is required.'));if(value.length>5000)throw Error('Odpowiedź przekracza 5000 znaków.');
+ value=String(value??'').trim();if(!value)throw Error(tr('Uzupełnij odpowiedź lub wybierz „Do ustalenia”.','Enter an answer or mark it as undecided.'));if(id==='starting_budget'&&(!validBudgetAnswer(value)||infoStatus==='to_be_determined'))throw Error(tr('Wpisz kwotę i wybierz walutę albo zaznacz opcję oszacowania potrzebnego budżetu.','Enter an amount and select a currency, or choose to estimate the capital needed.'));if(value.length>5000)throw Error('Odpowiedź przekracza 5000 znaków.');
  const item=data.questions.find(q=>q.id===id);if(!item||item.status==='archived')throw Error('Pytanie nie jest już aktywne.');
  if(!data.answers[id]&&!getVisibleQuestions().some(q=>q.id===id))throw Error('To pytanie nie jest jeszcze dostępne.');
  const old=data.answers[id];if(data.drafts)delete data.drafts[id];const changed=Boolean(old&&old.value!==value);
@@ -1706,7 +1709,7 @@ function helpText(item){const bank={
  idea_maturity:'Wybierz etap najbliższy rzeczywistości. Do rozpoczęcia DROP LAB nie potrzebujesz gotowego produktu ani biznesplanu.',
  idea_description:'Opisz biznes, który chcesz prowadzić: co będziesz oferować klientom, komu i jak. Na przykład: „Chcę otworzyć piekarnię sprzedającą kolorowe chleby”. Nie opisuj tego, jaki dokument ma dla Ciebie przygotować DROP LAB.',
  target_customer:'Pomyśl, komu oferta byłaby najbardziej przydatna. Wiek, sytuacja, potrzebny efekt i nawyki mogą pomóc, ale nie musisz zgadywać.',
- starting_budget:'Podaj jedynie dostępne środki, a nie przyszłe przychody. Wpisz kwotę i walutę, np. 0 PLN lub 5000 USD.',
+ starting_budget:'Podaj dostępne środki, a nie przyszłe przychody. Możesz także poprosić DROP LAB o oszacowanie potrzebnego kapitału.',
  production_model:'Samodzielnie: więcej kontroli, mniej skali. Zewnętrzny producent: większa dostępność mocy, możliwe minima zamówień. Personalizacja: łatwiejszy start, ale inne możliwości projektowania.',
  target_market:'Dla firmy lokalnej ważny jest konkretny obszar; dla sprzedaży online kraj lub grupa krajów. Nie musisz od razu planować ekspansji.',
  };
@@ -1732,7 +1735,7 @@ function renderQuestion(){const body=$('#question-body'),foot=$('#question-botto
  const heading=document.createElement('div');heading.className='question-overline';heading.textContent=needs?tr('DO SPRAWDZENIA','REVIEW NEEDED'):old?tr('EDYTUJ ODPOWIEDŹ','EDIT ANSWER'):tr('TWOJA DECYZJA','YOUR DECISION');body.append(heading);
  if(needs){const w=document.createElement('div');w.className='question-side-warning';w.textContent=tr('⚠ Zmieniła się wcześniejsza informacja powiązana z tym pytaniem. Potwierdź odpowiedź lub ją popraw.','⚠ A previous answer related to this question has changed. Confirm or update your response.');body.append(w);}
  const title=document.createElement('h2');title.className='question-title';title.textContent=questionPrompt(item);body.append(title);
- const desc=document.createElement('p');desc.className='question-description';desc.textContent=item.id==='starting_budget'?tr('Wpisz dostępne środki, a nie oczekiwane przychody. Jeśli nie masz pieniędzy na start, podaj 0 wraz z walutą.','Enter funds available now, not anticipated revenue. If you have no starting capital, enter zero with a currency.'):item.id==='idea_description'?tr('Opisz produkty lub usługi, które chcesz oferować.','Describe the products or services you want to offer.') : tr('Odpowiedź możesz później zmienić.','You can edit this answer later.');body.append(desc);
+ const desc=document.createElement('p');desc.className='question-description';desc.textContent=item.id==='starting_budget'?tr('Wybierz kwotę dostępnych środków (także 0) lub poproś o oszacowanie potrzebnego kapitału. Waluta i kraj działalności są niezależne.','Enter available funds (including zero), or ask for an estimate of required startup capital. Currency and operating country are independent.'):item.id==='idea_description'?tr('Opisz produkty lub usługi, które chcesz oferować.','Describe the products or services you want to offer.') : tr('Odpowiedź możesz później zmienić.','You can edit this answer later.');body.append(desc);
  const field=document.createElement('div');field.className='field';
  if(item.type==='single_choice'||item.type==='yes_no'){
   const options=item.type==='yes_no'?['Tak','Nie','Jeszcze nie wiem']:item.options||[];
@@ -1740,17 +1743,24 @@ function renderQuestion(){const body=$('#question-body'),foot=$('#question-botto
    c.addEventListener('click',()=>{stagedValue=value;persistDraft();if(/nie wiem/i.test(value))stagedStatus='to_be_determined';else if(stagedStatus==='to_be_determined')stagedStatus='confirmed';const selectedStatus=body.querySelector('.info-status input[value="'+stagedStatus+'"]');if(selectedStatus)selectedStatus.checked=true;field.querySelectorAll('.choice').forEach(x=>x.classList.remove('chosen'));c.classList.add('chosen');});field.append(c);}
  }else if(item.id==='starting_budget'){
   const parsed=budgetParts(stagedValue);const wrap=document.createElement('div');wrap.className='budget-entry';wrap.style.cssText='display:flex;gap:12px;align-items:end;flex-wrap:wrap';
-  const amount=document.createElement('input');amount.type='number';amount.min='0';amount.max='1000000000000';amount.step='1';amount.inputMode='decimal';amount.className='text-input';amount.style.cssText='flex:2;min-width:135px';amount.placeholder='12000';amount.value=parsed?String(parsed.amount):'';amount.setAttribute('aria-label',tr('Budżet — kwota','Budget amount'));
+  const modeLabel=document.createElement('label');modeLabel.style.cssText='display:block;width:100%;margin-bottom:5px';
+  const estimate=document.createElement('input');estimate.type='checkbox';estimate.checked=parsed?.mode==='estimate';estimate.style.marginRight='8px';
+  modeLabel.append(estimate,document.createTextNode(tr('Chcę się dowiedzieć, jakiego budżetu potrzebuję','I want to find out how much capital I need to start')));field.append(modeLabel);
+  const amount=document.createElement('input');amount.type='number';amount.min='0';amount.max='1000000000000';amount.step='0.01';amount.inputMode='decimal';amount.className='text-input';amount.style.cssText='flex:2;min-width:135px';amount.placeholder='12000';amount.value=Number.isFinite(parsed?.amount)?String(parsed.amount):'';amount.setAttribute('aria-label',tr('Budżet — kwota','Budget amount'));
   const currency=document.createElement('select');currency.className='text-input';currency.style.cssText='flex:1;min-width:130px';currency.setAttribute('aria-label',tr('Waluta budżetu','Budget currency'));
-  for(const [code,label] of [['PLN','🇵🇱 PLN'],['USD','🇺🇸 USD'],['GBP','🇬🇧 GBP'],['EUR','🇪🇺 EUR']]){const opt=document.createElement('option');opt.value=code;opt.textContent=label;currency.append(opt);}
-  currency.value=parsed?.currency||(projectLanguage()==='en'?'USD':'PLN');
-  const update=()=>{const str=amount.value.trim();stagedValue=str!==''?str+' '+currency.value:'';stagedStatus='confirmed';persistDraft();};
-  amount.addEventListener('input',update);currency.addEventListener('change',update);
+  for(const [code,label] of [['','— '+tr('Wybierz walutę','Select currency')+' —'],['PLN','🇵🇱 PLN'],['USD','🇺🇸 USD'],['GBP','🇬🇧 GBP'],['EUR','🇪🇺 EUR']]){const opt=document.createElement('option');opt.value=code;opt.textContent=label;currency.append(opt);}
+  currency.value=parsed?.currency||data.financialCurrency||'';
+  const update=()=>{amount.disabled=estimate.checked;const str=amount.value.trim();stagedValue=currency.value?(estimate.checked?'ESTIMATE_REQUIRED '+currency.value:(str!==''?str+' '+currency.value:'')):'';stagedStatus='confirmed';data.financialCurrency=currency.value;persistDraft();};
+  estimate.addEventListener('change',update);amount.addEventListener('input',update);currency.addEventListener('change',update);update();
   wrap.append(amount,currency);field.append(wrap);
+  const countryLabel=document.createElement('label');countryLabel.style.cssText='display:block;margin:16px 0 7px';countryLabel.textContent=tr('Kraj prowadzenia działalności (opcjonalnie, jeśli już wiesz)','Country of operation (optional, if known)');field.append(countryLabel);
+  const country=document.createElement('input');country.className='text-input';country.type='text';country.maxLength=100;country.placeholder=tr('Np. Polska — możesz zostawić puste','e.g. United Kingdom — leave blank if undecided');country.value=projectCountry();country.setAttribute('aria-label',countryLabel.textContent);country.setAttribute('list','business-country-suggestions');
+  const suggestions=document.createElement('datalist');suggestions.id='business-country-suggestions';for(const val of ['Polska','United Kingdom','United States','Deutschland','France','España','Italia','Canada','Australia']){const opt=document.createElement('option');opt.value=val;suggestions.append(opt);}
+  country.addEventListener('input',()=>{data.businessCountry=country.value.trim().slice(0,100);persist();});field.append(country,suggestions);
  }else{const ta=document.createElement('textarea');ta.className='text-input';ta.value=stagedValue;ta.placeholder=item.id==='idea_industry'?tr('Np. Moda / streetwear…','e.g. Fashion / streetwear…'):item.id==='idea_description'?tr('Np. Chcę prowadzić piekarnię…','e.g. I want to open a neighbourhood bakery…'):tr('Wpisz odpowiedź własnymi słowami…','Type your answer…');ta.maxLength=5000;ta.setAttribute('aria-label',tr('Twoja odpowiedź','Your answer'));ta.addEventListener('input',()=>{stagedValue=ta.value;persistDraft();if(stagedStatus==='to_be_determined' && stagedValue.trim() && !/^(do ustalenia|jeszcze nie wiem|nie wiem)/i.test(stagedValue.trim())){stagedStatus='confirmed';const confirmed=body.querySelector('.info-status input[value="confirmed"]');if(confirmed)confirmed.checked=true;}});field.append(ta);} 
  body.append(field);
  const help=addButton(tr('✧  Nie wiem — pomóż mi zdecydować','✧  Help me decide'),()=>{helpOpen=!helpOpen;renderQuestion();},false);help.className='help-link';body.append(help);
- if(helpOpen){const panel=document.createElement('div');panel.className='help-panel';panel.textContent=item.id==='starting_budget'?tr('Podaj środki, które rzeczywiście masz dostępne, także 0. Nie uwzględniaj jeszcze niesprawdzonego kredytu.','Enter the funds you can actually access, including zero. Do not count unapproved loans.'):helpText(item);body.append(panel);
+ if(helpOpen){const panel=document.createElement('div');panel.className='help-panel';panel.textContent=item.id==='starting_budget'?tr('Jeżeli nie znasz wymaganego kapitału, zaznacz opcję oszacowania. To nie oznacza budżetu 0. Kraj działalności podaj tylko, jeśli jest znany.','If you do not know the required startup capital, select the estimation option. This is not a zero budget. Enter the country only if known.'):helpText(item);body.append(panel);
   if(item.id!=='starting_budget'){const undecided=addButton(tr('Pozostaw do ustalenia','Mark as undecided'),()=>{stagedValue='Do ustalenia';stagedStatus='to_be_determined';run(()=>{saveAnswer(item.id,stagedValue,stagedStatus);finishIdeaAnswer();});},false);undecided.style.marginTop='9px';body.append(undecided);}}
  const label=document.createElement('div');label.className='flow-small';label.textContent=tr('PEWNOŚĆ ODPOWIEDZI','ANSWER CONFIDENCE');body.append(label);
  const statuses=[['confirmed',tr('Potwierdzone','Confirmed')],['preliminary',tr('Wstępne','Preliminary')],...(item.id==='starting_budget'?[]:[['to_be_determined',tr('Do ustalenia','To be decided')]])];const seg=document.createElement('div');seg.className='info-status';
@@ -2003,7 +2013,7 @@ async function beginMarketAnalysis(){
  $('#market-loading').classList.add('show');$('#market-loading-bar').style.width='28%';$('#market-loading-caption').textContent='DROP LAB pracuje nad Twoją analizą. Wyszukiwanie: '+(marketSearchActive?'włączone':'wyłączone')+'…';
  renderMarket();
  try{
-  const response=await fetch('/api/market/analyze',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({project:{answers:data.answers,language:projectLanguage()},scope:m.scope||'unknown',region:m.region||''})});
+  const response=await fetch('/api/market/analyze',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({project:{businessCountry:projectCountry(),currency:projectCurrency(),answers:data.answers,language:projectLanguage()},scope:m.scope||'unknown',region:m.region||''})});
   const payload=await response.json().catch(()=>({}));
   if(!response.ok)throw Error(payload.error||'DROP LAB nie mógł ukończyć analizy.');
   if(!payload.report?.research||!payload.report?.swot)throw Error('Nie udało się przygotować wszystkich wymaganych sekcji.');
@@ -2115,7 +2125,7 @@ async function beginModelAI({silent=false}={}){
   if(!market.analysis?.report)throw Error('Analiza rynku jest demonstracyjna. Najpierw uruchom prawdziwe MARKET INTELLIGENCE.');
   const response=await fetch('/api/model/generate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
    language:projectLanguage(),
-   project:{answers:data.answers},
+   project:{businessCountry:projectCountry(),currency:projectCurrency(),answers:data.answers},
    market:{approved:market.approved,report:market.analysis.report,region:market.region,scope:market.scope,searchUsed:market.analysis.searchUsed,sources:market.analysis.sources||[]},
    assets:current.assets||'',budget:current.budget||'',team:current.team||'unknown'
   })});
@@ -2365,7 +2375,7 @@ async function beginProductAI(){
  try{
   const response=await fetch('/api/product/generate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
    language:projectLanguage(),
-   project:{answers:data.answers},
+   project:{businessCountry:projectCountry(),currency:projectCurrency(),answers:data.answers},
    businessModel:{approved:m.approved,selected:m.selected,sections:m.sections,assets:m.assets,budget:m.budget,team:m.team,assumptions:m.aiAssumptions||[]},
    market:{approved:market.approved,scope:market.scope,region:market.region,searchUsed:market.analysis?.searchUsed,sources:market.analysis?.sources||[],claimReferences:market.analysis?.claimReferences||[],report:market.analysis?.report}
   })});
@@ -2444,7 +2454,8 @@ function isBrandStale(){const b=getBrand();return Boolean(b.sourceFingerprint&&(
 function bdActiveDirection(concept=getBrand().concept){return getBrand().aiResult?.directions?.[concept]||null;}
 function bdStyleTitle(concept){return bdActiveDirection(concept)?.title||bdStyles[concept].title;}
 function bdDemoTagline(concept=getBrand().concept){const c=category(),list=bdTaglines[c]||bdTaglines.generic;return list[{luxe:0,clean:1,bold:2}[concept]||0];}
-function bdBrandLabel(){return String(getBrand().name||'').trim()||(ideaBackendMode==='gemini'?'TWOJA MARKA':(bdDemoNames[category()]||bdDemoNames.generic)[0]);}
+function bdConfirmedBrandName(){return String(getBrand().name||'').trim();}
+function bdBrandLabel(){return String(getBrand().name||'').trim()||String(getProduct().draft?.name||'').trim()||tr('Projekt bez nazwy marki','Business without a brand name');}
 function bdCurrentTagline(){return String(getBrand().tagline||'').trim()||bdActiveDirection()?.tagline||bdDemoTagline();}
 function bdInitials(){const words=bdBrandLabel().trim().split(/\s+/).filter(Boolean);return (words.length>1?words[0].slice(0,1)+words[1].slice(0,1):words[0]?.slice(0,2)||'✦').toUpperCase();}
 function bdSafeLogo(){const d=getBrand().logoData;return typeof d==='string'&&/^data:image\/(png|jpeg|webp);base64,[a-z0-9+/=]+$/i.test(d)?d:'';}
@@ -2541,7 +2552,7 @@ let msContinueToFinance=false;
 function getMarketing(){if(!data.marketingStrategy||typeof data.marketingStrategy!=='object')data.marketingStrategy={completed:false,sourceFingerprint:null,generatedAt:null,mode:'offline_mock',plan:null};return data.marketingStrategy;}
 function marketingFingerprint(){const b=getBrand(),p=getProduct(),m=getMarket(),model=getModel();return JSON.stringify({brand:b.name,style:b.concept,color:b.accent,otherColor:b.secondary,tag:b.tagline,tone:b.tone,logo:b.logoData?.length||0,brandApproved:b.approved,brandSource:b.sourceFingerprint,product:p.draft,productVariant:p.variant,model:model.sections,modelBudget:model.budget,modelAssets:model.assets,marketScope:m.scope,marketRegion:m.region,marketAnalysis:m.analysis?.report,answers:data.answers});}
 function isMarketingReady(){const m=getMarketing();return Boolean(m.completed&&m.plan&&!isStageOutdated(5)&&!isBrandStale()&&getBrand().approved);}
-function msMarketingInfo(){const tpl=msConfig[category()]||msConfig.generic;const product=getProduct();const offer=String(product.draft?.name||'Twoja oferta').slice(0,90);const name=bdBrandLabel();const audience=String(getAnswer('target_customer')||tpl.audience).slice(0,160);return{tpl,name,offer,audience};}
+function msMarketingInfo(){const tpl=msConfig[category()]||msConfig.generic;const product=getProduct();const offer=String(product.draft?.name||'Twoja oferta').slice(0,90);const name=bdConfirmedBrandName()||offer;const audience=String(getAnswer('target_customer')||tpl.audience).slice(0,160);return{tpl,name,offer,audience};}
 function buildMarketingDemo(){const {tpl,name,offer,audience}=msMarketingInfo();const slots=[];const calendar=[];let contentIndex=0;
  const workNotes=['Przygotuj materiały do kolejnej publikacji.','Sprawdź, czy odbiorcy rozumieją ofertę.','Zbierz pytania i wątpliwości od potencjalnych klientów.','Uzupełnij informacje na stronie lub profilu.','Przejrzyj reakcje i zapisz wnioski bez zakładania wyniku.','Przygotuj następne ujęcie lub wersję grafiki.'];
  for(let day=1;day<=30;day++){
@@ -2557,11 +2568,11 @@ function buildMarketingDemo(){const {tpl,name,offer,audience}=msMarketingInfo();
 }
 function prepareMarketing(){const m=getMarketing(),fp=marketingFingerprint();if(m.completed&&m.plan&&m.sourceFingerprint===fp)return false;m.plan=buildMarketingDemo();m.mode='offline_mock';m.completed=true;m.sourceFingerprint=fp;m.generatedAt=new Date().toISOString();trace('stage_6_auto_demo_generated',{source:'approved_stages_1_to_5',assets:m.plan.slots.length,calendarDays:m.plan.calendar.length});persist();return true;}
 function msContext(){const brand=getBrand(),model=getModel(),product=getProduct(),market=getMarket();return{language:projectLanguage(),
- project:{answers:data.answers,questionTexts:Object.fromEntries(data.questions.map(q=>[q.id,q.prompt]))},
+ project:{businessCountry:projectCountry(),currency:projectCurrency(),answers:data.answers,questionTexts:Object.fromEntries(data.questions.map(q=>[q.id,q.prompt]))},
  market:{scope:market.scope,region:market.region,report:market.analysis?.report,searchUsed:!!market.analysis?.searchUsed},
  model:{selected:model.selected,sections:model.sections,budget:model.budget},
  product:{approved:product.approved,draft:product.draft},
- brand:{approved:brand.approved,name:bdBrandLabel(),tagline:bdCurrentTagline(),tone:brand.tone,values:brand.values,aiPositioning:brand.aiPositioning,logoData:!!brand.logoData}
+ brand:{approved:brand.approved,name:bdConfirmedBrandName(),brandNameUndecided:!String(brand.name||'').trim(),tagline:bdCurrentTagline(),tone:brand.tone,values:brand.values,aiPositioning:brand.aiPositioning,logoData:!!brand.logoData}
 };}
 let msApiBusy=false;
 async function msGenerateAI(run){
@@ -2638,7 +2649,7 @@ async function beginBrandAI(){
  try{
   const response=await fetch('/api/brand/generate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
    language:projectLanguage(),
-   project:{answers:data.answers,questionTexts:Object.fromEntries(data.questions.map(q=>[q.id,q.prompt]))},
+   project:{businessCountry:projectCountry(),currency:projectCurrency(),answers:data.answers,questionTexts:Object.fromEntries(data.questions.map(q=>[q.id,q.prompt]))},
    model:{selected:m.selected,sections:m.sections},
    product:{approved:p.approved,draft:p.draft},
    market:{scope:market.scope,region:market.region,searchUsed:!!market.analysis?.searchUsed,report:market.analysis?.report},
@@ -2731,7 +2742,7 @@ let fpScenario='realistic',fpTab='overview',fpRunId=0;
 const fpMoney=n=>new Intl.NumberFormat(projectCurrency()==='GBP'?'en-GB':projectCurrency()==='USD'?'en-US':projectCurrency()==='EUR'?'en-IE':'pl-PL',{style:'currency',currency:projectCurrency()||'PLN',maximumFractionDigits:0}).format(n);
 const fpNumber=n=>new Intl.NumberFormat('pl-PL',{maximumFractionDigits:0}).format(n);
 function getFinance(){if(!data.financialPlanning||typeof data.financialPlanning!=='object')data.financialPlanning={completed:false,sourceFingerprint:null,generatedAt:null,mode:'offline_mock',plan:null};return data.financialPlanning;}
-function fpFingerprint(){const marketing=getMarketing();return JSON.stringify({marketing:marketingFingerprint(),marketingReady:isMarketingReady(),marketingPlanVersion:marketing.plan?.version||null,marketingGeneratedAt:marketing.generatedAt||null,model:getModel().sections,assets:getModel().assets,budget:getModel().budget,budgetCurrency:projectCurrency(),team:getModel().team,product:getProduct().draft,category:category()});}
+function fpFingerprint(){const marketing=getMarketing();return JSON.stringify({businessCountry:projectCountry(),budgetEstimate:budgetIsEstimate(),marketing:marketingFingerprint(),marketingReady:isMarketingReady(),marketingPlanVersion:marketing.plan?.version||null,marketingGeneratedAt:marketing.generatedAt||null,model:getModel().sections,assets:getModel().assets,budget:getModel().budget,budgetCurrency:projectCurrency(),team:getModel().team,product:getProduct().draft,category:category()});}
 function isFinancialReady(){const f=getFinance();return Boolean(f.completed&&f.plan&&f.plan.currency===projectCurrency()&&!isStageOutdated(6)&&isMarketingReady());}
 function fpCompute(base,scenario,override=null){
  const params=override||fpScenarios[scenario];
@@ -2745,16 +2756,18 @@ function fpCompute(base,scenario,override=null){
  let stockValue=inventory?Math.max(0,Number(inventory.initialStockCost)):0;
  let cumulative=-start;const monthly=[];
  for(let m=1;m<=12;m++){
+  const preSalesMonths=Math.max(0,Math.min(6,Math.floor(Number(base.monthsBeforeFirstSale)||0)));
+  const salesMonth=m-preSalesMonths;
   const lines=Array.isArray(base.streams)&&base.streams.length>1
    ?base.streams.map(s=>{
       const season=Array.isArray(s.seasonality)?s.seasonality[m-1]:(Array.isArray(base.seasonality)?base.seasonality[m-1]:1);
-      const units=Math.max(0,Math.round(s.initialUnits*params.quantity*Math.pow(1+s.growth*params.growth,m-1)*season));
+      const units=salesMonth<=0?0:Math.max(0,Math.round(s.initialUnits*params.quantity*Math.pow(1+s.growth*params.growth,salesMonth-1)*season));
       const direct=units*s.unitCost, warranty=units*(Number(s.warrantyReservePerUnit)||0);
       return {name:s.name,unit:s.unit,units,revenue:units*s.price,variable:direct+warranty,direct,warranty,season};
      })
    :[(()=>{
       const season=Array.isArray(base.seasonality)?base.seasonality[m-1]:1;
-      const units=Math.max(0,Math.round(base.initialUnits*params.quantity*Math.pow(1+base.growth*params.growth,m-1)*season));
+      const units=salesMonth<=0?0:Math.max(0,Math.round(base.initialUnits*params.quantity*Math.pow(1+base.growth*params.growth,salesMonth-1)*season));
       const warranty=units*(Number(base.warrantyReservePerUnit)||0);
       const direct=units*(base.unitCost-(Number(base.warrantyReservePerUnit)||0));
       return {name:base.unit,unit:base.unit,units,revenue:units*base.price,variable:direct+warranty,direct,warranty,season};
@@ -2782,20 +2795,20 @@ function fpCompute(base,scenario,override=null){
  const breakEven=margin>0?Math.ceil(fixed/margin):null;
  const firstProfit=monthly.find(m=>m.operating>=0)?.month||null;
  const firstCashPositive=monthly.find(m=>m.cumulative>=0)?.month||null;
- return {scenario,monthly,capacityCappedMonths:monthly.filter(m=>m.capacity?.limited).length,start,fixed,margin,breakEven,firstProfit,firstCashPositive,revenue,variable,operating,minimumCapital,reserve,recommendedCapital,cumulative,netAfterStartup:operating-start,
+ return {scenario,monthly,monthsBeforeFirstSale:Math.max(0,Math.min(6,Math.floor(Number(base.monthsBeforeFirstSale)||0))),capacityCappedMonths:monthly.filter(m=>m.capacity?.limited).length,start,fixed,margin,breakEven,firstProfit,firstCashPositive,revenue,variable,operating,minimumCapital,reserve,recommendedCapital,cumulative,netAfterStartup:operating-start,
   inventoryCashMethod:inventory?'Początkowy zapas opłacono w wydatkach startowych; zakupy uzupełniające pojawiają się w gotówce, a zużycie w wyniku operacyjnym. Nie uwzględnia terminów płatności.':'Model przybliżony: koszt zmienny zapłacony w miesiącu sprzedaży.'};
 }
 function fpBuildDemo(){if(projectCurrency()&&projectCurrency()!=='PLN')throw Error('Offline sample finances use PLN assumptions only. Live AI is required to estimate costs in '+projectCurrency()+'.');const template=fpExamples[category()]||fpExamples.generic;const base=JSON.parse(JSON.stringify(template));
  const scenarios={};Object.keys(fpScenarios).forEach(k=>scenarios[k]=fpCompute(base,k));
- return {mode:'offline_mock',currency:'PLN',periodMonths:12,source:'local_demo_templates',verifiedCosts:false,taxesIncluded:false,base,scenarios,brandName:bdBrandLabel(),offer:getProduct().draft?.name||'Pierwsza oferta',assetsProvided:getModel().assets||'',budgetProvided:getModel().budget||'',generatedAt:new Date().toISOString()};
+ return {mode:'offline_mock',currency:'PLN',periodMonths:12,source:'local_demo_templates',verifiedCosts:false,taxesIncluded:false,base,scenarios,brandName:bdConfirmedBrandName(),offer:getProduct().draft?.name||'Pierwsza oferta',assetsProvided:getModel().assets||'',budgetProvided:getModel().budget||'',generatedAt:new Date().toISOString()};
 }
 function fpPrepare(){const f=getFinance(),fingerprint=fpFingerprint();if(f.completed&&f.plan&&f.sourceFingerprint===fingerprint)return false;f.plan=fpBuildDemo();f.mode='offline_mock';f.completed=true;f.generatedAt=new Date().toISOString();f.sourceFingerprint=fingerprint;trace('stage_7_demo_generated',{mode:'offline_mock',period:12});persist();return true;}
 function fpContext(){const brand=getBrand(),model=getModel(),product=getProduct(),market=getMarket(),marketing=getMarketing();return {language:projectLanguage(),
- project:{answers:data.answers,questionTexts:Object.fromEntries(data.questions.map(q=>[q.id,q.prompt]))},
+ project:{businessCountry:projectCountry(),currency:projectCurrency(),answers:data.answers,questionTexts:Object.fromEntries(data.questions.map(q=>[q.id,q.prompt]))},
  market:{scope:market.scope,region:market.region,report:market.analysis?.report,searchUsed:!!market.analysis?.searchUsed},
  model:{selected:model.selected,sections:model.sections,budget:model.budget,assets:model.assets,team:model.team},
  product:{approved:product.approved,draft:product.draft},
- brand:{approved:brand.approved,name:bdBrandLabel()},
+ brand:{approved:brand.approved,name:bdConfirmedBrandName(),brandNameUndecided:!String(brand.name||'').trim()},
  marketing:{completed:isMarketingReady(),plan:{channels:marketing.plan?.channels,slots:marketing.plan?.slots?.map(s=>({day:s.day,channel:s.channel,topic:s.topic})),setup:marketing.plan?.setup}}
 };}
 function fpMakePlan(report){if(!report.currency||report.currency!==projectCurrency())throw Error('B016: Budget and forecast currencies differ.');const base={...report.base};const confirmed=data.operationalCapacity||getModel()?.capacity||globalThis.DLCapacity?.capacityFromAnswers(data.answers)||null;if(confirmed&&globalThis.DLCapacity?.confirmedCapacity(confirmed))base.confirmedCapacity={...confirmed};const scenarios={};for(const key of Object.keys(fpScenarios))scenarios[key]=fpCompute(base,key,report.scenarioFactors[key]);
@@ -2918,7 +2931,7 @@ const blIndustry={
 };
 let blTab='roadmap',blRunId=0;
 function getLaunch(){if(!data.businessLaunch||typeof data.businessLaunch!=='object')data.businessLaunch={completed:false,sourceFingerprint:null,generatedAt:null,mode:'offline_mock',plan:null};return data.businessLaunch;}
-function blFingerprint(){return JSON.stringify({finance:getFinance().sourceFingerprint,financeGeneratedAt:getFinance().generatedAt,financeMode:getFinance().mode,marketingGeneratedAt:getMarketing().generatedAt,financeReady:isFinancialReady(),brandName:bdBrandLabel(),offer:getProduct().draft,market:getMarket().region,category:category()});}
+function blFingerprint(){return JSON.stringify({businessCountry:projectCountry(),finance:getFinance().sourceFingerprint,financeGeneratedAt:getFinance().generatedAt,financeMode:getFinance().mode,marketingGeneratedAt:getMarketing().generatedAt,financeReady:isFinancialReady(),brandName:bdConfirmedBrandName(),offer:getProduct().draft,market:getMarket().region,category:category()});}
 function isLaunchReady(){const l=getLaunch();return Boolean(l.completed&&l.plan&&!isStageOutdated(7)&&isFinancialReady());}
 function blBuildDemo(){const kind=category(),guide=blIndustry[kind]||blIndustry.generic;const b=getBrand(),p=getProduct(),m=getModel(),f=getFinance();
  const checklist=[
@@ -2937,31 +2950,31 @@ function blBuildDemo(){const kind=category(),guide=blIndustry[kind]||blIndustry.
   {name:'Dostawcy, narzędzia i zasoby',planned:false,desc:'Brak niezależnego potwierdzenia ich dostępności i warunków.'},
   {name:'Formalności i gotowość operacyjna',planned:false,desc:'Nie były weryfikowane; należy je sprawdzić przed uruchomieniem.'}
  ];
- return {mode:'offline_mock',generatedAt:new Date().toISOString(),kind,brandName:bdBrandLabel(),idea:getAnswer('idea_description')||'Pomysł biznesowy',region:getMarket().region||'Obszar działalności do ustalenia',offer:p.draft?.name||'Oferta do dopracowania',periods:[30,60,90],phases:guide.phases,prelaunch:guide.prep,checklist,resources:guide.resources,formal:guide.formal,readiness,allTasksUnverified:true,legalAdvice:false};
+ return {mode:'offline_mock',generatedAt:new Date().toISOString(),kind,brandName:bdConfirmedBrandName(),idea:getAnswer('idea_description')||'Pomysł biznesowy',region:getMarket().region||'Obszar działalności do ustalenia',offer:p.draft?.name||'Oferta do dopracowania',periods:[30,60,90],phases:guide.phases,prelaunch:guide.prep,checklist,resources:guide.resources,formal:guide.formal,readiness,allTasksUnverified:true,legalAdvice:false};
 }
 function blPrepare(){const l=getLaunch(),fingerprint=blFingerprint();if(l.completed&&l.plan&&l.sourceFingerprint===fingerprint)return false;l.plan=blBuildDemo();l.completed=true;l.generatedAt=new Date().toISOString();l.sourceFingerprint=fingerprint;trace('stage_8_demo_generated',{mode:'offline_mock',periods:[30,60,90]});persist();return true;}
 function blContext(){const market=getMarket(),model=getModel(),product=getProduct(),brand=getBrand(),marketing=getMarketing(),finance=getFinance();return {language:projectLanguage(),
- project:{answers:data.answers,questionTexts:Object.fromEntries(data.questions.map(q=>[q.id,q.prompt]))},
+ project:{businessCountry:projectCountry(),currency:projectCurrency(),answers:data.answers,questionTexts:Object.fromEntries(data.questions.map(q=>[q.id,q.prompt]))},
  market:{scope:market.scope,region:market.region,report:market.analysis?.report,searchUsed:!!market.analysis?.searchUsed},
  model:{selected:model.selected,sections:model.sections,budget:model.budget,assets:model.assets,team:model.team},
  product:{approved:product.approved,draft:product.draft},
- brand:{approved:brand.approved,name:bdBrandLabel(),direction:brand.direction,tagline:brand.tagline},
+ brand:{approved:brand.approved,name:bdConfirmedBrandName(),direction:brand.direction,tagline:brand.tagline},
  marketing:{completed:isMarketingReady(),plan:marketing.plan},
  finance:{completed:isFinancialReady(),plan:{currency:finance.plan?.currency,base:finance.plan?.base,scenarios:{realistic:finance.plan?.scenarios?.realistic},assumptions:finance.plan?.assumptions,checks:finance.plan?.checks}}
 };}
-function blMakeAIPlan(report){const prev=blBuildDemo();return {...report,kind:category(),brandName:bdBrandLabel(),region:getMarket().region||'Do ustalenia',offer:getProduct().draft?.name||'Oferta do dopracowania',readiness:prev.readiness};}
+function blMakeAIPlan(report){const prev=blBuildDemo();return {...report,kind:category(),brandName:bdConfirmedBrandName(),region:getMarket().region||'Do ustalenia',offer:getProduct().draft?.name||'Oferta do dopracowania',readiness:prev.readiness};}
 let blApiBusy=false,blContinueFromFinance=false;
 async function blGenerateAI(run){
  if(blApiBusy)return;blApiBusy=true;const fingerprint=blFingerprint(),l=getLaunch();
  $('#bl-error').hidden=true;$('#bl-output').hidden=true;$('#bl-loading').hidden=false;
- $('#bl-loading-title').textContent='DROP LAB opracowuje plan na 12 tygodni…';$('#bl-loading-bar').style.width='29%';
+ $('#bl-loading-title').textContent=tr('DROP LAB opracowuje plan dopasowany do biznesu…','DROP LAB is tailoring your launch timeline…');$('#bl-loading-bar').style.width='29%';
  try{
   const response=await fetch('/api/launch/generate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(blContext()),signal:AbortSignal.timeout(125000)});
   const output=await response.json().catch(()=>({}));if(!response.ok)throw Error(output.error||'Serwer nie zwrócił planu uruchomienia.');
-  if(!output.report||output.report.version<2||output.report.weeks?.length!==12||output.report.phases?.length!==3)throw Error('Otrzymany plan uruchomienia jest niekompletny.');
+  if(!output.report||output.report.version<2||output.report.weeks?.length!==output.report.periodWeeks||output.report.phases?.length!==3)throw Error('Otrzymany plan uruchomienia jest niekompletny.');
   if(fingerprint!==blFingerprint())throw Error('Wcześniejsze etapy uległy zmianie podczas generowania. Dokończ analizę na aktualnych danych.');
   l.plan=blMakeAIPlan(output.report);l.mode='gemini';l.completed=true;l.generatedAt=new Date().toISOString();l.sourceFingerprint=fingerprint;
-  trace('stage_8_ai_generated',{weeks:12,phases:3});persist();
+  trace('stage_8_ai_generated',{weeks:l.plan.periodWeeks,phases:3});persist();
   if(currentView==='launch'&&isLaunchReady()){$('#bl-loading-bar').style.width='100%';$('#bl-loading').hidden=true;$('#bl-output').hidden=false;blRender();renderStages();}
  }catch(e){if(currentView==='launch'){$('#bl-loading').hidden=true;$('#bl-output').hidden=true;$('#bl-error').hidden=false;$('#bl-error-text').textContent=String(e.message||e).slice(0,450)+' Dotychczasowe wyniki nie zostały usunięte.';renderStages();}}
  finally{blApiBusy=false;}
@@ -2971,16 +2984,19 @@ function blShowTab(tab){if(!['roadmap','prelaunch','checklist','resources','read
  document.querySelectorAll('#launch-preview .bl-pane').forEach(p=>p.hidden=p.id!=='bl-pane-'+tab);
 }
 function blRender(){const state=getLaunch(),p=state.plan;if(!p)return;const live=state.mode==='gemini',kind=blIndustry[p.kind]?.label||'biznes';
- $('#bl-metrics').innerHTML=[['08 / 11','Plan uruchomienia','Plan opracowany, wdrożenie pozostaje po stronie klienta.'],['12 TYGODNI','3 fazy planu','Orientacyjna kolejność prac, bez gwarancji terminów.'],[`${p.checklist.length} PUNKTÓW`,'Lista do sprawdzenia','Żadne wykonanie nie jest automatycznie potwierdzane.'],[live?'PLAN AI':'DEMO','Źródło danych',live?'Indywidualny plan Gemini, bez sprawdzania wykonania.':'Przykładowe szablony branżowe, bez Gemini.']].map(([l,v,n])=>`<article class="bl-metric"><small>${escapeHtml(l)}</small><strong>${escapeHtml(v)}</strong><span>${escapeHtml(n)}</span></article>`).join('');
- $('#bl-timeline').innerHTML=p.phases.map((ph,i)=>{const associated=live?p.weeks.slice(i*4,i*4+4).map(w=>`Tydzień ${w.week}: ${w.title}`):ph.tasks;return `<article class="bl-phase"><div class="bl-phase-label">FAZA 0${i+1} · TYGODNIE ${i*4+1}–${i*4+4}</div><h3>${escapeHtml(ph.title)}</h3><p>${escapeHtml(ph.desc)}</p><ul>${associated.map((x,j)=>`<li><i>${j+1}</i><span>${escapeHtml(x)}</span></li>`).join('')}</ul><div class="bl-phase-foot">${escapeHtml(ph.goal)}</div></article>`;}).join('');
+ $('#bl-metrics').innerHTML=[['08 / 11','Plan uruchomienia','Plan opracowany, wdrożenie pozostaje po stronie klienta.'],[`${p.periodWeeks||p.weeks?.length||12} TYGODNI`,'3 fazy planu','Orientacyjna kolejność prac, bez gwarancji terminów.'],[`${p.checklist.length} PUNKTÓW`,'Lista do sprawdzenia','Żadne wykonanie nie jest automatycznie potwierdzane.'],[live?'PLAN AI':'DEMO','Źródło danych',live?'Indywidualny plan Gemini, bez sprawdzania wykonania.':'Przykładowe szablony branżowe, bez Gemini.']].map(([l,v,n])=>`<article class="bl-metric"><small>${escapeHtml(l)}</small><strong>${escapeHtml(v)}</strong><span>${escapeHtml(n)}</span></article>`).join('');
+ const phaseSize=Math.ceil((p.periodWeeks||p.weeks?.length||12)/3);const periodCount=p.periodWeeks||p.weeks?.length||12;
+ const launchIntro=$('#bl-pane-roadmap h2');if(launchIntro)launchIntro.textContent=projectLanguage()==='en'?`${periodCount} weeks. Three practical phases.`:`${periodCount} tygodni. Trzy fazy działania.`;
+ const launchTab=document.querySelector('[data-bl-tab=roadmap]');if(launchTab)launchTab.textContent=projectLanguage()==='en'?`01 · ${periodCount}-week plan`:`01 · Plan na ${periodCount} tygodni`;
+ $('#bl-timeline').innerHTML=p.phases.map((ph,i)=>{const start=i*phaseSize,end=Math.min((i+1)*phaseSize,p.periodWeeks||12);const associated=live?p.weeks.slice(start,end).map(w=>`Tydzień ${w.week}: ${w.title}`):ph.tasks;return `<article class="bl-phase"><div class="bl-phase-label">FAZA 0${i+1} · TYGODNIE ${start+1}–${end}</div><h3>${escapeHtml(ph.title)}</h3><p>${escapeHtml(ph.desc)}</p><ul>${associated.map((x,j)=>`<li><i>${j+1}</i><span>${escapeHtml(x)}</span></li>`).join('')}</ul><div class="bl-phase-foot">${escapeHtml(ph.goal)}</div></article>`;}).join('');
  const weeks=Array.isArray(p.weeks)?p.weeks:[];
- $('#bl-weekly').innerHTML=weeks.length?weeks.map(w=>`<article class="bl-week"><div class="bl-week-top"><span class="bl-week-num">TYDZIEŃ ${String(w.week).padStart(2,'0')}</span><span class="bl-week-phase">FAZA ${Math.ceil(w.week/4)} / 3</span></div><h3>${escapeHtml(w.title)}</h3><p>${escapeHtml(w.objective)}</p><ol>${w.tasks.map(x=>`<li>${escapeHtml(x)}</li>`).join('')}</ol><div class="bl-week-outcome"><strong>REZULTAT DO SPRAWDZENIA:</strong> ${escapeHtml(w.deliverable)}</div><div class="bl-week-dependency"><strong>WARUNEK / ZALEŻNOŚĆ:</strong> ${escapeHtml(w.dependency)}</div></article>`).join(''):'<div class="bl-note">Wersja demonstracyjna pokazuje tylko trzy fazy. Po uruchomieniu Gemini dostępnych będzie 12 szczegółowych tygodni.</div>';
+ $('#bl-weekly').innerHTML=weeks.length?weeks.map(w=>`<article class="bl-week"><div class="bl-week-top"><span class="bl-week-num">TYDZIEŃ ${String(w.week).padStart(2,'0')}</span><span class="bl-week-phase">FAZA ${Math.min(3,Math.ceil(w.week/phaseSize))} / 3</span></div><h3>${escapeHtml(w.title)}</h3><p>${escapeHtml(w.objective)}</p><ol>${w.tasks.map(x=>`<li>${escapeHtml(x)}</li>`).join('')}</ol><div class="bl-week-outcome"><strong>REZULTAT DO SPRAWDZENIA:</strong> ${escapeHtml(w.deliverable)}</div><div class="bl-week-dependency"><strong>WARUNEK / ZALEŻNOŚĆ:</strong> ${escapeHtml(w.dependency)}</div></article>`).join(''):'<div class="bl-note">Wersja demonstracyjna pokazuje tylko trzy fazy. Po uruchomieniu Gemini dostępnych będzie 12 szczegółowych tygodni.</div>';
  $('#bl-prelaunch').innerHTML=p.prelaunch.map((x,i)=>`<article class="bl-card"><span class="bl-icon">${String(i+1).padStart(2,'0')}</span><div><h3>${escapeHtml(x)}</h3><p>Wymaga potwierdzenia przed wdrożeniem, jeśli dotyczy Twojej działalności.</p><span class="bl-meta">DO PRZYGOTOWANIA</span></div></article>`).join('');
  $('#bl-checklist').innerHTML=p.checklist.map(([name,desc],i)=>`<article class="bl-card"><span class="bl-icon">${String(i+1).padStart(2,'0')}</span><div><h3>${escapeHtml(name)}</h3><p>${escapeHtml(desc)}</p><span class="bl-meta">DO WERYFIKACJI</span></div></article>`).join('');
  $('#bl-resources').innerHTML=p.resources.map(([name,desc])=>`<article class="bl-resource"><small>KATEGORIA ZASOBÓW</small><b>${escapeHtml(name)}</b><p>${escapeHtml(desc)}</p></article>`).join('');
  $('#bl-formalities').innerHTML=`<strong>Formalności — tylko obszary do weryfikacji:</strong> ${escapeHtml(p.formal)}${live?`<div style="margin-top:15px"><strong>Ryzyka i ograniczenia:</strong><ul>${p.risks.map(x=>`<li>${escapeHtml(x)}</li>`).join('')}</ul><p><strong>Pierwszy krok:</strong> ${escapeHtml(p.startingAdvice)}</p></div>`:''}`;
  $('#bl-readiness').innerHTML=p.readiness.map(x=>`<div class="bl-readiness-item ${x.planned?'':'pending'}"><span class="bl-signal"></span><div><b>${escapeHtml(x.name)}</b><p>${escapeHtml(x.desc)}</p><span class="bl-status">${x.planned?'PLAN OPRACOWANY · DO WDROŻENIA':'BRAK POTWIERDZENIA · DO SPRAWDZENIA'}</span></div></div>`).join('');
- $('#bl-report-inclusion').innerHTML=reportInclusionCard(8,'12-tygodniowa mapa wdrożenia w 3 fazach, szczegółowe działania i rezultaty tygodniowe, lista przedstartowa, Launch Checklist, zasoby, formalności i ryzyka do weryfikacji oraz kompletność przygotowań.');
+ $('#bl-report-inclusion').innerHTML=reportInclusionCard(8,`${p.periodWeeks||p.weeks?.length||12}-tygodniowa mapa wdrożenia w 3 fazach, szczegółowe działania i rezultaty tygodniowe, lista przedstartowa, Launch Checklist, zasoby, formalności i ryzyka do weryfikacji oraz kompletność przygotowań.`);
  $('#bl-state').textContent=`✓ ${live?'Plan Gemini zapisany':'Plan demonstracyjny'} · ${p.brandName} · ${p.region} · bez automatycznego wykonywania zadań`;
  $('#bl-disclaimer-head').textContent=live?'INDYWIDUALNY PLAN AI · WSZYSTKIE KROKI WYMAGAJĄ WERYFIKACJI':'DEMONSTRACJA · PLAN NIE POTWIERDZA GOTOWOŚCI DO STARTU';
  blShowTab(blTab);
@@ -2995,7 +3011,7 @@ function enterLaunchPreview(){
  }
  blContinueFromFinance=false;
  ++msRunId;++fpRunId;const run=blApiBusy?blRunId:++blRunId;data.activeStage=7;persist();currentView='launch';$('#autopilot-view').hidden=true;$('.content').hidden=true;$('#market-view').hidden=true;$('#model-view').hidden=true;$('#product-preview').hidden=true;$('#brand-preview').hidden=true;$('#brand-showcase').hidden=true;$('#marketing-preview').hidden=true;$('#finance-preview').hidden=true;$('#final-blueprint-preview').hidden=true;$('#launch-preview').hidden=false;
- $('.breadcrumb strong').textContent='Business Launch';$('.breadcrumb').lastElementChild.textContent='Etap 08 · 12 tygodni';$('#mode-status').textContent=ideaBackendMode==='gemini'?'Etap 08 · plan AI':'Etap 08 · demonstracja';blTab='roadmap';
+ $('.breadcrumb strong').textContent='Business Launch';$('.breadcrumb').lastElementChild.textContent=tr('Etap 08 · plan uruchomienia','Stage 08 · launch plan');$('#mode-status').textContent=ideaBackendMode==='gemini'?'Etap 08 · plan AI':'Etap 08 · demonstracja';blTab='roadmap';
  $('#bl-error').hidden=true;$('#bl-loading').hidden=true;$('#bl-output').hidden=true;renderStages();scrollTo({top:0,behavior:reducedMotion?'instant':'smooth'});
  if(getLaunch().completed&&getLaunch().plan){$('#bl-output').hidden=false;blRender();if(!isLaunchReady())notify('Zapisany plan uruchomienia wymaga przeglądu. Ponowne generowanie jest wyłącznie ręczne.');return;}
  if(ideaBackendMode==='gemini'){
@@ -3039,7 +3055,8 @@ function blueprintExportBlockMessage(){
 }
 function blueprintReportSource(){
  return {
-  meta:{name:bdBrandLabel(),region:getMarket().region||'',language:projectLanguage(),generatedAt:new Date().toISOString()},
+  meta:{name:bdConfirmedBrandName()||String(data.projectName||getProduct().draft?.name||'').trim(),region:getMarket().region||'',businessCountry:projectCountry(),language:projectLanguage(),generatedAt:new Date().toISOString()},
+  businessCountry:projectCountry(),
   idea:{questions:data.questions,answers:data.answers},
   market:getMarket(),model:getModel(),product:getProduct(),brand:getBrand(),
   marketing:getMarketing(),finance:getFinance(),launch:getLaunch(),deepStages:data.deepStages||{}
@@ -3185,12 +3202,12 @@ function deepReady(step){const s=getDeepStages()[deepKind[step]];return Boolean(
 function isDeepReady(){return deepKind.every((_,i)=>deepReady(i));}
 function autoReady(i){return i===0?isMarketingReady():i===1?isFinancialReady():i===2?isLaunchReady():deepReady(i-3);}
 function autoCount(){let c=0;for(let i=0;i<6;i++){if(!autoReady(i))break;c++;}return c;}
-function deepContext(){const f=getFinance().plan||{},base=f.base||{},out=f.scenarios||{},r=getDeepStages();return{language:projectLanguage(),
+function deepContext(){const f=getFinance().plan||{},base=f.base||{},out=f.scenarios||{},r=getDeepStages();return{language:projectLanguage(),businessCountry:projectCountry()||null,
   idea:{description:getAnswer('idea_description'),industry:getAnswer('idea_industry'),market:getAnswer('target_market'),team:getAnswer('team_plan'),assets:getAnswer('existing_resources'),budget:getAnswer('starting_budget')},
   market:{scope:getMarket().scope,region:getMarket().region,analysis:getMarket().analysis?.report||{}},
   businessModel:{team:getModel().team,budget:getModel().budget,assets:getModel().assets,sections:getModel().sections},
   offer:{name:getProduct().draft?.name,description:getProduct().draft?.description,delivery:getProduct().draft?.delivery},
-  brand:{name:bdBrandLabel(),tagline:bdCurrentTagline()},
+  brand:{name:bdConfirmedBrandName(),tagline:bdCurrentTagline()},
   marketing:{scheduleReason:getMarketing().plan?.scheduleReason,slots:(getMarketing().plan?.slots||[]).map(x=>({day:x.day,channel:x.channel,topic:x.topic})),setup:getMarketing().plan?.setup},
   finance:{currency:f.currency||projectCurrency(),cashReserve:base.cashReserve||0,unit:base.unit,streams:base.streams||null,seasonality:base.seasonality||null,inventory:base.inventory||null,price:base.price,unitCost:base.unitCost,initialUnits:base.initialUnits,growth:base.growth,breakEvenUnits:Number(base.price)>Number(base.unitCost)?Math.ceil((base.fixed||[]).reduce((t,row)=>t+Number(row?.[1]||0),0)/(Number(base.price)-Number(base.unitCost))):null,capacityPerMonth:'Niepotwierdzona; wymaga czasu pracy i liczby stanowisk',startup:base.startup,fixed:base.fixed,scenarios:Object.fromEntries(Object.entries(out).map(([k,v])=>[k,{operating:v.operating,revenue:v.revenue,minimumCapital:v.minimumCapital,maximumUnits:Math.max(...(v.monthly||[]).map(q=>q.units),0)}])),assumptions:f.assumptions,checks:f.checks,monthly:(out.realistic?.monthly||[]).map(x=>({month:x.month,units:x.units,operating:x.operating}))},
   launch:{phases:getLaunch().plan?.phases,weeks:(getLaunch().plan?.weeks||[]).map(x=>({week:x.week,title:x.title,tasks:x.tasks,deliverable:x.deliverable})),risks:getLaunch().plan?.risks},

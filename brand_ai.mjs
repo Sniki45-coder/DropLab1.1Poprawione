@@ -11,6 +11,7 @@ export function brandContext(input){
  if(!product?.approved||!product?.draft?.name)throw Error('Najpierw zaakceptuj aktualną ofertę w etapie 04.');
  const brand=input?.brand||{};
  return {
+  businessCountry:trim(input?.project?.businessCountry,100)||null,
   answers:Object.entries(answers).slice(0,100).map(([id,a])=>({question:trim(input.project?.questionTexts?.[id]||id,170),answer:trim(a?.value,650),status:trim(a?.informationStatus,30)})).filter(x=>x.answer),
   market:{scope:trim(input.market?.scope,40),region:trim(input.market?.region,120),customer:trim(input.market?.report?.customer?.summary,700),opportunity:trim(input.market?.report?.opportunity?.summary,700),verifiedSources:!!input.market?.searchUsed},
   model:{selected:trim(input.model?.selected,30),channels:trim(input.model?.sections?.channels,500),operations:trim(input.model?.sections?.operations,500),resources:trim(input.model?.sections?.resources,500)},

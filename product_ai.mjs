@@ -36,6 +36,7 @@ export function productContext(input){
  if(!data.length)throw Error('Brak zapisanych odpowiedzi klienta.');
  const market=input?.market||{};
  return {
+   businessCountry:clean(input?.project?.businessCountry,100)||null,
    answers:data,
    businessModel:{selected:clean(model.selected,30),sections:Object.fromEntries(['revenue','pricing','costs','channels','operations','resources'].map(k=>[k,clean(model.sections[k],1050)])),budget:clean(model.budget,200)||'niepodany',assets:clean(model.assets,850)||'niepodane',team:clean(model.team,80)||'nieustalony',assumptions:(Array.isArray(model.assumptions)?model.assumptions:[]).slice(0,6).map(x=>clean(x,300))},
    market:{scope:clean(market.scope,60),region:clean(market.region,130),searched:!!market.searchUsed,research:clean(market.report?.research?.summary,950),customers:clean(market.report?.customer?.summary,950),opportunity:clean(market.report?.opportunity?.summary,950),sources:(Array.isArray(market.sources)?market.sources:[]).slice(0,5).map(s=>({title:clean(s?.title,90),url:clean(s?.url,260)}))}
