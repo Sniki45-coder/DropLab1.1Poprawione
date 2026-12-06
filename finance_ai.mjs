@@ -1,5 +1,6 @@
 import {requireCurrencyForContext,currencyForContext,SUPPORTED_CURRENCIES} from './currency_policy.mjs';
 import {localizedSystem} from './project_language.mjs';
+import {auditDistinctServices} from './prejudge_all_stages.mjs';
 import {parseStartupBudget,parseBudgetEstimate} from './budget_policy.mjs';
 import {parseUnitCostBreakdown,auditFinanceCosts,likelyPerOrderFixed} from './financial_cost_audit.mjs';
 /** DROP LAB / stage 07. Gemini proposes assumptions; all money arithmetic is deterministic. */
@@ -172,8 +173,8 @@ function assertApprovedStreams(raw,context){
  if(approved.length<2)return;
  if(!Array.isArray(raw.streams)||raw.streams.length<approved.length)
   throw Error('Financial model merges approved distinct services into one sales unit. Supply individual streams with price, unit cost, volume and delivery time: '+approved.join('; ').slice(0,150));
- // Do not infer named stream equivalence from semantic similarity; the AI is
- // instructed to preserve the scope and the later manual QA reviews coverage.
+ const structural=auditDistinctServices(raw,context);
+ if(structural.length)throw Error('Financial model merges approved distinct services or changes their identities: '+structural[0].issue);
 }
 /** An English project must never be treated as finished with Polish fallback
  * financial labels. The generator can repair an invalid answer, not the user. */

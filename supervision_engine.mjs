@@ -4,6 +4,7 @@
  */
 import {chooseWinner} from './comparative_ai.mjs';
 import {enforceStageIntegrity} from './integrity_engine.mjs';
+import {assertStagePrejudgeClear,stagePrejudgeDirective} from './prejudge_all_stages.mjs';
 
 const short=v=>String(v?.message||v||'unknown').replace(/(?:sk-[a-zA-Z0-9_-]{12,}|AIza[a-zA-Z0-9_-]{20,})/g,'[redacted]').slice(0,240);
 const billing=e=>/\b(?:HTTP\s*)?(?:401|402|403|429)\b|(?:billing|credit|quota|brak środków|limit zapytań)/i.test(short(e));
@@ -25,17 +26,17 @@ export async function superviseStructuredStage({stage,context,produce,review,val
    continue;
   }
   if(!output||!output.report||typeof output.report!=='object')throw Error(`Producer omitted ${stage} report.`);
-  try{validate(output.report);}catch(error){
+  try{validate(output.report);assertStagePrejudgeClear(stage,output.report,context);}catch(error){
    // A bad draft can receive an internal producer repair request. It cannot be
    // sent forward to downstream stages, nor labelled independently reviewed.
    if(iteration>=maxCorrections)throw Error(`${stage} failed deterministic validation after bounded internal repairs: ${short(error)}`);
-   feedback=`DETERMINISTIC VALIDATION FAILED: ${short(error)}. Correct your entire answer using only confirmed facts and the existing schema.`;
+   feedback=`DETERMINISTIC PRE-JUDGE VALIDATION FAILED: ${short(error)}. ${stagePrejudgeDirective(stage,context)} Correct your entire answer using only confirmed facts and the existing schema.`;
    actions.push({iteration:iteration+1,type:'deterministic_repair',reason:short(error)});
    continue;
   }
   const verdict=await review({stage,context,A:output.report,B:null});
   if(verdict?.judgeVerified&&verdict.decision==='accept'&&!verdict.critical){
-   validate(output.report);
+   validate(output.report);assertStagePrejudgeClear(stage,output.report,context);
    return {...output,review:{mode:'single_independently_reviewed',judgeVerified:true,decision:'accept',judgeProvider:verdict.judgeProvider,reason:verdict.reason,corrections:actions,sourceVerification:'saved_excerpts_only_not_full_page_verification'}};
   }
   if(!verdict?.judgeVerified)throw Error(`Independent judge unavailable at ${stage}: ${short(verdict?.reason)}. The stage was not approved.`);
