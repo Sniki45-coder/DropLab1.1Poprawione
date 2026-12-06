@@ -2962,6 +2962,17 @@ function blContext(){const market=getMarket(),model=getModel(),product=getProduc
  marketing:{completed:isMarketingReady(),plan:marketing.plan},
  finance:{completed:isFinancialReady(),plan:{currency:finance.plan?.currency,base:finance.plan?.base,scenarios:{realistic:finance.plan?.scenarios?.realistic},assumptions:finance.plan?.assumptions,checks:finance.plan?.checks}}
 };}
+// Stage 08 supports adaptive 6-, 8- and 12-week roadmaps. Keep the
+// independent-view and autopilot checks identical so a valid shorter plan
+// cannot be rejected after the server has already validated it.
+function validLaunchReport(report){
+ const count=Number(report?.periodWeeks);
+ return Boolean(report&&report.version>=2&&[6,8,12].includes(count)
+  &&Array.isArray(report.weeks)&&report.weeks.length===count
+  &&report.weeks.every((week,i)=>Number(week?.week)===i+1&&Array.isArray(week.tasks)&&week.tasks.length>=2&&typeof week.dependency==='string')
+  &&Array.isArray(report.phases)&&report.phases.length===3
+  &&Array.isArray(report.checklist)&&report.checklist.length>=6);
+}
 function blMakeAIPlan(report){const prev=blBuildDemo();return {...report,kind:category(),brandName:bdConfirmedBrandName(),region:getMarket().region||'Do ustalenia',offer:getProduct().draft?.name||'Oferta do dopracowania',readiness:prev.readiness};}
 let blApiBusy=false,blContinueFromFinance=false;
 async function blGenerateAI(run){
@@ -2969,14 +2980,15 @@ async function blGenerateAI(run){
  $('#bl-error').hidden=true;$('#bl-output').hidden=true;$('#bl-loading').hidden=false;
  $('#bl-loading-title').textContent=tr('DROP LAB opracowuje plan dopasowany do biznesu…','DROP LAB is tailoring your launch timeline…');$('#bl-loading-bar').style.width='29%';
  try{
-  const response=await fetch('/api/launch/generate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(blContext()),signal:AbortSignal.timeout(125000)});
-  const output=await response.json().catch(()=>({}));if(!response.ok)throw Error(output.error||'Serwer nie zwrócił planu uruchomienia.');
-  if(!output.report||output.report.version<2||output.report.weeks?.length!==output.report.periodWeeks||output.report.phases?.length!==3)throw Error('Otrzymany plan uruchomienia jest niekompletny.');
+  // Identical validation and bounded retry for both the standalone preview
+  // and the automatic multi-stage workflow.
+  const output=await autoPost('/api/launch/generate',blContext());
+  if(!validLaunchReport(output.report))throw Error('Niekompletny wynik analizy Business Launch.');
   if(fingerprint!==blFingerprint())throw Error('Wcześniejsze etapy uległy zmianie podczas generowania. Dokończ analizę na aktualnych danych.');
   l.plan=blMakeAIPlan(output.report);l.mode='gemini';l.completed=true;l.generatedAt=new Date().toISOString();l.sourceFingerprint=fingerprint;
   trace('stage_8_ai_generated',{weeks:l.plan.periodWeeks,phases:3});persist();
   if(currentView==='launch'&&isLaunchReady()){$('#bl-loading-bar').style.width='100%';$('#bl-loading').hidden=true;$('#bl-output').hidden=false;blRender();renderStages();}
- }catch(e){if(currentView==='launch'){$('#bl-loading').hidden=true;$('#bl-output').hidden=true;$('#bl-error').hidden=false;$('#bl-error-text').textContent=String(e.message||e).slice(0,450)+' Dotychczasowe wyniki nie zostały usunięte.';renderStages();}}
+ }catch(e){console.error('[DROP LAB] Standalone launch generation failed',e);if(currentView==='launch'){$('#bl-loading').hidden=true;$('#bl-output').hidden=true;$('#bl-error').hidden=false;$('#bl-error-text').textContent=projectLanguage()==='en'?'The launch roadmap could not be completed right now. Your earlier work is saved.':'Nie udało się teraz przygotować harmonogramu. Poprzednie etapy są zapisane.';renderStages();}}
  finally{blApiBusy=false;}
 }
 function blShowTab(tab){if(!['roadmap','prelaunch','checklist','resources','readiness'].includes(tab))return;blTab=tab;
@@ -3240,7 +3252,30 @@ function enterAutopilot(start=false,focus=null){if(isProjectFinalized()){showFin
  else scrollTo({top:0,behavior:reducedMotion?'instant':'smooth'});
  if(start&&!autoBusy)void runAutopilot();
 }
-async function autoPost(url,context){const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(context),signal:AbortSignal.timeout(240000)});const data=await r.json().catch(()=>({}));if(!r.ok)throw Error(data.error||'Serwer nie zwrócił poprawnego wyniku.');return data;}
+async function autoPost(url,context){
+ // A transient malformed stage-08 response must not require the customer to
+ // resume the whole blueprint. Retry only this stage, at most once, and never
+ // retry known billing/authentication or quota failures (HTTP 402/401/403/429).
+ const launch=url==='/api/launch/generate';
+ for(let attempt=0;attempt<(launch?2:1);attempt++){
+  let status=0;
+  try{
+   const response=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(context),signal:AbortSignal.timeout(240000)});
+   status=response.status;
+   const result=await response.json().catch(()=>({}));
+   if(!response.ok)throw Error(result.error||'Serwer nie zwrócił poprawnego wyniku.');
+   if(launch&&!validLaunchReport(result.report))throw Error('Niekompletny wynik etapu 08.');
+   return result;
+  }catch(error){
+   const detail=String(error?.message||error);
+   const retryAllowed=launch&&attempt===0&&(status===502||status===503||status===200)
+    &&!/\b(?:HTTP\s*)?(?:401|402|403|429)\b|\b(?:billing|credit|quota|limit|brak środków|limit zapytań)\b/i.test(detail);
+   if(!retryAllowed)throw error;
+   console.warn('[DROP LAB] Retrying only Business Launch after a failed validation/provider response.');
+  }
+ }
+ throw Error('Nie udało się uzyskać kompletnego planu Business Launch.');
+}
 async function runAutopilot(){if(isProjectFinalized())return;
  if(autoBusy||!getBrand().approved)return;
  if(ideaBackendMode!=='gemini'){$('#dl-auto-error').textContent='Tryb AI jest nieaktywny. Sprawdź GEMINI_API_KEY w ustawieniach serwera.';$('#dl-auto-error').hidden=false;return;}
@@ -3265,7 +3300,7 @@ async function runAutopilot(){if(isProjectFinalized())return;
      const f=getFinance();Object.assign(f,{plan:fpMakePlan(r.report),review:r.review||null,mode:'gemini',completed:true,sourceFingerprint:fp,generatedAt:new Date().toISOString()});
    }else if(i===2){
      const fp=blFingerprint(),r=await autoPost('/api/launch/generate',blContext());
-     if(!r.report||r.report.version<2||r.report.weeks?.length!==12)throw Error('Plan wdrożenia jest niepełny.');
+     if(!validLaunchReport(r.report))throw Error('Niekompletny wynik etapu 08.');
      if(fp!==blFingerprint())throw Error('Zmieniły się dane finansowe.');
      const l=getLaunch();Object.assign(l,{plan:blMakeAIPlan(r.report),review:r.review||null,mode:'gemini',completed:true,sourceFingerprint:fp,generatedAt:new Date().toISOString()});
    }else{
@@ -3279,7 +3314,14 @@ async function runAutopilot(){if(isProjectFinalized())return;
    if(window.DLCloud && !(await window.DLCloud.flush()))throw Error('Etap został wygenerowany, ale nie udało się potwierdzić zapisu w Supabase. Nie uruchamiaj go ponownie. Przywróć połączenie i spróbuj wznowić zapis.');
   }
   if(isDeepReady()){$('#dl-auto-current').textContent='11 etapów gotowych. Raport jest przygotowany.';finalizeReport();}
- }catch(e){$('#dl-auto-error').textContent='Etap '+String(active+6).padStart(2,'0')+': '+String(e?.message||e).slice(0,350)+' Ukończone analizy są zapisane — możesz wznowić bez ich ponownego generowania.';$('#dl-auto-error').hidden=false;}
+ }catch(e){
+  // Technical validation details belong in internal logs, not in the client's UI.
+  console.error('[DROP LAB] Blueprint generation stopped at stage',active+6,e);
+  $('#dl-auto-error').textContent=projectLanguage()==='en'
+   ?'The report could not be completed right now. Your completed work is saved.'
+   :'Nie udało się teraz ukończyć raportu. Dotychczasowe wyniki zostały zapisane.';
+  $('#dl-auto-error').hidden=false;
+ }
  finally{autoBusy=false;drawAutopilot();}
 }
 $('#dl-auto-start').addEventListener('click',()=>void runAutopilot());
@@ -3317,7 +3359,7 @@ async function init(){
  // Istniejące zapisy z v4.4: jeśli seria była ukończona i wymagała
  // kliknięcia „Odkryj”, teraz rozwijamy ją automatycznie po wczytaniu.
  // Nie włączaj szablonów przed sprawdzeniem dostępności lokalnego serwera AI.
- renderStages();startNetwork();syncSelection();render();if(isProjectFinalized()){showFinishDialog();return;}if(data.stageApproved&&data.activeStage>=5&&getBrand().approved&&!isBrandStale()){if(isDeepReady())finalizeReport();else if(data.activeStage===5&&storedStageDone(5))enterMarketingPreview();else if(data.activeStage===6&&storedStageDone(6))enterFinancePreview();else if(data.activeStage===7&&storedStageDone(7))enterLaunchPreview();else enterAutopilot(false);}else if(data.stageApproved&&data.activeStage===4&&getProduct().approved&&!isProductStale()){enterStage(4);}else if(data.stageApproved&&data.activeStage===3&&getModel().approved&&!isModelStale())enterStage(3);else if(data.stageApproved&&data.activeStage===2&&isMarketReady())enterStage(2);else if(data.stageApproved&&data.activeStage>=1)enterStage(1);else if(data.stageApproved)notify('IDEA DISCOVERY jest zatwierdzony — możesz otworzyć MARKET INTELLIGENCE.');}
+ renderStages();startNetwork();syncSelection();render();if(isProjectFinalized()){showFinishDialog();return;}if(data.stageApproved&&data.activeStage>=5&&getBrand().approved&&!isBrandStale()){if(isDeepReady())finalizeReport();else if(data.activeStage===5&&storedStageDone(5))enterMarketingPreview();else if(data.activeStage===6&&storedStageDone(6))enterFinancePreview();else if(data.activeStage===7&&storedStageDone(7))enterLaunchPreview();else enterAutopilot(ideaBackendMode==='gemini'&&autoCount()<6);}else if(data.stageApproved&&data.activeStage===4&&getProduct().approved&&!isProductStale()){enterStage(4);}else if(data.stageApproved&&data.activeStage===3&&getModel().approved&&!isModelStale())enterStage(3);else if(data.stageApproved&&data.activeStage===2&&isMarketReady())enterStage(2);else if(data.stageApproved&&data.activeStage>=1)enterStage(1);else if(data.stageApproved)notify('IDEA DISCOVERY jest zatwierdzony — możesz otworzyć MARKET INTELLIGENCE.');}
 void init();
 })();
 
