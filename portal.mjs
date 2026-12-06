@@ -116,10 +116,11 @@ const EN_STATIC={
  "#createExplain": "Your project will be saved under this name and shown in your project list.",
  "#createNameLabel": "Project name",
  "#createLanguageLabel": "Project language",
- "#createLanguageInfo": "This sets the AI output language. Full English translation of the PDF layout and all screens is still in progress.",
- "#createHint": "Creating a project uses 1 credit. Canceling does not use a credit.",
+ "#createLanguageInfo": "Your chosen language will be used throughout the project. English is still in beta.",
+ "#createLockNote": "Your project name and language are final — they cannot be changed after creation.",
+ "#createCreditNote": "Clicking ‘Confirm & start’ uses 1 credit. Cancelling is free.",
  "#cancelCreate": "Cancel",
- "#confirmCreate": "Create project <span aria-hidden=\"true\">↗</span>",
+ "#confirmCreate": "Confirm & start · 1 credit <span aria-hidden=\"true\">↗</span>",
  "#deleteDialog .eyebrow": "PROJECT MANAGEMENT",
  "#deleteTitle": "Delete this project?",
  "#deleteExplain": "This project and all its saved data will be permanently deleted. This cannot be undone. Spent credits will not be refunded.",
@@ -443,7 +444,7 @@ $('#createProjectForm').addEventListener('submit',async e=>{
  finally{
   createBusy=false;
   confirm.disabled=false;cancel.disabled=false;close.disabled=false;
-  confirm.innerHTML=t('Utwórz projekt <span aria-hidden="true">↗</span>','Create project <span aria-hidden="true">↗</span>');
+  confirm.innerHTML=t('Potwierdź i rozpocznij · 1 kredyt <span aria-hidden="true">↗</span>','Confirm & start · 1 credit <span aria-hidden="true">↗</span>');
  }
 });
 let adminPendingRequest=null;

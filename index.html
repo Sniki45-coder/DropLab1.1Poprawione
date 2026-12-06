@@ -1346,17 +1346,31 @@ let data=blank(),busy=false,selected=null,stagedValue='',stagedStatus='confirmed
 function isProjectFinalized(){return !!data.finalizedAt;}
 function showFinishDialog(){
   const overlay=$('#dl-finish-overlay');overlay.hidden=false;
-  $('#mode-status').textContent='Projekt ukończony · tylko odczyt';
   const cloudMode=!!window.DLCloud;
+  $('#mode-status').textContent=tr('Projekt ukończony · tylko odczyt','Project completed · read-only');
+  $('#dl-finish-title').textContent=tr('Twój raport jest gotowy.','Your report is ready.');
+  $('.dl-finish-intro').textContent=tr(
+   'Możesz pobrać PDF, rozpocząć kolejny biznesplan lub wrócić do zapisanych projektów.',
+   'You can download the PDF, start another business guide or return to your saved projects.');
+  $('.dl-finish-warning').textContent=tr(
+   'Ukończenie raportu blokuje możliwość edycji poprzednich etapów.',
+   'Once the report is completed, you can no longer edit the earlier stages.');
   $('#dl-finish-projects').hidden=!cloudMode;
-  $('#dl-finish-new').textContent=cloudMode?'+ Nowy projekt · 1 kredyt':'+ Nowy projekt';
+  $('#dl-finish-projects').textContent=tr('← Moje projekty','← My projects');
+  $('#dl-finish-download').textContent=tr('↧ Pobierz PDF','↧ Download PDF');
+  $('#dl-finish-new').textContent=cloudMode
+   ?tr('+ Nowy projekt · 1 kredyt','+ New project · 1 credit')
+   :tr('+ Nowy projekt','+ New project');
   $('#dl-finish-later').textContent=cloudMode
-    ?'Ukończony biznesplan pozostaje zapisany w Moich projektach, nawet jeśli nie pobierzesz PDF. Nowy projekt wykorzystuje 1 kredyt.'
-    :'Tryb bez konta: nowy projekt zastąpi zapis w tej przeglądarce. Zachowaj PDF, jeśli chcesz mieć kopię ukończonego raportu.';
+   ?tr('Ukończony biznesplan pozostaje zapisany w Moich projektach, nawet jeśli nie pobierzesz PDF. Nowy projekt wykorzystuje 1 kredyt.',
+       'Your completed guide remains in My Projects even if you do not download the PDF. Starting another project uses 1 credit.')
+   :tr('Tryb bez konta: nowy projekt zastąpi zapis w tej przeglądarce. Zachowaj PDF, jeśli chcesz mieć kopię ukończonego raportu.',
+       'Guest mode: starting a new project will replace the copy saved in this browser. Download the PDF if you want to keep your completed guide.');
   const missing=stages.map((_,i)=>storedStageDone(i)?null:String(i+1).padStart(2,'0')).filter(Boolean);
-  if(missing.length){
-   $('#dl-finish-status').textContent='Uwaga: w aktualnym zapisie brakuje potwierdzonych wyników etapów '+missing.join(', ')+'. Nie uruchamiaj ponownie generowania — sprawdź odzyskiwanie danych.';
-  }
+  $('#dl-finish-status').textContent=missing.length
+   ?tr('Uwaga: w aktualnym zapisie brakuje potwierdzonych wyników etapów '+missing.join(', ')+'. Nie uruchamiaj ponownie generowania — sprawdź odzyskiwanie danych.',
+       'Warning: the saved project is missing confirmed results for stages '+missing.join(', ')+'. Do not regenerate them; check data recovery.')
+   :'';
   $('#dl-finish-download').focus();
 }
 function finalizeReport(){
@@ -1365,7 +1379,7 @@ function finalizeReport(){
     data.finalizedAt=new Date().toISOString();
     delete data.finalPdfDownloadedAt; // Only the finished 11-stage report qualifies as downloaded.
     data.activeStage=11;
-    if(!persist()) {delete data.finalizedAt;notify('Nie udało się zapisać zakończenia projektu.');return false;}
+    if(!persist()) {delete data.finalizedAt;notify(tr('Nie udało się zapisać zakończenia projektu.','Unable to save project completion.'));return false;}
   }
   showFinishDialog();return true;
 }
@@ -2993,8 +3007,10 @@ function canExportBlueprint(){
 }
 function blueprintExportBlockMessage(){
  return isProjectFinalized()
-  ?'Nie można przygotować PDF: w zapisanym ukończonym projekcie brakuje części danych raportu. Nie generuj etapów ponownie — sprawdź zapis projektu.'
-  :'Brak kompletu zapisanych wyników 06–11. Sprawdź zapis projektu przed ponownym generowaniem.';
+  ?tr('Nie można przygotować PDF: w zapisanym ukończonym projekcie brakuje części danych raportu. Nie generuj etapów ponownie — sprawdź zapis projektu.',
+      'Cannot prepare the PDF: the completed project is missing some saved results. Do not regenerate stages; check the saved data.')
+  :tr('Brak kompletu zapisanych wyników 06–11. Sprawdź zapis projektu przed ponownym generowaniem.',
+      'Saved results for stages 06–11 are incomplete. Check your saved project before regenerating.');
 }
 function blueprintReportSource(){
  return {
@@ -3007,27 +3023,31 @@ function blueprintReportSource(){
 async function downloadBlueprintPDF(button=$('#bl-final-pdf'),status=$('#bl-final-pdf-status')){
  if(reportPrintBusy)return false;
  if(!canExportBlueprint()){const message=blueprintExportBlockMessage();status.classList.add('is-error');status.textContent=message;notify(message);return false;}
- reportPrintBusy=true;button.disabled=true;button.textContent='Przygotowywanie PDF…';
+ reportPrintBusy=true;button.disabled=true;button.textContent=tr('Przygotowywanie PDF…','Preparing PDF…');
  status.classList.remove('is-error');
- status.textContent='Przygotowywanie PDF na serwerze…';
+ status.textContent=tr('Przygotowywanie PDF na serwerze…','Preparing your PDF on the server…');
  try{
   const response=await fetch('/api/report/pdf?prepare=1',{
    method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({project:blueprintReportSource()})
   });
   if(!response.ok){
    const detail=await response.json().catch(()=>({}));
+   if(projectLanguage()==='en'){
+    console.warn('DROP LAB PDF server response:',String(detail.error||'').slice(0,350));
+    throw Error(`The server could not prepare the PDF (HTTP ${response.status}).`);
+   }
    throw Error(detail.error||`Błąd eksportu HTTP ${response.status}`);
   }
   const prepared=await response.json().catch(()=>({}));
   if(!/^\/api\/report\/download\/[A-Za-z0-9_-]{43}$/.test(prepared.downloadUrl||''))
-   throw Error('Serwer nie udostępnił prawidłowego linku do pliku PDF.');
+   throw Error(tr('Serwer nie udostępnił prawidłowego linku do pliku PDF.','The server did not provide a valid PDF download link.'));
   // Ordinary browser navigation to a Content-Disposition attachment is more reliable
   // than an async Blob URL click. Keep a visible manual download link as fallback.
   const link=document.createElement('a');
   link.href=prepared.downloadUrl;link.download='DROP_LAB_Complete_Business_Blueprint.pdf';
-  link.textContent='Kliknij tutaj, aby pobrać PDF';
+  link.textContent=tr('Kliknij tutaj, aby pobrać PDF','Click here to download the PDF');
   link.style.cssText='color:#f5d490;text-decoration:underline;font-weight:800;display:inline-block;margin-top:8px';
-  status.replaceChildren(document.createTextNode(`PDF gotowy (${Math.round((prepared.bytes||0)/1024)} KB). Jeśli pobieranie nie zacznie się automatycznie: `),link);
+  status.replaceChildren(document.createTextNode(tr(`PDF gotowy (${Math.round((prepared.bytes||0)/1024)} KB). Jeśli pobieranie nie zacznie się automatycznie: `,`PDF ready (${Math.round((prepared.bytes||0)/1024)} KB). If the download does not start automatically: `)),link);
   // This is a regular, same-origin navigation to an attachment response, just
   // like clicking the working manual link. It does not depend on a synthetic
   // click retaining browser user activation after asynchronous PDF creation.
@@ -3037,9 +3057,11 @@ async function downloadBlueprintPDF(button=$('#bl-final-pdf'),status=$('#bl-fina
  }catch(err){
   const message=String(err?.message||err);
   status.classList.add('is-error');
-  status.textContent=`Nie udało się pobrać PDF: ${message}. Możesz też użyć „Podgląd A4 / drukowanie”.`;
-  notify('Eksport PDF: '+message.slice(0,150));return false;
- }finally{reportPrintBusy=false;button.disabled=false;button.textContent=button.id==='dl-finish-download'?'↧ Pobierz PDF':'↧ Pobierz gotowy PDF';}
+  status.textContent=tr(`Nie udało się pobrać PDF: ${message}. Możesz też użyć „Podgląd A4 / drukowanie”.`,
+    `Could not download the PDF: ${message}. You can also use A4 preview / print.`);
+  notify(tr('Eksport PDF: ','PDF export: ')+message.slice(0,150));return false;
+ }finally{reportPrintBusy=false;button.disabled=false;button.textContent=button.id==='dl-finish-download'
+   ?tr('↧ Pobierz PDF','↧ Download PDF'):tr('↧ Pobierz gotowy PDF','↧ Download completed PDF');}
 }
 async function openBlueprintReport(){
  if(!canExportBlueprint()){notify(blueprintExportBlockMessage());return;}
@@ -3064,12 +3086,14 @@ async function confirmFinishedProjectSaved(status){
  try{
   const saved=await window.DLCloud.flush();
   if(!saved||!window.DLCloud.finalized()){
-   status.textContent='Ukończony projekt nie został jeszcze potwierdzony w Supabase. Sprawdź połączenie i spróbuj ponownie; nie generuj analizy od nowa.';
+   status.textContent=tr('Ukończony projekt nie został jeszcze potwierdzony w Supabase. Sprawdź połączenie i spróbuj ponownie; nie generuj analizy od nowa.',
+     'Your completed project has not yet been confirmed in Supabase. Check your connection and try again; do not regenerate any stages.');
    return false;
   }
   return true;
  }catch(err){
-  status.textContent='Nie można potwierdzić zapisu projektu: '+String(err?.message||err);
+  status.textContent=tr('Nie można potwierdzić zapisu projektu: '+String(err?.message||err),
+    'Could not confirm that your project was saved. Check your connection and try again.');
   return false;
  }
 }
@@ -3079,7 +3103,7 @@ $('#dl-finish-projects').addEventListener('click',async()=>{
  if(button.disabled)return;
  button.disabled=true;
  try{
-  status.textContent='Sprawdzanie zapisu ukończonego biznesplanu…';
+  status.textContent=tr('Sprawdzanie zapisu ukończonego biznesplanu…','Checking that your completed guide is saved…');
   if(!(await confirmFinishedProjectSaved(status)))return;
   location.assign('/?view=profile');
  }finally{button.disabled=false;}
@@ -3091,8 +3115,9 @@ $('#dl-finish-new').addEventListener('click',async()=>{
  if(!window.DLCloud){
   if(button.dataset.confirmReset!=='yes'){
    button.dataset.confirmReset='yes';
-   button.textContent='Potwierdź nowy projekt';
-   status.textContent='Tryb lokalny nie przechowuje listy projektów. Nowy projekt zastąpi obecny zapis. Pobranie PDF jest opcjonalne.';
+   button.textContent=tr('Potwierdź nowy projekt','Confirm new project');
+   status.textContent=tr('Tryb lokalny nie przechowuje listy projektów. Nowy projekt zastąpi obecny zapis. Pobranie PDF jest opcjonalne.',
+     'Guest mode does not keep a project list. A new project will replace this browser copy. Downloading the PDF is optional.');
    return;
   }
   button.disabled=true;
@@ -3102,13 +3127,14 @@ $('#dl-finish-new').addEventListener('click',async()=>{
  }
  button.disabled=true;
  try{
-  status.textContent='Sprawdzanie zapisu ukończonego biznesplanu…';
+  status.textContent=tr('Sprawdzanie zapisu ukończonego biznesplanu…','Checking that your completed guide is saved…');
   if(!(await confirmFinishedProjectSaved(status)))return;
-  status.textContent='Tworzenie nowego projektu (1 kredyt)…';
+  status.textContent=tr('Tworzenie nowego projektu (1 kredyt)…','Opening the new-project form (1 credit when you confirm)…');
   // Name the next project in the portal before spending a credit.
   location.assign('/?view=profile&new=1');
  }catch(err){
-  status.textContent='Nie udało się utworzyć nowego projektu: '+String(err?.message||err)+'. Poprzedni raport pozostaje zapisany. Kredyt jest pobierany wyłącznie po pomyślnym utworzeniu projektu.';
+  status.textContent=tr('Nie udało się utworzyć nowego projektu: '+String(err?.message||err)+'. Poprzedni raport pozostaje zapisany. Kredyt jest pobierany wyłącznie po pomyślnym utworzeniu projektu.',
+     'Could not open the new-project form. Your previous guide remains saved. A credit is only used when a new project is successfully created.');
  }finally{button.disabled=false;}
 });
 window.DROP_LAB_FINISH_TEST={isFinalized:isProjectFinalized,finalize:finalizeReport};

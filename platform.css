@@ -41,6 +41,11 @@
 .create-card input::placeholder{color:#746e65}
 .create-card input:focus{border-color:#e1ba7a;box-shadow:0 0 0 3px rgba(216,169,94,.12)}
 .create-hint{margin:11px 0 0;font-size:11px;color:#a89c87;line-height:1.65}
+.create-commit-note{padding:13px 15px;border:1px solid rgba(202,169,112,.38);border-radius:11px;background:rgba(195,153,84,.075);line-height:1.55}
+.create-commit-note strong{display:block;color:#ecd6ac;font-size:12px;line-height:1.55;font-weight:730}
+.create-commit-note span{display:block;color:#c4b79e;margin-top:8px;font-size:11.5px}
+.create-shade{overflow-y:auto}
+.create-card{max-height:calc(100dvh - 36px);overflow-y:auto}
 .create-error{margin:9px 0 0;font-size:12px;color:#f2a99e;line-height:1.5;overflow-wrap:anywhere;min-height:0}
 .create-error:empty{display:none}
 .create-actions{display:flex;gap:10px;justify-content:flex-end;margin-top:24px}

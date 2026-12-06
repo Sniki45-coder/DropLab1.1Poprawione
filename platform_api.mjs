@@ -153,7 +153,13 @@ export class DropLabPlatform{
     const body=JSON.parse((await reqBody(req)).toString('utf8'));
     if(p.status==='finalized')return send(res,423,{error:'Nie można edytować ukończonego projektu.'});
     if(!Number.isInteger(body.revision)||!body.snapshot||typeof body.snapshot!=='object'||Array.isArray(body.snapshot))return send(res,400,{error:'Brak danych lub wersji projektu.'});
-    try{return send(res,200,{project:await this.rpc('dl_save_project',{p_user:user.id,p_id:id,p_snapshot:snapshotWithProjectMemory(body.snapshot,{previous:p.snapshot}),p_revision:body.revision,p_title:String(body.title||p.title),p_stage:Number(body.stage)||1})});}
+    // Name and language are selected before the charge and cannot be changed afterwards.
+    if(body.title!==undefined&&String(body.title)!==p.title)return send(res,409,{error:'Nazwa projektu jest stała po utworzeniu.'});
+    const originalLanguage=['pl','en'].includes(p.snapshot?.language)?p.snapshot.language:null;
+    if(originalLanguage&&body.snapshot.language!==undefined&&body.snapshot.language!==originalLanguage)
+     return send(res,409,{error:'Nie można zmienić języka utworzonego projektu.'});
+    const nextSnapshot=originalLanguage?{...body.snapshot,language:originalLanguage}:body.snapshot;
+    try{return send(res,200,{project:await this.rpc('dl_save_project',{p_user:user.id,p_id:id,p_snapshot:snapshotWithProjectMemory(nextSnapshot,{previous:p.snapshot}),p_revision:body.revision,p_title:p.title,p_stage:Number(body.stage)||1})});}
     catch(e){return send(res,409,{error:'Projekt zmienił się w innej karcie lub został ukończony. Odśwież go przed kolejną edycją.'});}
    }
    if(segments.length===5&&segments[4]==='recover-finalized'&&req.method==='POST'){
@@ -161,6 +167,8 @@ export class DropLabPlatform{
     const restored=body.snapshot;
     if(p.status!=='finalized'||!Number.isInteger(body.revision)||body.revision!==p.revision)
      return send(res,409,{error:'Nieaktualna wersja ukończonego projektu — odśwież listę.'});
+    if(['pl','en'].includes(p.snapshot?.language)&&restored?.language!==p.snapshot.language)
+     return send(res,409,{error:'Język ukończonego projektu nie może być zmieniony.'});
     if(!restored?.finalizedAt||!restored?.businessLaunch?.plan||!restored?.deepStages?.guide?.report||!shouldRecover(p.snapshot,restored))
      return send(res,422,{error:'Kopia nie jest pełniejszym zapisem tego samego ukończonego projektu.'});
     try{
@@ -175,6 +183,8 @@ export class DropLabPlatform{
     const body=JSON.parse((await reqBody(req)).toString('utf8'));
     if(p.status==='finalized')return send(res,200,{project:{id,status:'finalized',revision:p.revision}});
     if(!body.snapshot?.finalizedAt)return send(res,400,{error:'Nie ukończono wszystkich etapów raportu.'});
+    if(['pl','en'].includes(p.snapshot?.language)&&body.snapshot.language!==p.snapshot.language)
+     return send(res,409,{error:'Nie można zmienić języka projektu.'});
     try{return send(res,200,{project:await this.rpc('dl_finalize_project',{p_user:user.id,p_id:id,p_revision:body.revision,p_snapshot:snapshotWithProjectMemory(body.snapshot,{previous:p.snapshot})})});}
     catch{return send(res,409,{error:'Projekt nie został finalizowany — sprawdź najnowszy zapis i spróbuj ponownie.'});}
    }
