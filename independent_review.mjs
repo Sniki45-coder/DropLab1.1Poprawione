@@ -53,7 +53,10 @@ export function normaliseJudgeVerdict(raw,{single=false}={}){
  if(!winner)throw Error('Independent review selected no valid candidate.');
  let decision=String(raw.decision||'accept').toLowerCase();
  if(!['accept','revise','reject'].includes(decision))throw Error('Invalid judge decision.');
- const corrections=(Array.isArray(raw.corrections)?raw.corrections:[]).slice(0,7).map(c=>({path:compact(c?.path,110),issue:compact(c?.issue||c?.reason,310),evidence:compact(c?.evidence,180)})).filter(x=>x.path&&x.issue);
+ const supplied=Array.isArray(raw.corrections)?raw.corrections:[];
+ if(supplied.length>100)throw Error('Judge returned more corrections than can be reviewed safely.');
+ const corrections=supplied.map(c=>({path:compact(c?.path,110),issue:compact(c?.issue||c?.reason,310),evidence:compact(c?.evidence,180)}));
+ if(corrections.some(c=>!c.path||!c.issue))throw Error('Judge returned incomplete correction entries; cannot approve an incomplete review.');
  if(raw.critical===true&&decision==='accept')throw Error('Judge verdict contradictory: critical unresolved issue marked accepted.');
  if(decision==='revise'&&!corrections.length)throw Error('Judge requested correction without a specific path/reason.');
  return{winner,decision,corrections,reason:compact(raw.reason,300)||'Independent review completed.',critical:raw.critical===true};

@@ -1,7 +1,7 @@
 {
   "name": "drop-lab-platform",
   "private": true,
-  "version": "0.5.26.8-providence-judge-payload-hotfix",
+  "version": "0.5.26.9-marketing-batched-judge-revisions",
   "type": "module",
   "engines": {
     "node": ">=22"
@@ -23,7 +23,8 @@
     "test:judge01": "node TESTY_JUDGE_01.mjs",
     "test:minneapolis": "node TESTY_MARKETING_CAPTION_REPAIR.mjs",
     "test:judge02": "node TESTY_JUDGE_02.mjs",
-    "test:current": "node TESTY_JUDGE_01.mjs && node TESTY_JUDGE_02.mjs && node TESTY_MARKETING_CAPTION_REPAIR.mjs && node TESTY_BROWSER_MODULES.mjs && node TESTY_PROVIDENCE_413.mjs",
-    "test:providence": "node TESTY_PROVIDENCE_413.mjs"
+    "test:current": "node TESTY_JUDGE_01.mjs && node TESTY_JUDGE_02.mjs && node TESTY_MARKETING_CAPTION_REPAIR.mjs && node TESTY_BROWSER_MODULES.mjs && node TESTY_PROVIDENCE_413.mjs && node TESTY_PROVIDENCE_BATCHED_REVISIONS.mjs",
+    "test:providence": "node TESTY_PROVIDENCE_413.mjs",
+    "test:providence-revisions": "node TESTY_PROVIDENCE_BATCHED_REVISIONS.mjs"
   }
 }
