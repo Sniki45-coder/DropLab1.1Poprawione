@@ -2829,7 +2829,20 @@ function fpContext(){const brand=getBrand(),model=getModel(),product=getProduct(
  brand:{approved:brand.approved,name:bdConfirmedBrandName(),brandNameUndecided:!String(brand.name||'').trim()},
  marketing:{completed:isMarketingReady(),plan:{channels:marketing.plan?.channels,slots:marketing.plan?.slots?.map(s=>({day:s.day,channel:s.channel,topic:s.topic})),setup:marketing.plan?.setup}}
 };}
-function fpMakePlan(report){if(!report.currency||report.currency!==projectCurrency())throw Error('B016: Budget and forecast currencies differ.');const base={...report.base};const confirmed=data.operationalCapacity||getModel()?.capacity||globalThis.DLCapacity?.capacityFromAnswers(data.answers)||null;if(confirmed&&globalThis.DLCapacity?.confirmedCapacity(confirmed))base.confirmedCapacity={...confirmed};const scenarios={};for(const key of Object.keys(fpScenarios))scenarios[key]=fpCompute(base,key,report.scenarioFactors[key]);
+function fpMakePlan(report){if(!report.currency||report.currency!==projectCurrency())throw Error('B016: Budget and forecast currencies differ.');const base={...report.base};
+ if(Array.isArray(base.serviceContract)&&base.serviceContract.length>1){
+  if(!Array.isArray(base.streams)||base.streams.length!==base.serviceContract.length)throw Error('Approved revenue services are not represented separately in the calculator.');
+  const terms=x=>String(x||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().split(/[^a-z0-9]+/g).filter(x=>x.length>2).map(x=>x.length>6?x.slice(0,6):x);
+  const assigned=new Set();
+  for(const service of base.serviceContract){
+   const required=terms(service.name);
+   const matches=base.streams.filter(x=>required.length&&required.every(t=>terms(x.name).includes(t)));
+   if(matches.length!==1||assigned.has(matches[0]))throw Error('Financial model has no separate, unambiguous line for '+service.name+'.');
+   const stream=matches[0];assigned.add(stream);
+   if(service.price!==null&&service.price!==undefined&&Number(stream.price)!==Number(service.price))throw Error('Confirmed service price differs in calculator: '+service.name);
+   if(service.serviceMinutes!==null&&service.serviceMinutes!==undefined&&Number(stream.serviceMinutes)!==Number(service.serviceMinutes))throw Error('Confirmed service duration differs in calculator: '+service.name);
+  }
+ }const confirmed=data.operationalCapacity||getModel()?.capacity||globalThis.DLCapacity?.capacityFromAnswers(data.answers)||null;if(confirmed&&globalThis.DLCapacity?.confirmedCapacity(confirmed))base.confirmedCapacity={...confirmed};const scenarios={};for(const key of Object.keys(fpScenarios))scenarios[key]=fpCompute(base,key,report.scenarioFactors[key]);
  const budgetAmount=budgetParts(getAnswer('starting_budget'))?.amount;
  const reserved=Math.max(0,Number(base.cashReserve)||0,Number(base.cashReserveFloor)||0);
  const financialGuard={budget:budgetAmount??null,budgetMode:budgetParts(getAnswer('starting_budget'))?.mode||'known',currency:projectCurrency(),protectedReserve:reserved,availableAfterReserve:Number.isFinite(budgetAmount)?Math.max(0,budgetAmount-reserved):null,scenarios:{}};

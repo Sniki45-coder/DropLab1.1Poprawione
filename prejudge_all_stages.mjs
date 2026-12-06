@@ -15,7 +15,7 @@ function tokens(value){return [...new Set(fold(value).split(/[^a-z0-9]+/g).filte
 export function approvedServiceTypes(context){
  // The customer/approved offer is the source of truth. Never infer streams from
  // an AI marketing suggestion, and do not hardcode any example industries.
- for(const source of [context?.product?.approvedRevenueTypes,context?.product?.revenueStreams,context?.model?.approvedRevenueTypes]){
+ for(const source of [context?.product?.approvedServiceCatalog,context?.product?.approvedRevenueTypes,context?.product?.revenueStreams,context?.model?.approvedRevenueTypes]){
   if(!Array.isArray(source))continue;
   const values=source.map(s=>clean(typeof s==='string'?s:s?.name)).filter(Boolean);
   if(values.length>=2&&values.length<=4)return [...new Set(values)];
@@ -53,6 +53,17 @@ export function auditDistinctServices(report,context){
  }
  if(matched.length!==approved.length)return[{code:'SERVICE_STREAM_MAPPING',path:'streams',issue:'Approved services do not map one-to-one to revenue streams.'}];
  const issues=[];
+ const confirmed=context?.product?.approvedServiceCatalog||context?.approvedServiceCatalog||[];
+ for(const [index,approvedOffer] of approved.entries()){
+  const fact=confirmed.find(s=>fold(s?.name)===fold(approvedOffer));
+  if(!fact)continue;
+  const match=matched[index];if(!match)continue;
+  const actual=rows[match.i];const path=`${report?.base?'base.':''}streams.${match.i}`;
+  if(Number.isFinite(fact.price)&&fact.price>0&&Number(actual.price)!==fact.price)
+   issues.push({code:'SERVICE_CONFIRMED_PRICE_CHANGED',path:path+'.price',issue:`The customer confirmed ${approvedOffer} at ${fact.price} ${context?.currency||'project currency'}. Preserve this exact unit price; do not average it with other offers.`});
+  if(Number.isFinite(fact.serviceMinutes)&&fact.serviceMinutes>0&&Number(actual.serviceMinutes)!==fact.serviceMinutes)
+   issues.push({code:'SERVICE_CONFIRMED_TIME_CHANGED',path:path+'.serviceMinutes',issue:`The customer confirmed ${approvedOffer} at ${fact.serviceMinutes} minutes per unit. Preserve this separately for capacity calculation.`});
+ }
  for(const row of matched){
   const x=rows[row.i],path=`${report?.base?'base.':''}streams.${row.i}`;
   if(!Number.isFinite(Number(x.price))||Number(x.price)<=0||!Number.isFinite(Number(x.unitCost))||Number(x.unitCost)<0)issues.push({code:'SERVICE_PRICE_COST_MISSING',path,issue:'Separate services require distinct price and variable cost assumptions, not a single combined sales price.'});
@@ -96,5 +107,6 @@ export function assertStagePrejudgeClear(stage,report,context){
 }
 export function stagePrejudgeDirective(stage,context){
  const approved=approvedServiceTypes(context);
- return `PRE-JUDGE CONTRACT (all stages): preserve customer-confirmed facts; do not claim the company operates before it has opened. Validate every generated section before review. ${approved.length>1?`APPROVED DISTINCT REVENUE TYPES: ${JSON.stringify(approved)}. Never combine services with different prices, costs, durations, demand or fulfilment requirements into one averaged sales item. In finance give separate, individually named streams; shared capacity must be calculated from their actual mix. Other stages must retain these distinctions when relevant.`:''} Fix any deterministic pre-judge findings internally before independent review. Do not invent missing times or customer resources. Stage=${stage}.`;
+ const catalog=context?.product?.approvedServiceCatalog||[];
+ return `PRE-JUDGE CONTRACT (all stages): preserve customer-confirmed facts; do not claim the company operates before it has opened. Validate every generated section before review. ${approved.length>1?`APPROVED DISTINCT REVENUE TYPES: ${JSON.stringify(approved)}. Never combine services with different prices, costs, durations, demand or fulfilment requirements into one averaged sales item. In finance give separate, individually named streams; shared capacity must be calculated from their actual mix. CONFIRMED PER-SERVICE PRICE/TIME (null means unknown, never invent): ${JSON.stringify(catalog)}. Never change any confirmed price or duration. Other stages must retain these distinctions when relevant.`:''} Fix any deterministic pre-judge findings internally before independent review. Do not invent missing times or customer resources. Stage=${stage}.`;
 }

@@ -1,0 +1,117 @@
+/** DROP LAB — confirmed offer contract shared by stages and finance.
+ * Never invent a service, sale price or fulfilment duration. Preserve client
+ * assertions separately from model assumptions. The examples live in tests.
+ */
+const clean=x=>String(x??'').replace(/[\x00-\x1f]+/g,' ').replace(/\s+/g,' ').trim();
+const provisional=/^(?:preliminary|to_be_determined|unknown|needs_review|unconfirmed|hypothesis|inferred|ai_assumption|proposed|draft)$/i;
+const norm=x=>clean(x).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/ł/g,'l').replace(/[^a-z0-9]+/g,' ').trim();
+const money=x=>{const n=Number(String(x).replace(',','.'));return Number.isFinite(n)&&n>0&&n<=20_000_000?n:null;};
+const minutes=x=>{const n=Number(x);return Number.isFinite(n)&&n>0&&n<=10080?n:null;};
+const currencyCode=x=>String(x||'').trim().toUpperCase();
+function normaliseItem(value,source,currency){
+ const entry=typeof value==='string'?{name:value}:value;
+ if(!entry||typeof entry!=='object')return null;
+ const name=clean(entry.name||entry.service||entry.title).slice(0,95);
+ if(name.length<3)return null;
+ const statedCurrency=currencyCode(entry.currency||currency);
+ if(entry.currency&&statedCurrency!==currency)throw Error(`Service contract currency conflict: ${name} is ${statedCurrency}, project is ${currency}.`);
+ const price=entry.price===null||entry.price===undefined?null:money(entry.price);
+ const time=entry.serviceMinutes??entry.minutes??entry.durationMinutes;
+ const serviceMinutes=time===undefined||time===null?null:minutes(time);
+ if(entry.price!==undefined&&entry.price!==null&&price===null)throw Error(`Invalid confirmed service price: ${name}`);
+ if(time!==undefined&&time!==null&&serviceMinutes===null)throw Error(`Invalid confirmed service duration: ${name}`);
+ return {name,price,serviceMinutes,source};
+}
+function fromCustomerAnswer(value,source,currency){
+ const text=String(value||'').slice(0,2600);const entries=[];
+ // A labelled customer list: Service name (55 USD, 45 min), followed by others.
+ // No prices or times are inferred from unrelated prose or from AI-generated plans.
+ const bracket=/([^;\n()]{3,110}?)\s*\(\s*(?:USD\s*|\$\s*)?(\d+(?:[.,]\d{1,2})?)\s*(USD|PLN|GBP|EUR|\$|£|€)?\s*[,/\-–—]\s*(\d{1,5})\s*(?:minutes?|mins?|min|minute|minut(?:y|a|ę)?)\s*\)/giu;
+ for(const match of text.matchAll(bracket)){
+  let name=clean(match[1].replace(/^(?:services?|offer|usługi|oferta|zakres usług)\s*:\s*/i,'').replace(/^[\s,;\-–—]+/,''));
+  // Avoid accepting whole paragraphs as a service label.
+  const split=name.split(/(?:\s*[,;]\s*|\s+and\s+|\s+oraz\s+)/i);name=clean(split.at(-1)).replace(/^(?:and|oraz)\s+/i,'');
+  const moneyType=match[3]==='$'?'USD':match[3]==='£'?'GBP':match[3]==='€'?'EUR':match[3]?match[3].toUpperCase():text.includes('$')?'USD':null;
+  if(!moneyType)continue;
+  if(moneyType!==currency)throw Error(`Service input currency ${moneyType} conflicts with project ${currency}; confirm before financial modelling.`);
+  if(!name||name.length>90)continue;
+  const item=normaliseItem({name,price:match[2],serviceMinutes:Number(match[4]),currency:moneyType},source,currency);
+  if(item)entries.push(item);
+ }
+ for(const line of text.split(/[\n;]+/)){
+  const match=line.match(/^\s*(?:[-*]\s*)?(.{3,90}?)\s*(?:[:–—-])\s*(?:USD\s*|\$\s*)?(\d+(?:[.,]\d{1,2})?)\s*(USD|GBP|PLN|EUR|\$|£|€)?\s*(?:[,/–—-])\s*(\d{1,5})\s*(?:minutes?|mins?|min|minute|minut(?:y|a|ę)?)\b/i);
+  if(!match)continue;
+  const currencyInLine=match[3]==='$'?'USD':match[3]==='£'?'GBP':match[3]==='€'?'EUR':match[3]?match[3].toUpperCase():line.includes('$')?'USD':null;
+  if(!currencyInLine)continue;
+  if(currencyInLine!==currency)throw Error(`Service input currency ${currencyInLine} conflicts with project ${currency}; confirm before financial modelling.`);
+  const item=normaliseItem({name:match[1],price:match[2],serviceMinutes:Number(match[4]),currency:currencyInLine},source,currency);
+  if(item)entries.push(item);
+ }
+ return entries;
+}
+function approvedNames(answers){
+ for(const [id,entry] of Object.entries(answers||{})){
+  if(!/(?:idea_description|first_offer|services|offer|product)/i.test(id))continue;
+  if(provisional.test(entry?.informationStatus||''))continue;
+  const text=String(entry?.value??entry??'');
+  const match=text.match(/(?:\bservices\b(?:\s+(?:include|are))?|\bservice types\b|\busługi\s*(?:to|obejmują)?\b|\bzakres usług\b)\s*[:—-]\s*([^\n.!?]+)/i);
+  if(!match)continue;
+  const names=match[1].split(/\s*[,;]\s*|\s+(?:and|oraz)\s+/i).map(clean).filter(x=>x.length>=4&&x.length<=75&&!/^(?:and more|etc|other|optionally|optional|eventually|może|ewentualnie|opcjonalnie)/i.test(x));
+  if(names.length>=2&&names.length<=4)return names;
+ }
+ return [];
+}
+function combine(rows,source){
+ const result=[];
+ for(const r of rows){
+  const key=norm(r.name);const prior=result.find(x=>norm(x.name)===key);
+  if(!prior){result.push(r);continue;}
+  for(const field of ['price','serviceMinutes']){
+   if(prior[field]!==null&&r[field]!==null&&prior[field]!==r[field])throw Error(`Conflicting confirmed service ${field}: ${r.name} (${source}).`);
+   if(prior[field]===null&&r[field]!==null)prior[field]=r[field];
+  }
+ }
+ return result;
+}
+/** Build a canonical list exclusively from explicit customer/approved fields.
+ * Existing projects may lack structured service catalogs, so parse confirmed
+ * price + time statements as a backward-compatible migration at request time.
+ */
+export function buildServiceContract(input){
+ const currency=currencyCode(input?.currency||input?.project?.currency||'PLN');
+ const draft=input?.product?.draft||{};
+ const structured=[draft.approvedServiceCatalog,draft.approvedRevenueServices,input?.product?.approvedServiceCatalog,input?.approvedServiceCatalog];
+ const customer=input?.project?.answers||{};let items=[];
+ for(const [index,list] of structured.entries())if(Array.isArray(list)&&list.length){
+  items=list.map(x=>normaliseItem(x,`approved:catalog:${index}`,currency)).filter(Boolean);break;
+ }
+ const explicitRows=[];
+ for(const [id,entry] of Object.entries(customer)){
+  const question=String(input?.project?.questionTexts?.[id]||'');
+  if(/(?:competitor|konkurenc|rival|research|market_sources|source_)/i.test(id+' '+question))continue;
+  if(!entry||provisional.test(entry.informationStatus||entry.status||''))continue;
+  explicitRows.push(...fromCustomerAnswer(entry.value??entry,`client:${id}`,currency));
+ }
+ // Structured approved catalog fixes which identities are in scope. Client
+ // answers may add an exact price/duration ONLY for one of those identities.
+ const fromAnswers=combine(explicitRows,'answers');
+ if(!items.length){
+  if(fromAnswers.length>=2)items=fromAnswers;
+  else{
+   const named=(Array.isArray(draft.approvedRevenueTypes)?draft.approvedRevenueTypes:Array.isArray(draft.revenueStreams)?draft.revenueStreams:approvedNames(customer));
+   if(Array.isArray(named)&&named.length>=2)items=named.map(x=>normaliseItem(x,'approved:offer',currency)).filter(Boolean);
+  }
+ }
+ items=combine(items,'approved catalog');
+ for(const match of fromAnswers){
+  const item=items.find(x=>norm(x.name)===norm(match.name));
+  if(!item)continue; // do not secretly add unapproved sales lines
+  for(const field of ['price','serviceMinutes']){
+   if(item[field]!==null&&match[field]!==null&&item[field]!==match[field])throw Error(`Customer-approved ${field} conflict for ${item.name}`);
+   if(item[field]===null)item[field]=match[field];
+  }
+ }
+ // Only enumerate explicit separate offers; never manufacture a second service.
+ if(items.length>4)items=[];
+ return {currency,services:items,source:items.length?'customer_or_approved_offer':'not_confirmed'};
+}

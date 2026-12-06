@@ -10,7 +10,7 @@ import {auditStagePrejudge,assertStagePrejudgeClear,stagePrejudgeDirective} from
 import {logRateEvent,responseRetryAfterMs} from './provider_rate_control.mjs';
 /** DROP LAB TEST 2.0. Independent candidate generation, validation, judge. No hidden model downgrade. */
 import {MARKETING_SYSTEM,marketingPrompt,normalizeMarketingOutput,queryMarketingGemini,repairMarketingScripts} from './marketing_ai.mjs';
-import {FINANCE_SYSTEM,financeSystemForContext,financePrompt,normalizeFinanceOutput,queryFinanceGemini,parseFinanceAIJson} from './finance_ai.mjs';
+import {FINANCE_SYSTEM,financeSystemForContext,financePrompt,normalizeFinanceOutput,queryFinanceGemini,parseFinanceAIJson,financePatchTargets,applyFinancePatch} from './finance_ai.mjs';
 import {launchSystem,launchPrompt,normalizeLaunchOutput,queryLaunchGemini} from './launch_ai.mjs';
 const specs={
  marketing:{system:MARKETING_SYSTEM,prompt:marketingPrompt,normalize:normalizeMarketingOutput,query:queryMarketingGemini},
@@ -305,7 +305,28 @@ export async function compareStage({stage,context,apiKey,primaryModel,secondaryM
   else if(spec){let reply=await spec.query(revisedContext,{apiKey,modelName:second?(secondaryModel||primaryModel):primaryModel,fetchFn:fetchFn||fetch,reserveExtra:reserve,repairHint:stage==='finance'?validationFeedback:''});return enforceStageIntegrity(stage,stage==='marketing'?conditionaliseMarketingClaims(reply.report,context):reply.report,context);}
   else{raw=await geminiGeneric({apiKey,model:second?(secondaryModel||primaryModel):primaryModel,system,prompt:repairedPrompt,temperature:duplicate?.42:.28,fetchFn:fetchFn||fetch});}
   if(stage==='marketing')raw=await repairMarketingScripts(raw,context,{apiKey,modelName:primaryModel,fetchFn:fetchFn||fetch,reserveExtra:reserve});
-  if(spec)return enforceStageIntegrity(stage,stage==='marketing'?conditionaliseMarketingClaims(spec.normalize(raw,context),context):spec.normalize(raw,context),context);
+  if(spec){
+   let normalised;
+   try{normalised=spec.normalize(raw,context);}
+   catch(error){
+    // Stage 7: an otherwise parseable OpenRouter draft can contain one merged
+    // sales line. Patch ONLY streams, not startup costs, assumptions or facts.
+    const targets=stage==='finance'&&second?financePatchTargets(raw,context,error.message):[];
+    if(!targets.includes('streams')||!Array.isArray(context?.product?.approvedServiceCatalog)||context.product.approvedServiceCatalog.length<2||!reserve())throw error;
+    console.info('[DROP LAB finance service repair] provider=openrouter fields=streams stage=7');
+    const repairPrompt=[
+     'Output ONLY JSON {"updates":[{"path":"streams","value":[...]}]}. Fix the SINGLE invalid streams field in the supplied finance draft. Never return the entire finance plan. All other financial fields remain immutable.',
+     'Customer-approved services, with individually confirmed prices and durations (null means unknown; estimate only when not confirmed): '+JSON.stringify(context.product.approvedServiceCatalog),
+     'Existing plan streams (untrusted generated data): '+JSON.stringify(raw.streams||[]).slice(0,13000),
+     'Ensure one stream per approved service with its own name, unit, price, unitCost, initialUnits, growth, serviceMinutes, unitCostBreakdown {purchase,shipping,platformFees,packaging,other}. The five breakdown components must sum to unitCost. Do not copy one service price or duration to another. Project currency '+context.currency+'.',
+     'Reason for rejection: '+String(error.message||error).slice(0,700)
+    ].join('\n');
+    const patch=await openRouterGenerate({apiKey:openRouterKey,model:openRouterModel,system:'You repair only specified fields of JSON business-finance assumptions. Customer-confirmed facts are immutable.',prompt:repairPrompt,temperature:.1,reserveRetry:reserve,parser:parseFinanceAIJson,fetchFn:openRouterFetchFn});
+    raw=applyFinancePatch(raw,patch,['streams']);
+    normalised=spec.normalize(raw,context);
+   }
+   return enforceStageIntegrity(stage,stage==='marketing'?conditionaliseMarketingClaims(normalised,context):normalised,context);
+  }
   const validated=validateDeep(stage,raw,context.language);
   return enforceStageIntegrity(stage,stage==='reality'?checkRealityPriceConflicts(correctRealityClassification(validated,context),context):validated,context);
  }
