@@ -5,6 +5,7 @@ import {withFactLedger,enforceStageIntegrity,correctRealityClassification} from 
 import {enforceRealityFinance} from './finance_semantics.mjs';
 import {marketingSelectionPrompt,marketingAuditPrompts} from './marketing_judge_packets.mjs';
 import {marketingCorrectionBatches,marketingCorrectionPrompt,assertCompleteMarketingPatches,mergeMarketingCorrections} from './marketing_revision_batches.mjs';
+import {logRateEvent,responseRetryAfterMs} from './provider_rate_control.mjs';
 /** DROP LAB TEST 2.0. Independent candidate generation, validation, judge. No hidden model downgrade. */
 import {MARKETING_SYSTEM,marketingPrompt,normalizeMarketingOutput,queryMarketingGemini,repairMarketingScripts} from './marketing_ai.mjs';
 import {FINANCE_SYSTEM,financeSystemForContext,financePrompt,normalizeFinanceOutput,queryFinanceGemini,parseFinanceAIJson} from './finance_ai.mjs';
@@ -22,11 +23,24 @@ function briefFailure(error){
  const match=message.match(/\bHTTP\s+(\d{3})\b/i);
  if(match){
   const reason={'400':'nieprawidłowe żądanie lub format JSON','401':'błędny klucz API','402':'brak środków / dostępnego limitu','403':'brak uprawnień','404':'model lub endpoint niedostępny','413':'żądanie przekracza limit rozmiaru dostawcy','429':'przekroczony limit zapytań','500':'błąd serwera AI','502':'błąd pośrednika AI','503':'przeciążony dostawca AI','504':'przekroczony czas odpowiedzi'}[match[1]]||'odpowiedź błędna';
-  return `HTTP ${match[1]} (${reason})`;
+  return `${error?.provider?String(error.provider).toUpperCase()+' ':''}HTTP ${match[1]} (${reason})`;
  }
  return message.replace(/(?:sk-[a-zA-Z0-9_-]{12,}|AIza[a-zA-Z0-9_-]{20,})/g,'[ukryty klucz]').slice(0,120);
 }
-async function jsonRequest(url,init,timeout=115000,fetchFn=fetch){const ctrl=new AbortController();const timer=setTimeout(()=>ctrl.abort(),timeout);try{const r=await fetchFn(url,{...init,signal:ctrl.signal});const raw=await r.json().catch(()=>({}));if(!r.ok)throw Error(`HTTP ${r.status}: ${raw.error?.message||raw.error||'Model niedostępny'}`);return raw;}finally{clearTimeout(timer);}}
+async function jsonRequest(url,init,timeout=115000,fetchFn=fetch){
+ const ctrl=new AbortController();const timer=setTimeout(()=>ctrl.abort(),timeout);
+ const source=url.includes('openrouter.ai')?'openrouter':url.includes('generativelanguage.googleapis.com')?'gemini':'other';
+ try{
+  const r=await fetchFn(url,{...init,signal:ctrl.signal});const raw=await r.json().catch(()=>({}));
+  if(!r.ok){
+   if(r.status===429&&source==='openrouter')logRateEvent({provider:source,phase:'producer-or-revision',model:'configured-model',kind:'upstream-rate-limit',retryAfterMs:responseRetryAfterMs(r),retry:false});
+   const err=Error(`${source.toUpperCase()} HTTP ${r.status}: ${raw.error?.message||raw.error||'Model niedostępny'}`);
+   err.status=r.status;err.provider=source;err.retryAfterMs=responseRetryAfterMs(r);
+   throw err;
+  }
+  return raw;
+ }finally{clearTimeout(timer);}
+}
 async function openRouterGenerate({apiKey,model,system,prompt,temperature=.28,reserveRetry=()=>false,parser=parse,fetchFn=fetch}){
  if(!apiKey||!model)throw Error('Brak skonfigurowanego modelu drugiego dostawcy.');
  let response;
@@ -317,8 +331,9 @@ export async function compareStage({stage,context,apiKey,primaryModel,secondaryM
   if(stage==='marketing')console.info('[DROP LAB judge payload] stage=marketing provider='+judgeProvider+' bytes='+Buffer.byteLength(String(prompt),'utf8')+' systemBytes='+Buffer.byteLength(String(system),'utf8'));
   if(!reserve())throw Error('Limit zapytań — pominięto ocenę AI.');
   if(judgeProvider==='groq'){
-   try{return await queryGroqJudge({apiKey:groqApiKey,model:groqJudgeModel,system,prompt,fetchFn:groqFetchFn,reserveRetry:reserve});}
+   try{return await queryGroqJudge({apiKey:groqApiKey,model:groqJudgeModel,system,prompt,fetchFn:groqFetchFn,reserveRetry:reserve,phase:'judge-'+stage});}
    catch(error){
+    console.warn('[DROP LAB judge fallback] stage='+stage+' from=groq to=gemini reason='+briefFailure(error));
     if(!judgeGeminiFallback)throw error;
     if(!reserve())throw Error('Limit zapytań — brak rezerwy na awaryjnego sędziego.');
     const result=await geminiGeneric({apiKey,model:judgeModel||primaryModel,system,prompt,temperature:.1,fetchFn:fetchFn||fetch});
@@ -450,7 +465,8 @@ export async function compareStage({stage,context,apiKey,primaryModel,secondaryM
    if(/HTTP\s*(?:401|402|403|429)|quota|brak środków|limit zapytań/i.test(String(error?.message||error)))break;
   }
  }
- if(!latest.judgeVerified||latest.decision!=='accept'||latest.critical)throw Error('Independent review did not approve the stage. Revisions must be resolved internally before proceeding: '+briefFailure(latest.reason));
+ if(!latest.judgeVerified)throw Error('Independent judge unavailable at '+stage+'. Previously saved stages are unchanged. '+String(latest.reason||'Unknown provider error').slice(0,200));
+ if(latest.decision!=='accept'||latest.critical)throw Error('Independent review did not approve the stage. Revisions must be resolved internally before proceeding: '+briefFailure(latest.reason));
  // A failed independent assessment is not represented as a successful review.
  const accepted=latest.judgeVerified&&latest.decision==='accept'&&!latest.critical;
  return{report:selected,review:{mode:accepted?(B?'compared_and_reviewed':'single_independently_reviewed'):(latest.judgeVerified?'review_unresolved':B?'candidates_only':'single'),winner:latest.winner,judgeVerified:accepted,judgeProvider:latest.judgeProvider,reason:latest.reason,decision:latest.decision,corrections:actions,sourceVerification:'saved_excerpts_only_not_full_page_verification',sources:[providerA,providerB]}};
