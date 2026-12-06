@@ -51,8 +51,9 @@ export function normalizeMarketingOutput(raw,context){
  const effort=raw.effort||{};let vals=['content','relations','website','testing'].map(k=>Math.max(0,Number(effort[k])||0));
  if(vals.reduce((a,b)=>a+b,0)<=0)vals=[45,25,20,10];
  const sum=vals.reduce((a,b)=>a+b,0),shares=vals.map(n=>Math.round(n*100/sum));shares[3]+=100-shares.reduce((a,b)=>a+b,0);
- const budget=['Tworzenie treści','Relacje i kontakt','Strona i pomiary','Testowanie działań'].map((label,i)=>[label,shares[i]]);
- const calendar=[];const english=context?.language==='en';const map=new Map(slots.map((slot,i)=>[slot.day,i]));const tasks=[...setup];
+ const english=context?.language==='en';
+ const budget=(english?['Content creation','Community and outreach','Website and measurement','Campaign testing']:['Tworzenie treści','Relacje i kontakt','Strona i pomiary','Testowanie działań']).map((label,i)=>[label,shares[i]]);
+ const calendar=[];const map=new Map(slots.map((slot,i)=>[slot.day,i]));const tasks=[...setup];
  for(let day=1;day<=30;day++){
   if(map.has(day)){
    const index=map.get(day),slot=slots[index];

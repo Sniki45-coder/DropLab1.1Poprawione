@@ -22,6 +22,8 @@ export function auditFinanceCosts(base){
  const streams=Array.isArray(base?.streams)&&base.streams.length>1?base.streams:[{name:String(base?.unit||'Sales'),unitCost:base?.unitCost,unitCostBreakdown:base?.unitCostBreakdown,initialUnits:base?.initialUnits}];
  const suspicious=list(base?.fixed).filter(r=>likelyPerOrderFixed(r.name));
  if(suspicious.length)add('VARIABLE_COST_IN_FIXED','Per-order charges appear in monthly fixed costs: '+suspicious.map(x=>x.name).join(', ')+'. Confirm a per-sale rate and move them into the variable cost breakdown. Do not silently add an extra variable charge.');
+ const materialFixed=list(base?.fixed).filter(r=>/(?:^|\b)(materials?|consumables?|parts? for (?:each|every|individual) (?:sale|order|job)|materiały|części (?:do|na) (?:zamówień|zleceń)|surowce|zakup towaru)(?:\b|$)/i.test(norm(r.name)) && !/(?:storage|inventory management|warehouse|magazynowanie)/i.test(norm(r.name)));
+ if(materialFixed.length && streams.some(x=>Number(x.unitCostBreakdown?.purchase)>0))add('MATERIALS_FIXED_AND_VARIABLE','Material purchase costs may be present both in monthly overhead and in per-unit direct costs ('+materialFixed.map(x=>x.name).join(', ')+'). Verify which costs are truly recurring and avoid double-counting.');
  for(const row of streams){
   if(!row.unitCostBreakdown)add('COST_BREAKDOWN_MISSING','The variable cost for '+row.name+' is not itemised into purchase, shipping, fees, packaging and other direct costs.');
  }

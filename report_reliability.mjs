@@ -13,7 +13,18 @@ export function auditReliability(project){
  const issues=[];
  const budget=[m.budget,p.idea?.budget,...Object.entries(p.idea?.answers||{}).filter(([id])=>/starting_budget|budzet|budżet|kapital|finansowanie/i.test(id)).map(([,v])=>typeof v==='object'?v.value:v)].find(isValidStartupBudget);
  if(!budget&&!parseBudgetEstimate(p.idea?.answers?.starting_budget?.value??p.answers?.starting_budget?.value))issues.push(warning('B004_budget_missing','model.budget','Nie podano dostępnego budżetu startowego. Porównanie kosztów z możliwościami klienta nie jest możliwe.'));
- if(unknown(m.assets))issues.push(warning('B001_assets_not_confirmed','model.assets','Nie potwierdzono posiadanych zasobów. Nie wolno odejmować hipotetycznego wyposażenia od kosztów uruchomienia.'));
+ const founderAssetAnswers=Object.entries(p.idea?.answers||p.answers||{}).filter(([id,row])=>
+  /(?:resources|assets|equipment|maszyn|sprzęt|zasoby|existing_resources)/i.test(id)&&
+  !/^(?:preliminary|unknown|unconfirmed|to_be_determined|needs_review)$/i.test(String(row?.informationStatus||''))).map(([,row])=>String(row?.value??row??''));
+ // A confirmed resource in stage 01 must not turn into 'unknown' in the annex
+ // merely because the optional free-text model.assets field was left blank.
+ const confirmedEquipment=founderAssetAnswers.some(v=>{
+  const t=clean(v);
+  if(/^(?:none|no|brak|nie mam|nie posiadam|unknown|do ustalenia)/.test(t))return false;
+  return /(?:(?:i|we) (?:already )?(?:have|own)|mam|posiadam|dysponuje|na stanie|nasze wyposażenie)/.test(t)
+   &&/(?:machine|equipment|tools?|printer|laser|vehicle|van|maszyn|sprzet|narzedzi|urzadzen|samochod|auto)/.test(t);
+ });
+ if(unknown(m.assets)&&!confirmedEquipment)issues.push(warning('B001_assets_not_confirmed','model.assets','Nie potwierdzono posiadanych zasobów. Nie wolno odejmować hipotetycznego wyposażenia od kosztów uruchomienia.'));
  const confirmedAssets=clean(answers+' '+String(m.assets||''));
  const claimedAssets=clean(JSON.stringify({model:m.sections,product:p.product?.draft||p.productDevelopment?.draft,guide:p.deepStages?.guide?.report}));
  if(/(?:posiadasz|posiadamy|masz juz|wlasn\w*|dostepn\w*)\s+(?:samochod|auto|bus|furgonetk)/.test(claimedAssets) &&
@@ -64,6 +75,7 @@ export function auditReliability(project){
  }
  const badClaims=JSON.stringify(marketing.campaigns||[])+' '+JSON.stringify(marketing.slots||[]);
  if(/100\s*%\s*(?:skuteczno|gwarancj)|gwarantowan[yae]\s+(?:efekt|zysk|wynik)|(?:najlepsz[ay]|numer\s*1)\s+(?:na rynku|w polsce)/i.test(badClaims))issues.push(warning('B007_ad_claims','marketing.plan','W materiałach reklamowych występuje mocne twierdzenie wymagające dowodu. Przed publikacją zweryfikuj je lub usuń.'));
+ if(/\b(?:in stock|available (?:now|today)|appointments? available|slots? available|we have (?:served|completed)|over \d+ (?:orders|customers)|zrealizowali[sś]my \d+|dost[eę]pn[ae] od r[eę]ki)\b/i.test(badClaims) && !/\b(?:in stock|available (?:now|today)|appointments? available|slots? available|we have (?:served|completed)|over \d+ (?:orders|customers)|zrealizowali[sś]my \d+|dost[eę]pn[ae] od r[eę]ki)\b/i.test(answers))issues.push(warning('B007_unverified_marketing_availability','marketing.plan','Komunikaty o dostępności lub wcześniejszych realizacjach nie są potwierdzone odpowiedziami klienta. Oznacz je jako warunkowe przed publikacją.'));
  if(Array.isArray(guide.steps))for(const [i,s] of guide.steps.entries()){
   const task=String(s?.title||'').trim(),how=String(s?.how||'').trim();
   if((task.length<20||how.length<55)||/^(?:buduj mark[eę]|odnie[sś] sukces|rozwijaj biznes|zwi[eę]ksz sprzeda[zż])\.?$/i.test(task))issues.push(warning('B009_task_too_generic',`deepStages.guide.report.steps[${i}]`,'Działanie w instrukcji jest zbyt ogólne; potrzebne są czynności, warunek i weryfikowalny rezultat.'));

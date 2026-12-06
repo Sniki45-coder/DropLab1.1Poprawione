@@ -3,11 +3,11 @@ import {queryGroqJudge,DEFAULT_GROQ_JUDGE_MODEL} from './groq_judge.mjs';
 import {withFactLedger,enforceStageIntegrity,correctRealityClassification} from './integrity_engine.mjs';
 /** DROP LAB TEST 2.0. Independent candidate generation, validation, judge. No hidden model downgrade. */
 import {MARKETING_SYSTEM,marketingPrompt,normalizeMarketingOutput,queryMarketingGemini,repairMarketingScripts} from './marketing_ai.mjs';
-import {FINANCE_SYSTEM,financePrompt,normalizeFinanceOutput,queryFinanceGemini,parseFinanceAIJson} from './finance_ai.mjs';
+import {FINANCE_SYSTEM,financeSystemForContext,financePrompt,normalizeFinanceOutput,queryFinanceGemini,parseFinanceAIJson} from './finance_ai.mjs';
 import {launchSystem,launchPrompt,normalizeLaunchOutput,queryLaunchGemini} from './launch_ai.mjs';
 const specs={
  marketing:{system:MARKETING_SYSTEM,prompt:marketingPrompt,normalize:normalizeMarketingOutput,query:queryMarketingGemini},
- finance:{system:FINANCE_SYSTEM,prompt:financePrompt,normalize:normalizeFinanceOutput,query:queryFinanceGemini},
+ finance:{system:financeSystemForContext,prompt:financePrompt,normalize:normalizeFinanceOutput,query:queryFinanceGemini},
  launch:{system:launchSystem,prompt:launchPrompt,normalize:normalizeLaunchOutput,query:queryLaunchGemini}
 };
 const parse=s=>{const t=String(s||'').trim().replace(/^```(?:json)?\s*/i,'').replace(/\s*```$/,'');try{return JSON.parse(t);}catch{const i=t.indexOf('{'),j=t.lastIndexOf('}');if(i>=0&&j>i)return JSON.parse(t.slice(i,j+1));throw Error('Nieprawidłowy JSON.');}};
@@ -45,7 +45,7 @@ async function geminiGeneric({apiKey,model,system,prompt,temperature=.28,fetchFn
 }
 // Etap 11: kontrola mechaniczna bez zmiany formatu wynikowego PDF/API.
 // Tylko ewidentne duplikaty i jednoznacznie błędne zależności; złożoną wykonalność ocenia AI.
-const guideKey=value=>String(value??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/^\s*(?:(?:krok|zadanie|punkt)\s*(?:nr\.?\s*)?)?\d{1,2}[).:\s-]+/,'').replace(/[^a-z0-9]+/g,' ').trim();
+const guideKey=value=>String(value??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/^\s*(?:(?:krok|zadanie|punkt|step|task|point)\s*(?:nr\.?\s*)?)?\d{1,2}[).:\s-]+/,'').replace(/[^a-z0-9]+/g,' ').trim();
 function guideDuplicate(a,b){
  const x=guideKey(a),y=guideKey(b);
  if(!x||!y)return false;
@@ -62,7 +62,7 @@ function validateGuideLogic(steps,checkpoints){
   if(step.how.length<55)throw Error('Zbyt ogólna instrukcja wykonania: steps.'+i+'.how');
   if(step.result.length<22)throw Error('Niejasny rezultat działania: steps.'+i+'.result');
   // Blokuj tylko jawne odwołania do tego samego lub przyszłego kroku.
-  for(const match of step.dependsOn.matchAll(/\b(?:krok|zadanie|punkt)\s*(?:nr\.?\s*)?0?(\d{1,2})\b/gi)){
+  for(const match of step.dependsOn.matchAll(/\b(?:krok|zadanie|punkt|step|task|point)\s*(?:nr\.?\s*)?0?(\d{1,2})\b/gi)){
    const n=Number(match[1]);
    if(n>=i+1&&n<=steps.length)throw Error('Nieprawidłowa kolejność zależności w kroku '+(i+1)+'.');
   }
@@ -93,6 +93,10 @@ export function validateDeep(stage,raw){
  if(stage==='guide'){
   const steps=arr(raw.steps,'steps',6,12,(x,n)=>({title:text(x.title,n+'.title'),how:text(x.how,n+'.how'),result:text(x.result,n+'.result'),dependsOn:dependency(x.dependsOn,n+'.dependsOn')}));
   const firstAction=text(raw.firstAction,'firstAction');
+  // A brand slogan is not a task: require a verb-led, actionable first step
+  // for short single-sentence answers. Longer instructions still undergo QA.
+  const actionVerb=/^(?:check|test|prepare|create|write|draft|compare|measure|contact|list|confirm|research|set up|build|document|calculate|validate|collect|run|book|request|identify|plan|launch|ask|visit|outline|arrange|find|audit|call|buy|define|register|schedule|recruit|obtain|conduct|review|verify|choose|start|assess|sprawdź|przetestuj|przygotuj|zapisz|porównaj|zmierz|skontaktuj|stwórz|ustal|zbierz|oblicz|zweryfikuj|przeprowadź|opracuj|wypisz|wyślij)\b/i;
+  if(firstAction.length<45&&!actionVerb.test(firstAction))throw Error('firstAction must be a concrete first task with an actionable verb, not a tagline.');
   const checkpoints=arr(raw.checkpoints,'checkpoints',3,7,text);
   validateGuideLogic(steps,checkpoints);
   return {...core,steps,firstAction,checkpoints};
