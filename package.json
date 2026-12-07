@@ -1,7 +1,7 @@
 {
   "name": "drop-lab-platform",
   "private": true,
-  "version": "0.5.26.22-stability-recovery",
+  "version": "0.5.26.23-pdf-export-recovery",
   "type": "module",
   "engines": {
     "node": ">=22"
@@ -20,7 +20,7 @@
     "test:judge01": "node TESTY_JUDGE_01.mjs",
     "test:minneapolis": "node TESTY_MARKETING_CAPTION_REPAIR.mjs",
     "test:judge02": "node TESTY_JUDGE_02.mjs",
-    "test:current": "node TESTY_JUDGE_01.mjs && node TESTY_JUDGE_02.mjs && node TESTY_MARKETING_CAPTION_REPAIR.mjs && node TESTY_BROWSER_MODULES.mjs && node TESTY_PROVIDENCE_413.mjs && node TESTY_PROVIDENCE_BATCHED_REVISIONS.mjs && node TESTY_PROVIDENCE_429.mjs && node TESTY_PROVIDENCE_SLOT8.mjs && node TESTY_PREJUDGE_MARKETING.mjs && node TESTY_PREJUDGE_ALL_STAGES.mjs && node TESTY_PROVIDENCE_FINANCE_7.mjs && node TESTY_FINANCE_CONTRACT_LOCK.mjs && node TESTY_FINANCE_SERVICE_INCREMENTAL.mjs && node TESTY_PROVIDENCE_DURATION_PARSER.mjs && node TESTY_PROVIDENCE_CAPACITY_9.mjs && node TESTY_JUDGE_04.mjs && node TESTY_MADISON_CURRENCY.mjs && node TESTY_MADISON_MARKET_02.mjs && node TESTY_STABILIZACJA_11.mjs && node TESTY_STABILIZACJA_HTTP_03.mjs",
+    "test:current": "node TESTY_JUDGE_01.mjs && node TESTY_JUDGE_02.mjs && node TESTY_MARKETING_CAPTION_REPAIR.mjs && node TESTY_BROWSER_MODULES.mjs && node TESTY_PROVIDENCE_413.mjs && node TESTY_PROVIDENCE_BATCHED_REVISIONS.mjs && node TESTY_PROVIDENCE_429.mjs && node TESTY_PROVIDENCE_SLOT8.mjs && node TESTY_PREJUDGE_MARKETING.mjs && node TESTY_PREJUDGE_ALL_STAGES.mjs && node TESTY_PROVIDENCE_FINANCE_7.mjs && node TESTY_FINANCE_CONTRACT_LOCK.mjs && node TESTY_FINANCE_SERVICE_INCREMENTAL.mjs && node TESTY_PROVIDENCE_DURATION_PARSER.mjs && node TESTY_PROVIDENCE_CAPACITY_9.mjs && node TESTY_JUDGE_04.mjs && node TESTY_MADISON_CURRENCY.mjs && node TESTY_MADISON_MARKET_02.mjs && node TESTY_STABILIZACJA_11.mjs && node TESTY_STABILIZACJA_HTTP_03.mjs && node TESTY_MADISON_PDF_11.mjs",
     "test:providence": "node TESTY_PROVIDENCE_413.mjs",
     "test:providence-revisions": "node TESTY_PROVIDENCE_BATCHED_REVISIONS.mjs",
     "test:providence-rate-limit": "node TESTY_PROVIDENCE_429.mjs",
@@ -33,6 +33,8 @@
     "test:discovery-currency": "node TESTY_MADISON_CURRENCY.mjs",
     "test:judge04": "node TESTY_JUDGE_04.mjs",
     "test:madison-market": "node TESTY_MADISON_MARKET_02.mjs",
-    "test:stability": "node TESTY_STABILIZACJA_11.mjs && node TESTY_STABILIZACJA_HTTP_03.mjs"
+    "test:stability": "node TESTY_STABILIZACJA_11.mjs && node TESTY_STABILIZACJA_HTTP_03.mjs",
+    "test:pdf": "node TESTY_MADISON_PDF_11.mjs --pdf",
+    "test:pdf-html": "node TESTY_MADISON_PDF_11.mjs"
   }
 }

@@ -240,7 +240,7 @@ const server=http.createServer(async(req,res)=>{
           'Content-Disposition':`attachment; filename="DROP_LAB_Business_Blueprint.pdf"; filename*=UTF-8''${filename}`,
           'X-Content-Type-Options':'nosniff','Cache-Control':'no-store','Referrer-Policy':'no-referrer'});
         return res.end(pdf);
-      }catch(e){return json(res,503,{error:'Nie udało się wygenerować pliku PDF: '+String(e.message||e).slice(0,320)});}
+      }catch(e){const diagnosticId=logStageFailure('pdf-export',e);return json(res,503,{error:'Nie udało się wygenerować pliku PDF: '+String(e.message||e).slice(0,320),diagnosticId});}
     }
     if(req.method==='POST'&&url.pathname.startsWith('/api/deep/')){
       const stage=url.pathname.slice('/api/deep/'.length);
