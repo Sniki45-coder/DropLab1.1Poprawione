@@ -175,11 +175,14 @@ export async function createCloudBridge(){
  async function flush(){clearTimeout(timeout);await sync();await backupOps;return synced&&!pending&&!conflict;}
  // Creating a fresh project is a separate, authenticated operation (cost: 1 credit).
  // The finished project is never deleted or overwritten by this operation.
+ let nextCreation=null;
  async function createNewProject(title='Nowy biznesplan'){
   if(!finalized)throw Error('Zanim zaczniesz kolejny projekt, zakończ zapis bieżącego raportu.');
-  const result=await request('projects',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({title:String(title||'Nowy biznesplan').slice(0,110)})});
+  const name=String(title||'Nowy biznesplan').slice(0,110);
+  if(!nextCreation||nextCreation.title!==name)nextCreation={title:name,id:crypto.randomUUID()};
+  const result=await request('projects',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({title:name,language:storedLanguage,requestId:nextCreation.id})});
   if(!result.project?.id)throw Error('Serwer nie zwrócił identyfikatora nowego projektu.');
-  return result.project;
+  nextCreation=null;return result.project;
  }
  // Save explicitly before leaving the studio; no synchronous network request is assumed.
  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')void flush();});

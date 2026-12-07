@@ -386,7 +386,7 @@ $('#resetPassword').addEventListener('click',()=>mode('reset'));
 $('#googleLogin').addEventListener('click',async()=>{message('');const {error}=await supabase.auth.signInWithOAuth({provider:'google',options:{redirectTo:location.origin+'/?view=profile'}});if(error)message(error.message);});
 $('#signOut').addEventListener('click',async()=>{await supabase.auth.signOut();user=null;updateHeaderAuth();await navigate('profile');});
 const createDialog=$('#createDialog');
-let createBusy=false,previousCreateFocus=null;
+let createBusy=false,previousCreateFocus=null,pendingCreation=null;
 function openCreateDialog(){
  if(createBusy||!createDialog.hidden)return;
  previousCreateFocus=document.activeElement;
@@ -435,9 +435,15 @@ $('#createProjectForm').addEventListener('submit',async e=>{
  confirm.textContent=t('Tworzenie projektu…','Creating project…');
  error.textContent='';
  try{
-  const data=await api('projects',{method:'POST',body:JSON.stringify({title,language})});
+  const intentKey='dl_pending_creation_'+user.id;
+  const fingerprint=JSON.stringify([title,language]);
+  if(!pendingCreation||pendingCreation.userId!==user.id){try{pendingCreation=JSON.parse(sessionStorage.getItem(intentKey)||'null');}catch{pendingCreation=null;}}
+  if(!pendingCreation||pendingCreation.userId!==user.id||pendingCreation.fingerprint!==fingerprint)pendingCreation={userId:user.id,fingerprint,id:crypto.randomUUID()};
+  try{sessionStorage.setItem(intentKey,JSON.stringify(pendingCreation));}catch{}
+  const data=await api('projects',{method:'POST',body:JSON.stringify({title,language,requestId:pendingCreation.id})});
   try{localStorage.setItem('dl_project_language_'+data.project?.id,language);}catch{}
   if(!data.project?.id)throw Error(t('Serwer nie zwrócił projektu.','The server did not return a project.'));
+  pendingCreation=null;try{sessionStorage.removeItem(intentKey);}catch{}
   if(data.warning)window.alert(data.warning);
   window.location.assign('/studio?project='+encodeURIComponent(data.project.id));
  }catch(err){error.textContent=String(err.message||err);}
