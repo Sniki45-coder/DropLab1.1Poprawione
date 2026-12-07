@@ -7,7 +7,7 @@ const currencyClaim=/(?:\b(?:currency|currencies|monetary|money unit|walut\w*|mi
 const onlyCurrencyIssue=issue=>currencyClaim.test(String(issue?.issue||'')+' '+String(issue?.evidence||''));
 export function shouldRecheckDiscoveryCurrency(context,verdict,report){
  const budget=context?.confirmedStartupBudget;
- if(budget?.currency!==context?.currency || !Number.isFinite(budget.amount) || budget.amount<0)return false;
+ if(!budget || typeof budget!=='object' || budget.currency!==context?.currency || !Number.isFinite(budget.amount) || budget.amount<0)return false;
  if(!verdict?.judgeVerified||verdict.decision==='accept'||!currencyClaim.test(String(verdict.reason||'')+' '+(verdict.corrections||[]).map(c=>c.issue).join(' ')))return false;
  // A real foreign-currency claim is not a false positive, even if the budget is USD.
  if(currencyMismatches(report,budget.currency).length || currencyMismatches(context?.answers||{},budget.currency).length)return false;
@@ -28,4 +28,13 @@ export function discoveryCurrencyRecheckContext(context){
 export async function recheckDiscoveryCurrencyVerdict(context,report,firstVerdict,reviewAgain){
  if(!shouldRecheckDiscoveryCurrency(context,firstVerdict,report))return firstVerdict;
  return reviewAgain(discoveryCurrencyRecheckContext(context));
+}
+
+/** Currency-allegation rechecks are unique to Idea Discovery. Other stages
+ * must never be routed through a validator that expects discovery-only facts.
+ * Returning the untouched verdict preserves independent judge decisions.
+ */
+export function reviewStageCurrencyVerdict(stage,context,report,verdict,reviewAgain){
+ if(stage!=='idea')return verdict;
+ return recheckDiscoveryCurrencyVerdict(context,report,verdict,reviewAgain);
 }

@@ -22,8 +22,9 @@ import {filterRelevantResearchSources} from './research_relevance.mjs';
 import {withFactLedger,enforceStageIntegrity,auditCompletedProject} from './integrity_engine.mjs';
 import {DropLabPlatform} from './platform_api.mjs';
 import {withProjectMemory} from './project_memory.mjs';
+import {logStageFailure} from './stage_diagnostics.mjs';
 import {buildServiceContract} from './service_contract.mjs';
-import {shouldRecheckDiscoveryCurrency,recheckDiscoveryCurrencyVerdict} from './idea_currency_guard.mjs';
+import {shouldRecheckDiscoveryCurrency,reviewStageCurrencyVerdict} from './idea_currency_guard.mjs';
 
 const root=path.dirname(fileURLToPath(import.meta.url));
 function loadEnv(){
@@ -120,8 +121,8 @@ async function earlyJudge({stage,context,A,B}){
   return {...response,_judgeProvider:'gemini'};
  };
  const verdict=await chooseWinner({stage,context,A,B,judge,judgeModel,modelName:model,judgeProvider});
- if(shouldRecheckDiscoveryCurrency(context,verdict,A))console.warn('[DROP LAB discovery judge] Independently rechecking unsupported currency allegation; no automatic approval.');
- return recheckDiscoveryCurrencyVerdict(context,A,verdict,revisedContext=>chooseWinner({stage,context:revisedContext,A,B,judge,judgeModel,modelName:model,judgeProvider}));
+ if(stage==='idea'&&shouldRecheckDiscoveryCurrency(context,verdict,A))console.warn('[DROP LAB discovery judge] Independently rechecking unsupported currency allegation; no automatic approval.');
+ return reviewStageCurrencyVerdict(stage,context,A,verdict,revisedContext=>chooseWinner({stage,context:revisedContext,A,B,judge,judgeModel,modelName:model,judgeProvider}));
 }
 async function earlyStage(stage,context,producer){
  return superviseStructuredStage({stage,context,maxCorrections:maxJudgeCorrections,review:earlyJudge,produce:async repair=>{
@@ -249,7 +250,7 @@ const server=http.createServer(async(req,res)=>{
       let body='';for await(const chunk of req){body+=chunk.toString('utf8');if(body.length>400000)return json(res,413,{error:'Projekt zbyt duży.'});}
       let context;try{context=JSON.parse(body)?.project;if(!context||typeof context!=='object'||Array.isArray(context))throw Error('Nieprawidłowy projekt.');}catch(e){return json(res,400,{error:String(e.message||e)});}
       try{return json(res,200,{...await compare(stage,withProjectMemory(context,savedProjectSnapshot,stage)),model});}
-      catch(e){return json(res,502,{error:'Błąd analizy: '+String(e.message||e).slice(0,450)});}
+      catch(e){const id=logStageFailure(stage,e);return json(res,502,{error:'Błąd analizy: '+String(e.message||e).slice(0,450),diagnosticId:id});}
     }
     if(req.method==='POST'&&url.pathname==='/api/launch/generate'){
       if(provider!=='gemini'||!key)return json(res,503,{error:'Brak aktywnego Gemini. W trybie demo plan uruchomienia jest przykładowy.'});
@@ -259,7 +260,7 @@ const server=http.createServer(async(req,res)=>{
       let body='';for await(const chunk of req){body+=chunk.toString('utf8');if(body.length>150000)return json(res,413,{error:'Projekt jest za duży.'});}
       let context;try{context=withProjectMemory(withFactLedger((input=>({...launchContext(input),language:normalizeProjectLanguage(input.language)}))(JSON.parse(body))),savedProjectSnapshot,'launch');}catch(e){return json(res,400,{error:String(e.message||e).slice(0,230)});}
       try{return json(res,200,{...await compare('launch',context),model});}
-      catch(e){return json(res,502,{error:'Nie udało się przygotować planu uruchomienia: '+String(e.message||e).slice(0,260)});}
+      catch(e){const id=logStageFailure('launch',e);return json(res,502,{error:'Nie udało się przygotować planu uruchomienia: '+String(e.message||e).slice(0,260),diagnosticId:id});}
     }
     if(req.method==='POST'&&url.pathname==='/api/finance/generate'){
       if(provider!=='gemini'||!key)return json(res,503,{error:'Brak aktywnego Gemini. W trybie demo finanse są tylko przykładową symulacją.'});
@@ -269,7 +270,7 @@ const server=http.createServer(async(req,res)=>{
       let body='';for await(const chunk of req){body+=chunk.toString('utf8');if(body.length>120000)return json(res,413,{error:'Projekt jest za duży.'});}
       let context;try{context=withProjectMemory(withFactLedger((input=>({...financeContext(input),language:normalizeProjectLanguage(input.language)}))(JSON.parse(body))),savedProjectSnapshot,'finance');}catch(e){return json(res,400,{error:String(e.message||e).slice(0,230)});}
       try{return json(res,200,{...await compare('finance',context),model});}
-      catch(e){return json(res,502,{error:'Nie udało się przygotować założeń finansowych: '+String(e.message||e).slice(0,280)});}
+      catch(e){const id=logStageFailure('finance',e);return json(res,502,{error:'Nie udało się przygotować założeń finansowych: '+String(e.message||e).slice(0,280),diagnosticId:id});}
     }
     if(req.method==='POST'&&url.pathname==='/api/marketing/generate'){
       if(provider!=='gemini'||!key)return json(res,503,{error:'Brak aktywnego Gemini. W trybie demo dostępny jest przykładowy marketing.'});
@@ -280,7 +281,7 @@ const server=http.createServer(async(req,res)=>{
       let context;
       try{context=withProjectMemory(withFactLedger((input=>({...marketingContext(input),language:normalizeProjectLanguage(input.language)}))(JSON.parse(body))),savedProjectSnapshot,'marketing');}catch(e){return json(res,400,{error:String(e.message||e).slice(0,240)});}
       try{return json(res,200,{...await compare('marketing',context),model});}
-      catch(e){return json(res,502,{error:'Nie udało się przygotować strategii marketingowej: '+String(e.message||e).slice(0,260)});}
+      catch(e){const id=logStageFailure('marketing',e);return json(res,502,{error:'Nie udało się przygotować strategii marketingowej: '+String(e.message||e).slice(0,260),diagnosticId:id});}
     }
     if(req.method==='POST'&&url.pathname==='/api/brand/generate'){
       if(provider!=='gemini'||!key)return json(res,503,{error:'DROP LAB działa w trybie demonstracyjnym. Włącz AI w pliku .env.'});
@@ -290,7 +291,7 @@ const server=http.createServer(async(req,res)=>{
       try{context=withProjectMemory(withFactLedger((input=>({...brandContext(input),language:normalizeProjectLanguage(input.language)}))(JSON.parse(body))),savedProjectSnapshot,'brand');}catch(e){return json(res,400,{error:String(e.message||e).slice(0,240)});}
       try{const result=await earlyStage('brand',context,ctx=>queryBrandGemini(ctx,{apiKey:key,modelName:model,fetchFn:resilientGeminiFetch}));
       return json(res,200,{...result,model});}
-      catch(e){return json(res,502,{error:'Nie udało się opracować marki: '+String(e?.message||e).slice(0,250)});}
+      catch(e){const id=logStageFailure('brand',e);return json(res,502,{error:'Nie udało się opracować marki: '+String(e?.message||e).slice(0,250),diagnosticId:id});}
     }
     if(req.method==='POST'&&url.pathname==='/api/product/generate'){
       if(provider!=='gemini'||!key)return json(res,503,{error:'DROP LAB działa w trybie demonstracyjnym. Włącz Gemini w pliku .env, żeby opracować ofertę.'});
@@ -302,7 +303,7 @@ const server=http.createServer(async(req,res)=>{
       try{
         const response=await earlyStage('product',context,ctx=>queryProductGemini(ctx,{apiKey:key,modelName:model,fetchFn:resilientGeminiFetch}));
         return json(res,200,{...response,model,approvedServiceCatalog:buildServiceContract({project:input.project}).services});
-      }catch(e){return json(res,502,{error:'Nie udało się opracować oferty: '+String(e?.message||e).slice(0,240)});}
+      }catch(e){const id=logStageFailure('product',e);return json(res,502,{error:'Nie udało się opracować oferty: '+String(e?.message||e).slice(0,240),diagnosticId:id});}
     }
     if(req.method==='POST'&&url.pathname==='/api/model/generate'){
       if(provider!=='gemini'||!key)return json(res,503,{error:'Tryb prawdziwego AI nie jest włączony. W wersji DEMO dostępne są tylko przykładowe modele.'});
@@ -314,7 +315,7 @@ const server=http.createServer(async(req,res)=>{
       try{
         const response=await earlyStage('model',context,ctx=>queryModelGemini(ctx,{apiKey:key,modelName:model,fetchFn:resilientGeminiFetch}));
         return json(res,200,{...response,model});
-      }catch(e){return json(res,502,{error:'DROP LAB nie mógł przygotować modelu biznesowego: '+String(e.message||e).slice(0,240)});}
+      }catch(e){const id=logStageFailure('model',e);return json(res,502,{error:'DROP LAB nie mógł przygotować modelu biznesowego: '+String(e.message||e).slice(0,240),diagnosticId:id});}
     }
     if(req.method==='POST'&&url.pathname==='/api/market/analyze'){
       if(provider!=='gemini'||!key)return json(res,503,{error:'Brak aktywnej integracji AI. Sprawdź konfigurację w pliku .env. Bez klucza dostępne jest tylko demo.'});
@@ -342,7 +343,7 @@ const server=http.createServer(async(req,res)=>{
         });
         return json(res,200,{...result,model});
       }catch(e){
-        return json(res,502,{error:'Analiza rynku AI nie powiodła się: '+String(e?.message||e).slice(0,250)});
+        const id=logStageFailure('market',e);return json(res,502,{error:'Analiza rynku AI nie powiodła się: '+String(e?.message||e).slice(0,250),diagnosticId:id});
       }
     }
     if(req.method==='POST'&&url.pathname==='/api/idea/next'){
@@ -363,7 +364,7 @@ const server=http.createServer(async(req,res)=>{
             return validateResult(response.raw,context);
           }});
           return json(res,200,{...audited,mode:provider,model,attempts:1});
-        }catch(error){return json(res,502,{error:'Discovery Judge Engine: '+String(error?.message||error).slice(0,320)});}
+        }catch(error){const id=logStageFailure('idea',error);return json(res,502,{error:'Discovery Judge Engine: '+String(error?.message||error).slice(0,320),diagnosticId:id});}
       }
       // Jeśli model nie dotrzyma formatu JSON lub pytanie nie przejdzie kontroli,
       // maksymalnie jedno ponowienie ze wskazówką naprawczą. Każda próba liczy się do lokalnego limitu.
@@ -387,16 +388,16 @@ const server=http.createServer(async(req,res)=>{
       const reason=String(error?.message||error);
       if(/high demand|overloaded|HTTP 503|503 UNAVAILABLE|temporarily unavailable/i.test(reason))
         return json(res,503,{error:'Gemini jest chwilowo przeciążone. DROP LAB próbował automatycznie ponownie. Odpowiedzi są zapisane — spróbuj później.'});
-      return json(res,502,{error:'Nie udało się przygotować pytania AI: '+reason.slice(0,230)});
+      const id=logStageFailure('idea',error);return json(res,502,{error:'Nie udało się przygotować pytania AI: '+reason.slice(0,230),diagnosticId:id});
     }
     if(req.method!=='GET')return json(res,405,{error:'Metoda niedozwolona.'});
     const requested=platform.enabled?(url.pathname==='/'?'/portal.html':url.pathname==='/studio'?'/index.html':url.pathname):(url.pathname==='/'?'/index.html':url.pathname);
-    if(!['/index.html','/portal.html','/portal.mjs','/studio_i18n.js','/capacity_engine.js','/constraints_policy.mjs','/report_i18n.mjs','/cloud_bridge.mjs','/snapshot_recovery.mjs','/currency_policy.mjs','/budget_policy.mjs','/report_reliability.mjs','/final_quality.mjs','/finance_semantics.mjs','/platform.css','/landing.css','/favicon.ico','/report_print.mjs','/project_memory.mjs','/independent_review.mjs','/assets/drop-lab-logo.png','/assets/drop-lab-mark.png','/assets/favicon.png','/assets/premium-architecture.png'].includes(requested)){return json(res,404,{error:'Nie znaleziono.'});}
+    if(!['/index.html','/portal.html','/portal.mjs','/studio_i18n.js','/capacity_engine.js','/constraints_policy.mjs','/report_i18n.mjs','/cloud_bridge.mjs','/snapshot_recovery.mjs','/currency_policy.mjs','/budget_policy.mjs','/report_reliability.mjs','/final_quality.mjs','/finance_semantics.mjs','/platform.css','/landing.css','/favicon.ico','/report_print.mjs','/project_memory.mjs','/stage_facts.mjs','/independent_review.mjs','/assets/drop-lab-logo.png','/assets/drop-lab-mark.png','/assets/favicon.png','/assets/premium-architecture.png'].includes(requested)){return json(res,404,{error:'Nie znaleziono.'});}
     const file=path.join(root,requested.slice(1));
     if(!fs.existsSync(file))return json(res,404,{error:'Plik nie istnieje.'});
     res.writeHead(200,{'Content-Type':requested.endsWith('.html')?'text/html; charset=utf-8':(/\.(?:mjs|js)$/.test(requested))?'text/javascript; charset=utf-8':requested.endsWith('.css')?'text/css; charset=utf-8':requested.endsWith('.png')?'image/png':'image/x-icon','X-Content-Type-Options':'nosniff','Cache-Control':'no-store','Referrer-Policy':'no-referrer'});
     fs.createReadStream(file).pipe(res);
-  }catch(err){json(res,502,{error:String(err?.message||err).slice(0,300)});}
+  }catch(err){const id=logStageFailure('server',err);json(res,502,{error:String(err?.message||err).slice(0,300),diagnosticId:id});}
 });
 if(publicMode&&(!platform.enabled&&(!accessCode||(provider==='gemini'&&!key))||platform.enabled&&!platform.ready)&&process.env.DROP_LAB_TEST!=='1'){
   console.error(platform.enabled?'DROP LAB PLATFORM: ustaw klucze Supabase w panelu hostingu.':'DROP LAB PUBLIC: ustaw DROP_LAB_ACCESS_CODE oraz GEMINI_API_KEY w panelu hostingu.');
