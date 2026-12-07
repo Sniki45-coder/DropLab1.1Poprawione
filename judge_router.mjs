@@ -4,18 +4,21 @@
  */
 import {queryMistralJudge,DEFAULT_MISTRAL_JUDGE_MODEL} from './mistral_judge.mjs';
 
-export async function routeJudge({provider='mistral',mistralApiKey='',mistralModel=DEFAULT_MISTRAL_JUDGE_MODEL,
+import {queryCerebrasJudge,DEFAULT_CEREBRAS_JUDGE_MODEL} from './cerebras_judge.mjs';
+
+export async function routeJudge({provider='cerebras',cerebrasApiKey='',cerebrasModel=DEFAULT_CEREBRAS_JUDGE_MODEL,mistralApiKey='',mistralModel=DEFAULT_MISTRAL_JUDGE_MODEL,
  system='',prompt='',reserveRetry=()=>false,fetchFn=fetch,phase='judge',
  geminiFallback=false,geminiCall,allowFallbackCall=()=>false,onFallback=()=>{}}={}){
  if(provider==='gemini'){
   if(typeof geminiCall!=='function')throw Error('Gemini judge transport unavailable.');
   return {...await geminiCall(),_judgeProvider:'gemini'};
  }
- if(provider!=='mistral')throw Error('Unsupported independent judge provider: '+String(provider).slice(0,40));
- try{return await queryMistralJudge({apiKey:mistralApiKey,model:mistralModel,system,prompt,fetchFn,reserveRetry,phase});}
+ if(!['mistral','cerebras'].includes(provider))throw Error('Unsupported independent judge provider: '+String(provider).slice(0,40));
+ const selectedModel=provider==='cerebras'?cerebrasModel:mistralModel;
+ try{return await (provider==='cerebras'?queryCerebrasJudge:queryMistralJudge)({apiKey:provider==='cerebras'?cerebrasApiKey:mistralApiKey,model:selectedModel,system,prompt,fetchFn,reserveRetry,phase});}
  catch(error){
   const reason=String(error?.code||error?.status||error?.name||'provider-error').slice(0,60);
-  onFallback({provider:'mistral',model:mistralModel,reason,error});
+  onFallback({provider,model:selectedModel,reason,error});
   if(!geminiFallback)throw error;
   if(typeof geminiCall!=='function'||!allowFallbackCall()){
    const e=Error('Independent judge unavailable; no fallback AI call reserved.');e.code='JUDGE_FALLBACK_UNAVAILABLE';e.cause=error;throw e;

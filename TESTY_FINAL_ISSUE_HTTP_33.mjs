@@ -31,10 +31,10 @@ const mock=http.createServer(async(req,res)=>{
  return send(404,{message:'unexpected fake endpoint'});
 });
 await new Promise(r=>mock.listen(0,'127.0.0.1',r));
-Object.assign(process.env,{DROP_LAB_TEST:'1',DROP_LAB_PLATFORM:'1',DROP_LAB_PUBLIC:'1',DROP_LAB_DIRECT_PDF:'1',DROP_LAB_JUDGE_PROVIDER:'mistral',DROP_LAB_FINAL_QUALITY:'0',MISTRAL_API_KEY:'fixture',SUPABASE_URL:`http://127.0.0.1:${mock.address().port}`,SUPABASE_SECRET_KEY:'fixture',SUPABASE_PUBLISHABLE_KEY:'fixture'});
+Object.assign(process.env,{DROP_LAB_TEST:'1',DROP_LAB_PLATFORM:'1',DROP_LAB_PUBLIC:'1',DROP_LAB_DIRECT_PDF:'1',DROP_LAB_JUDGE_PROVIDER:'cerebras',DROP_LAB_FINAL_QUALITY:'0',CEREBRAS_API_KEY:'fixture',SUPABASE_URL:`http://127.0.0.1:${mock.address().port}`,SUPABASE_SECRET_KEY:'fixture',SUPABASE_PUBLISHABLE_KEY:'fixture'});
 const realFetch=globalThis.fetch;
 globalThis.fetch=async (input,opts)=>{
- if(String(input).startsWith('https://api.mistral.ai/')){judgeCalls++;const req=JSON.parse(opts.body);const prompt=JSON.parse(req.messages.at(-1).content);assert.ok(prompt.rendered.pages.length>=12);assert.ok(prompt.rendered.pages.some(p=>p.text.includes('Madison Mended')));return new Response(JSON.stringify({choices:[{message:{content:JSON.stringify({winner:'A',decision:'accept',critical:false,reason:'Synthetic acceptance for HTTP integration test',corrections:[]})}}]}),{status:200,headers:{'Content-Type':'application/json'}});}
+ if(String(input).startsWith('https://api.cerebras.ai/')){judgeCalls++;const req=JSON.parse(opts.body);const prompt=JSON.parse(req.messages.at(-1).content);assert.ok(prompt.rendered.pages.length>=12);assert.ok(prompt.rendered.pages.some(p=>p.text.includes('Madison Mended')));return new Response(JSON.stringify({choices:[{finish_reason:'stop',message:{content:JSON.stringify({winner:'A',decision:'accept',critical:false,reason:'Synthetic acceptance for HTTP integration test',corrections:[]})}}]}),{status:200,headers:{'Content-Type':'application/json'}});}
  if(!String(input).startsWith('http://127.0.0.1:'))throw Error('Unexpected external network in test');
  return realFetch(input,opts);
 };

@@ -3,6 +3,7 @@ import {localizedSystem,normalizeProjectLanguage} from './project_language.mjs';
 import {traceJudge,changedFieldPaths} from './audit_trace.mjs';
 import {buildJudgeEvidence,normaliseJudgeVerdict,applyJudgeTextPatches,conditionaliseMarketingClaims} from './independent_review.mjs';
 import {routeJudge} from './judge_router.mjs';
+import {DEFAULT_CEREBRAS_JUDGE_MODEL} from './cerebras_judge.mjs';
 import {DEFAULT_MISTRAL_JUDGE_MODEL} from './mistral_judge.mjs';
 import {withFactLedger,enforceStageIntegrity,correctRealityClassification} from './integrity_engine.mjs';
 import {enforceRealityFinance} from './finance_semantics.mjs';
@@ -265,7 +266,7 @@ export async function chooseWinner({stage,context,A,B,judge,judgeModel,modelName
     const response=await judge({model:judgeModel||modelName,system,prompt,formatRetry:n===1});
     let verdict=normaliseJudgeVerdict(response,{single});
     if(packet)verdict=reconcileMarketingPacketCorrections(prompt,verdict,report);
-    traceJudge({stage,attempt:n+1,provider:response._judgeProvider||judgeProvider,model:judgeModel||modelName,phase:packet?'judge_packet':'judge_review',verdict});
+    traceJudge({stage,attempt:n+1,provider:response._judgeProvider||judgeProvider,model:response._judgeModel||judgeModel||modelName,phase:packet?'judge_packet':'judge_review',verdict});
     return {verdict,provider:response._judgeProvider||judgeProvider};
    }catch(error){
     last=error;
@@ -345,7 +346,7 @@ export async function chooseWinner({stage,context,A,B,judge,judgeModel,modelName
  }
 }
 /** Permission/usage tracking controlled by reserve() supplied by API server. */
-export async function compareStage({stage,context,apiKey,primaryModel,secondaryModel,openRouterKey,openRouterModel,judgeModel,judgeProvider='mistral',mistralApiKey='',mistralJudgeModel=DEFAULT_MISTRAL_JUDGE_MODEL,judgeGeminiFallback=false,mistralFetchFn=fetch,openRouterFetchFn=fetch,reserve,fetchFn,queryOverrides={},judgeOverride=null,revisionOverride=null,maxJudgeCorrections=2}){
+export async function compareStage({stage,context,apiKey,primaryModel,secondaryModel,openRouterKey,openRouterModel,judgeModel,judgeProvider='mistral',cerebrasApiKey='',cerebrasJudgeModel=DEFAULT_CEREBRAS_JUDGE_MODEL,cerebrasFetchFn=fetch,mistralApiKey='',mistralJudgeModel=DEFAULT_MISTRAL_JUDGE_MODEL,judgeGeminiFallback=false,mistralFetchFn=fetch,openRouterFetchFn=fetch,reserve,fetchFn,queryOverrides={},judgeOverride=null,revisionOverride=null,maxJudgeCorrections=2}){
  const projectLanguage=normalizeProjectLanguage(context?.language);
  context=withFactLedger(scopedDeepContext(stage,context));context.language=projectLanguage;
  const financeEstimateCache=new Map(); // Only within this stage request. Preserve validated per-service assumptions.
@@ -441,13 +442,13 @@ export async function compareStage({stage,context,apiKey,primaryModel,secondaryM
  const judge=judgeOverride|| (async({model,prompt,system})=>{
   if(stage==='marketing')console.info('[DROP LAB judge payload] stage=marketing provider='+judgeProvider+' bytes='+Buffer.byteLength(String(prompt),'utf8')+' systemBytes='+Buffer.byteLength(String(system),'utf8'));
   if(!reserve())throw Error('Limit zapytań — pominięto ocenę AI.');
-  return routeJudge({provider:judgeProvider,mistralApiKey,mistralModel:mistralJudgeModel,
-   system,prompt,fetchFn:mistralFetchFn,reserveRetry:reserve,phase:'judge-'+stage,
+  return routeJudge({provider:judgeProvider,cerebrasApiKey,cerebrasModel:cerebrasJudgeModel,mistralApiKey,mistralModel:mistralJudgeModel,
+   system,prompt,fetchFn:judgeProvider==='cerebras'?cerebrasFetchFn:mistralFetchFn,reserveRetry:reserve,phase:'judge-'+stage,
    geminiFallback:judgeGeminiFallback,allowFallbackCall:reserve,
    geminiCall:()=>geminiGeneric({apiKey,model:judgeModel||primaryModel,system,prompt,temperature:.1,fetchFn:fetchFn||fetch,judgeMode:true}),
    onFallback:({reason,error})=>{
-    traceJudge({stage,provider:'mistral',model:mistralJudgeModel,phase:'fallback',fallback:judgeGeminiFallback?'gemini':'none',error});
-    console.warn('[DROP LAB judge] stage='+stage+' primary=mistral failure='+reason+' fallback='+(judgeGeminiFallback?'enabled':'disabled'));
+    traceJudge({stage,provider:judgeProvider,model:judgeProvider==='cerebras'?cerebrasJudgeModel:mistralJudgeModel,phase:'fallback',fallback:judgeGeminiFallback?'gemini':'none',error});
+    console.warn('[DROP LAB judge] stage='+stage+' primary='+judgeProvider+' failure='+reason+' fallback='+(judgeGeminiFallback?'enabled':'disabled'));
    }
   });
  });
@@ -651,8 +652,9 @@ export async function compareStage({stage,context,apiKey,primaryModel,secondaryM
   // The selection prompt requires its first candidate in position A.
   if(!A){A=B;providerA=providerB;B=null;}
  }
- let latest=await chooseWinner({stage,context,A,B,judge,judgeModel,modelName:primaryModel,judgeProvider});
- traceJudge({stage,attempt:1,provider:latest.judgeProvider||judgeProvider,model:judgeModel,phase:'initial_verdict',verdict:latest});
+ const activeJudgeModel=judgeProvider==='cerebras'?cerebrasJudgeModel:judgeProvider==='mistral'?mistralJudgeModel:judgeModel;
+ let latest=await chooseWinner({stage,context,A,B,judge,judgeModel:activeJudgeModel,modelName:primaryModel,judgeProvider});
+ traceJudge({stage,attempt:1,provider:latest.judgeProvider||judgeProvider,model:activeJudgeModel,phase:'initial_verdict',verdict:latest});
  let selected=latest.winner==='B'&&B?B:A;
  let selectedProducer=latest.winner==='B'&&B?'B':producerOfA;
  let unresolvedCritical=latest.judgeVerified&&latest.critical&&latest.decision!=='accept';
@@ -668,8 +670,8 @@ export async function compareStage({stage,context,apiKey,primaryModel,secondaryM
    selected=await preJudgeUniversal(revised,stage==='finance'?selectedProducer:'post-judge-'+(attempt+1));
    traceJudge({stage,attempt:attempt+1,provider:stage==='finance'?selectedProducer:'correction-editor',phase:'revision_applied',verdict:latest,changedPaths:changedFieldPaths(prior,selected),revalidated:true});
    actions.push({iteration:attempt+1,paths:latest.corrections.map(x=>x.path),count:latest.corrections.length,result:'corrected'});
-   latest=await chooseWinner({stage,context,A:selected,B:null,judge,judgeModel,modelName:primaryModel,judgeProvider});
-   traceJudge({stage,attempt:attempt+2,provider:latest.judgeProvider||judgeProvider,model:judgeModel,phase:'post_revision_verdict',verdict:latest,revalidated:latest.judgeVerified&&latest.decision==='accept'&&!latest.critical});
+   latest=await chooseWinner({stage,context,A:selected,B:null,judge,judgeModel:activeJudgeModel,modelName:primaryModel,judgeProvider});
+   traceJudge({stage,attempt:attempt+2,provider:latest.judgeProvider||judgeProvider,model:activeJudgeModel,phase:'post_revision_verdict',verdict:latest,revalidated:latest.judgeVerified&&latest.decision==='accept'&&!latest.critical});
    unresolvedCritical=unresolvedCritical&&!(latest.judgeVerified&&latest.decision==='accept');
   }catch(error){
    actions.push({iteration:attempt+1,result:'repair_failed',reason:briefFailure(error)});
@@ -684,7 +686,7 @@ export async function compareStage({stage,context,apiKey,primaryModel,secondaryM
  if(latest.decision!=='accept'||latest.critical)throw Error('Independent review did not approve the stage. Revisions must be resolved internally before proceeding: '+briefFailure(latest.reason));
  // A failed independent assessment is not represented as a successful review.
  const accepted=latest.judgeVerified&&latest.decision==='accept'&&!latest.critical;
- traceJudge({stage,attempt:actions.length+1,provider:latest.judgeProvider||judgeProvider,model:judgeModel,phase:'final_acceptance',verdict:latest,revalidated:accepted});
+ traceJudge({stage,attempt:actions.length+1,provider:latest.judgeProvider||judgeProvider,model:activeJudgeModel,phase:'final_acceptance',verdict:latest,revalidated:accepted});
  return{report:selected,review:{mode:accepted?(B?'compared_and_reviewed':'single_independently_reviewed'):(latest.judgeVerified?'review_unresolved':B?'candidates_only':'single'),winner:latest.winner,judgeVerified:accepted,judgeProvider:latest.judgeProvider,reason:latest.reason,decision:latest.decision,corrections:actions,preJudge:{checked:true,repairRounds:preJudgeActions.length,findingsProcessed:preJudgeActions.reduce((n,x)=>n+x.fields,0),rounds:preJudgeActions},sourceVerification:'saved_excerpts_only_not_full_page_verification',sources:[providerA,providerB]}};
 
 }

@@ -75,7 +75,7 @@ await test('Both early and deep stages use the same judge router; no live Groq b
  assert.match(server,/routeJudge\(/);assert.match(deep,/routeJudge\(/);
  assert.doesNotMatch(server,/queryGroqJudge\(/);assert.doesNotMatch(deep,/queryGroqJudge\(/);
  const deploy=readFileSync(new URL('./render.yaml',import.meta.url),'utf8');
- assert.match(deploy,/DROP_LAB_JUDGE_PROVIDER\s*\n\s*value: mistral/);
- assert.match(deploy,/MISTRAL_API_KEY\s*\n\s*sync: false/);
+ assert.match(deploy,/DROP_LAB_JUDGE_PROVIDER\s*\n\s*value: cerebras/);
+ assert.match(deploy,/CEREBRAS_API_KEY\s*\n\s*sync: false/);
 });
 console.log('MISTRAL JUDGE 28: 9/9 PASS');
