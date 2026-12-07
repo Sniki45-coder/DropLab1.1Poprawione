@@ -36,7 +36,27 @@ for(let i=0;i<sample.length;i++){assert.equal(translated[i],sample[i][0],`PL unc
 translated=browserCheck('en',['AI przygotowuje nowe pytania…','Twój rynek — analiza DROP LAB'],true);
 assert.equal(translated[0],'AI przygotowuje nowe pytania…');checks++;
 assert.equal(translated[1],'Twój rynek — analiza DROP LAB');checks++;
-assert.match(index,/const english=projectLanguage\(\)==='en';[\s\S]{0,800}const englishDescription=/,'premium report text uses explicit locale');checks++;
-assert.match(index,/studio_i18n\.js\?v=52624_madison/,'cache-busted localized script');checks++;
+// Render must verify the *behaviour* of the premium notice, not its formatting
+// or proximity of two declarations in a half-megabyte HTML file.
+const cardSource = index.match(/function reportInclusionCard\(stageNumber,\s*description\)\s*\{[\s\S]*?\n\}(?=\s*\nfunction showSummary)/)?.[0];
+assert.ok(cardSource, 'reportInclusionCard missing from index.html; upload a matching release');
+function renderReportNotice(lang, stage=2) {
+  const context = {
+    projectLanguage:()=>lang,
+    stages:Array.from({length:11}, (_,i)=>[i===1?'MARKET INTELLIGENCE':'IDEA DISCOVERY']),
+    escapeHtml:value=>String(value),
+    tr:(pl,en)=>lang==='en'?en:pl,
+  };
+  return vm.runInNewContext(cardSource+'\nreportInclusionCard('+stage+', "Polski opis testowy")',context,{timeout:2000});
+}
+const noticeEn=renderReportNotice('en');
+assert.match(noticeEn,/Contents of the final DROP LAB report/, 'EN accessibility label');
+assert.match(noticeEn,/Market findings, customer profiles/, 'EN stage description');
+assert.match(noticeEn,/Everything from this stage will be included/, 'EN notice headline');
+assert.doesNotMatch(noticeEn,/Polski opis testowy/, 'English notice must not reuse Polish text');checks++;
+const noticePl=renderReportNotice('pl');
+assert.match(noticePl,/Zawartość końcowego raportu DROP LAB/, 'PL accessibility label');
+assert.match(noticePl,/Polski opis testowy/, 'PL description unchanged');checks++;
+assert.match(index,/<script\s+defer\s+src=["']\/?studio_i18n\.js\?v=[^"']+["']/, 'localized script loaded with version parameter');checks++;
 assert.match(index,/tr\('Wróć do mapy','Back to project map'\)/,'Idea summary back button localized');checks++;
 console.log(`MADISON EN UI: ${checks}/${checks} checks passed`);

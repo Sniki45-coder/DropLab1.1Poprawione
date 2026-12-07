@@ -1,7 +1,7 @@
 {
   "name": "drop-lab-platform",
   "private": true,
-  "version": "0.5.26.25b-localization-deploy-pair",
+  "version": "0.5.26.25c-build-behavior-and-integrity",
   "type": "module",
   "engines": {
     "node": ">=22"

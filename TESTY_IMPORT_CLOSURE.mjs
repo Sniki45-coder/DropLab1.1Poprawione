@@ -79,6 +79,31 @@ if (!fs.existsSync(releaseManifestPath)) {
       console.error('Re-upload the matched studio_i18n.js and TESTY_MADISON_EN_UI.mjs from the same complete ZIP.');
       process.exitCode=1;
     } else if(entries.length) console.log(`[DROP LAB PREFLIGHT] Localization code/test pair OK (${entries.length} SHA256 checks)`);
+
+    // Detect mixed uploads across the WHOLE release, including index.html.
+    // The old two-file manifest missed precisely the kind of drift seen on Render.
+    const expectedHashes=manifest.releaseSha256 || {};
+    const requiredHashed=manifest.requiredFiles.filter(file=>file!=='deploy_manifest.json');
+    const unspecified=requiredHashed.filter(file=>!expectedHashes[file]);
+    if(unspecified.length) {
+      console.error(`[DROP LAB PREFLIGHT] Manifest missing hashes for ${unspecified.length} release files: ${unspecified.join(', ')}`);
+      process.exitCode=1;
+    }
+    const wrong=[];
+    for (const [file,expected] of Object.entries(expectedHashes)) {
+      const target=path.resolve(root,file);
+      if(!target.startsWith(root+path.sep) || !fs.existsSync(target)) {
+        wrong.push({file,actual:'MISSING'});continue;
+      }
+      const actual=createHash('sha256').update(fs.readFileSync(target)).digest('hex');
+      if(actual!==expected) wrong.push({file,actual:actual.slice(0,12)});
+    }
+    if(wrong.length) {
+      console.error(`[DROP LAB PREFLIGHT] MIXED RELEASE: ${wrong.length} files differ from v${manifest.version}:`);
+      for(const {file,actual} of wrong) console.error(`  ${file}: actual ${actual}, expected ${expectedHashes[file]?.slice(0,12)}`);
+      console.error('Install EVERY file from the complete ZIP at repository ROOT; partial overwrites can leave stale HTML and tests.');
+      process.exitCode=1;
+    } else if(Object.keys(expectedHashes).length) console.log(`[DROP LAB PREFLIGHT] Release SHA256 OK (${Object.keys(expectedHashes).length} files, including index.html)`);
   } catch(error) {
     console.error(`[DROP LAB PREFLIGHT] Invalid release manifest: ${error.message}`);
     process.exitCode = 1;
