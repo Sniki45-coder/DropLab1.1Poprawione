@@ -1184,6 +1184,7 @@ body{font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",Arial,sa
 
 <script src="/capacity_engine.js?v=5256"></script>
 <script src="/financial_contract.js?v=52619"></script>
+<script src="/offer_integrity.js?v=52626"></script>
 <script>
 (() => {
 'use strict';
@@ -2442,6 +2443,12 @@ function approveProduct(){
  const p=getProduct();
  if(!p.generated||(ideaBackendMode==='gemini'&&p.mode!=='gemini')){notify('Najpierw wygeneruj ofertę przyciskiem na górze etapu.');return;}
  if(isProductStale()){notify('Dane źródłowe się zmieniły. Wygeneruj ponownie ofertę przed zatwierdzeniem.');return;}
+ const offerIssues=globalThis.DLOfferIntegrity?.auditProductDraft(p.draft,{answers:data.answers})||[];
+ if(offerIssues.length){
+  p.approved=false;persist();renderStages();
+  notify(tr('Oferta ma sprzeczne pola zależne: ','The offer still contains conflicting dependent fields: ')+offerIssues[0].path+'. '+offerIssues[0].message);
+  return;
+ }
  if(!p.approved){p.approved=true;trace('stage_4_approved',{variant:p.variant,mode:p.mode||'offline_mock'});persist();}
  renderProduct();renderStages();enterBrandPreview();
 }
@@ -3339,7 +3346,7 @@ function deepContext(){const f=getFinance().plan||{},base=f.base||{},out=f.scena
 function autoJudgeLabel(i){
  const review=i===0?getMarketing().review:i===1?getFinance().review:i===2?getLaunch().review:getDeepStages()[deepKind[i-3]]?.review;
  if(!review)return tr('Ukończono','Completed');
- if(review.judgeVerified){const who=review.judgeProvider==='groq'?'Groq':review.judgeProvider==='gemini-fallback'?'Gemini (awaryjnie)':'Gemini';return tr('Ukończono · Sędzia: ','Completed · Judge: ')+who;}
+ if(review.judgeVerified){const who=review.judgeProvider==='groq'?'Groq':review.judgeProvider==='gemini-fallback'?tr('Gemini (awaryjnie)','Gemini (fallback)'):'Gemini';return tr('Ukończono · Sędzia: ','Completed · Judge: ')+who;}
  return tr('Ukończono · bez niezależnej oceny','Completed · without independent review');
 }
 function drawAutopilot(){const completed=autoCount();$('#dl-auto-count').textContent=completed+' / 6';$('#dl-auto-progress-fill').style.width=(completed/6*100)+'%';
@@ -3390,7 +3397,7 @@ async function autoPost(url,context){
    console.warn('[DROP LAB] Retrying only stage',finance?'07 · Financial Planning':'08 · Business Launch','after a repairable failure.');
   }
  }
- throw Error(finance?'Nie udało się uzyskać poprawnej analizy finansowej.':'Nie udało się uzyskać kompletnego planu Business Launch.');
+ throw Error(finance?tr('Nie udało się uzyskać poprawnej analizy finansowej.','Could not obtain a valid financial analysis.'):tr('Nie udało się uzyskać kompletnego planu Business Launch.','Could not obtain a complete business launch plan.'));
 }
 async function runAutopilot(){if(isProjectFinalized())return;
  if(autoBusy||!getBrand().approved)return;

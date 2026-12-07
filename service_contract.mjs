@@ -8,11 +8,13 @@ const norm=x=>clean(x).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g
 const money=x=>{const n=Number(String(x).replace(',','.'));return Number.isFinite(n)&&n>0&&n<=20_000_000?n:null;};
 const minutes=x=>{const n=Number(x);return Number.isFinite(n)&&n>0&&n<=10080?n:null;};
 const currencyCode=x=>String(x||'').trim().toUpperCase();
+const forbiddenServiceIdentity=value=>/^(?:no (?:repair|shipping|rush|priority) included|(?:without|excluding|does not include) (?:repairs?|parts?|shipping)|(?:brak|bez) (?:naprawy?|wysyłki)|\d+(?:[.,]\d+)?\s*(?:minutes?|mins?|hours?)\s*(?:each)?|(?:not|no|without)\s+(?:included|provided))\.?$/i.test(clean(value));
 // Previously a free-text fallback could turn "45 minutes each" into a service
 // name. Reject duration/price fragments as identities; they may only describe
 // a specific, named customer offer.
 function brokenServiceLabel(value){
  const name=clean(value);
+ if(forbiddenServiceIdentity(name))return true;
  return /^(?:\d+(?:[.,]\d+)?\s*(?:minutes?|mins?|min|hours?|hrs?|godzin(?:y|a)?)\b(?:\s+(?:each|per\s+(?:service|job|unit|item)))?\s*\)?)$/i.test(name)
   || /\(\s*(?:USD\s*|\$\s*|£\s*|€\s*)?\d+(?:[.,]\d+)?\s*(?:USD|PLN|GBP|EUR)?\s*$/i.test(name)
   || /(?:\$|£|€)\s*\d+(?:[.,]\d+)?\s*$/i.test(name);
@@ -21,7 +23,7 @@ function normaliseItem(value,source,currency){
  const entry=typeof value==='string'?{name:value}:value;
  if(!entry||typeof entry!=='object')return null;
  const name=clean(entry.name||entry.service||entry.title).slice(0,95);
- if(name.length<3)return null;
+ if(name.length<3||brokenServiceLabel(name)||forbiddenServiceIdentity(name))return null;
  const statedCurrency=currencyCode(entry.currency||currency);
  if(entry.currency&&statedCurrency!==currency)throw Error(`Service contract currency conflict: ${name} is ${statedCurrency}, project is ${currency}.`);
  const price=entry.price===null||entry.price===undefined?null:money(entry.price);
@@ -33,6 +35,18 @@ function normaliseItem(value,source,currency){
 }
 function fromCustomerAnswer(value,source,currency){
  const text=String(value||'').slice(0,2600);const entries=[];
+ // A common confirmed customer form is "service at 65 USD with 45 minutes hands-on".
+ // Earlier versions recognised only bracketed prices and could promote a trailing
+ // limitation such as "no repair included" into a revenue-stream name.
+ const natural=/(?:^|[:;,]\s*|\band\s+)([^:;,\n]{5,115}?)\s+at\s+(\d+(?:[.,]\d{1,2})?)\s*(USD|PLN|GBP|EUR)\s+with\s+(\d{1,5})\s*(?:minutes?|mins?|min)(?:\s+(?:hands?[- ]on|per\s+(?:service|job|unit)))?/giu;
+ for(const match of text.matchAll(natural)){
+  const name=clean(match[1].replace(/^(?:only\s+\w+\s+services?|services?|offer|usługi|oferta|zakres usług)\s*:?\s*/i,'').replace(/^(?:and|oraz)\s+/i,''));
+  if(!name||name.length>95||brokenServiceLabel(name))continue;
+  if(String(match[3]).toUpperCase()!==currency)throw Error('Service input currency '+match[3]+' conflicts with project '+currency);
+  const item=normaliseItem({name,price:match[2],serviceMinutes:Number(match[4]),currency:match[3]},source,currency);
+  if(item)entries.push(item);
+ }
+
  // A labelled customer list: Service name (55 USD, 45 min), followed by others.
  // No prices or times are inferred from unrelated prose or from AI-generated plans.
  const bracket=/([^;\n()]{3,110}?)\s*\(\s*(?:USD\s*|\$\s*)?(\d+(?:[.,]\d{1,2})?)\s*(USD|PLN|GBP|EUR|\$|£|€)?\s*[,/\-–—]\s*(\d{1,5})\s*(?:minutes?|mins?|min|minute|minut(?:y|a|ę)?)(?:\s+(?:each|per\s+(?:service|job|unit|item)))?\s*\)/giu;
@@ -92,8 +106,9 @@ export function buildServiceContract(input){
  const currency=currencyCode(input?.currency||input?.project?.currency||'PLN');
  const draft=input?.product?.draft||{};
  const structured=[draft.approvedServiceCatalog,draft.approvedRevenueServices,input?.product?.approvedServiceCatalog,input?.approvedServiceCatalog];
- const customer=input?.project?.answers||{};let items=[];
+ const customer=input?.project?.answers||{};let items=[];let corruptedCatalog=false;
  for(const [index,list] of structured.entries())if(Array.isArray(list)&&list.length){
+  corruptedCatalog=list.some(x=>brokenServiceLabel(typeof x==='string'?x:(x?.name||x?.service||x?.title))||forbiddenServiceIdentity(typeof x==='string'?x:(x?.name||x?.service||x?.title)));
   items=list.map(x=>normaliseItem(x,`approved:catalog:${index}`,currency)).filter(Boolean);break;
  }
  const explicitRows=[];
@@ -109,7 +124,7 @@ export function buildServiceContract(input){
  // Older projects saved an incorrectly parsed catalogue during Product stage.
  // Rebuild it from *confirmed customer price + duration statements*, never
  // from an AI guess. This happens at stage 7 without editing saved stages 1-6.
- if(items.length&&items.some(row=>brokenServiceLabel(row.name))){
+ if(corruptedCatalog||items.length&&items.some(row=>brokenServiceLabel(row.name)||forbiddenServiceIdentity(row.name))){
   if(fromAnswers.length<2||fromAnswers.some(row=>row.price===null||row.serviceMinutes===null))
    throw Error('FINANCE_SERVICE_CATALOG_CORRUPT: A duration or price was saved as a service name, and verified customer inputs are insufficient to repair it.');
   console.info('[DROP LAB service contract] rebuilding malformed legacy service catalogue from confirmed customer answers');

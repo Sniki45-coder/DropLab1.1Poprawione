@@ -2,6 +2,7 @@ import {auditFinanceSemantics,auditRealityFinancialClaims} from './finance_seman
 import {extractHardConstraints,auditHardConstraints} from './constraints_policy.mjs';
 import {assertCurrencyMatchesBudget} from './currency_policy.mjs';
 import {auditReliability} from './report_reliability.mjs';
+import {auditBurlingtonFinal} from './burlington_audit.mjs';
 /** DROP LAB v5.15 — deterministic final checks against SAVED values.
  * No AI calls, no assumptions promoted to verified facts. Only objectively
  * inconsistent arithmetic blocks PDF; missing costs are advisory warnings.
@@ -207,6 +208,6 @@ export function auditConditionalMarketing(project){
 export function auditFinalQuality(project){
  const semanticIssues=auditFinanceSemantics(project?.financialPlanning?.plan||project?.finance?.plan||{}).map(e=>issue(e.code,'blocking',e.path,'Financial calculation is inconsistent with its underlying revenue, cost or cash-flow rows.'));
  const realityIssues=project?.deepStages?.reality?.report?auditRealityFinancialClaims(project.deepStages.reality.report,project?.financialPlanning?.plan||project?.finance).map(e=>issue(e.code,'blocking',e.path,'Reality Check contains an unvalidated or mislabeled financial claim.')):[];
- const issues=[...semanticIssues,...realityIssues,...auditHardClientConstraints(project),...auditFinanceArithmetic(project),...auditScenarioCapacity(project),...auditLaunchOrder(project),...auditConditionalMarketing(project),...auditMarketingCalendar(project),...auditFinancialCoverage(project),...auditDeclaredResources(project),...auditReliability(project)];
+ const issues=[...semanticIssues,...realityIssues,...auditHardClientConstraints(project),...auditFinanceArithmetic(project),...auditScenarioCapacity(project),...auditLaunchOrder(project),...auditConditionalMarketing(project),...auditMarketingCalendar(project),...auditFinancialCoverage(project),...auditDeclaredResources(project),...auditReliability(project),...auditBurlingtonFinal(project)];
  return {issues,blocking:issues.filter(x=>x.severity==='blocking').length,warnings:issues.filter(x=>x.severity==='warning').length};
 }

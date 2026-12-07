@@ -1,4 +1,5 @@
 import {localizedSystem,normalizeProjectLanguage} from './project_language.mjs';
+import {traceJudge,changedFieldPaths} from './audit_trace.mjs';
 import {buildJudgeEvidence,normaliseJudgeVerdict,applyJudgeTextPatches,conditionaliseMarketingClaims} from './independent_review.mjs';
 import {queryGroqJudge,DEFAULT_GROQ_JUDGE_MODEL} from './groq_judge.mjs';
 import {withFactLedger,enforceStageIntegrity,correctRealityClassification} from './integrity_engine.mjs';
@@ -262,10 +263,12 @@ export async function chooseWinner({stage,context,A,B,judge,judgeModel,modelName
     const response=await judge({model:judgeModel||modelName,system,prompt,formatRetry:n===1});
     let verdict=normaliseJudgeVerdict(response,{single});
     if(packet)verdict=reconcileMarketingPacketCorrections(prompt,verdict,report);
+    traceJudge({stage,attempt:n+1,provider:response._judgeProvider||judgeProvider,model:judgeModel||modelName,phase:packet?'judge_packet':'judge_review',verdict});
     return {verdict,provider:response._judgeProvider||judgeProvider};
    }catch(error){
     last=error;
     if(n===1||!isJudgeFormatError(error))throw error;
+    traceJudge({stage,attempt:1,provider:error?.provider||judgeProvider,model:judgeModel||modelName,phase:'format_retry',error,reason:'Invalid JSON; repeating same judge packet once'});
     console.warn('[DROP LAB judge format recovery] stage='+stage+' attempt=1 provider='+(error?.provider||'unknown')+' code='+(error?.code||'JUDGE_FORMAT')+' secondAttempt=true');
    }
   }
@@ -439,6 +442,7 @@ export async function compareStage({stage,context,apiKey,primaryModel,secondaryM
   if(judgeProvider==='groq'){
    try{return await queryGroqJudge({apiKey:groqApiKey,model:groqJudgeModel,system,prompt,fetchFn:groqFetchFn,reserveRetry:reserve,phase:'judge-'+stage});}
    catch(error){
+    traceJudge({stage,provider:'groq',model:groqJudgeModel,phase:'fallback',fallback:'gemini',error});
     console.warn('[DROP LAB judge fallback] stage='+stage+' from=groq to=gemini reason='+briefFailure(error));
     if(!judgeGeminiFallback)throw error;
     if(!reserve())throw Error('Limit zapytań — brak rezerwy na awaryjnego sędziego.');
@@ -650,6 +654,7 @@ export async function compareStage({stage,context,apiKey,primaryModel,secondaryM
   if(!A){A=B;providerA=providerB;B=null;}
  }
  let latest=await chooseWinner({stage,context,A,B,judge,judgeModel,modelName:primaryModel,judgeProvider});
+ traceJudge({stage,attempt:1,provider:latest.judgeProvider||judgeProvider,model:judgeModel,phase:'initial_verdict',verdict:latest});
  let selected=latest.winner==='B'&&B?B:A;
  let selectedProducer=latest.winner==='B'&&B?'B':producerOfA;
  let unresolvedCritical=latest.judgeVerified&&latest.critical&&latest.decision!=='accept';
@@ -658,14 +663,18 @@ export async function compareStage({stage,context,apiKey,primaryModel,secondaryM
  for(let attempt=0;attempt<maxRepairs;attempt++){
   if(!latest.judgeVerified||latest.decision==='accept')break;
   try{
+   const prior=selected;
    const revised=await correctCandidate(selected,latest.corrections.length?latest.corrections:[{path:'summary',issue:latest.reason,evidence:'judge'}]);
    // Never silently promote a new numeric financial scenario without validation.
    selected=await preJudgeUniversal(revised,stage==='finance'?selectedProducer:'post-judge-'+(attempt+1));
+   traceJudge({stage,attempt:attempt+1,provider:stage==='finance'?selectedProducer:'correction-editor',phase:'revision_applied',verdict:latest,changedPaths:changedFieldPaths(prior,selected),revalidated:true});
    actions.push({iteration:attempt+1,paths:latest.corrections.map(x=>x.path),count:latest.corrections.length,result:'corrected'});
    latest=await chooseWinner({stage,context,A:selected,B:null,judge,judgeModel,modelName:primaryModel,judgeProvider});
+   traceJudge({stage,attempt:attempt+2,provider:latest.judgeProvider||judgeProvider,model:judgeModel,phase:'post_revision_verdict',verdict:latest,revalidated:latest.judgeVerified&&latest.decision==='accept'&&!latest.critical});
    unresolvedCritical=unresolvedCritical&&!(latest.judgeVerified&&latest.decision==='accept');
   }catch(error){
    actions.push({iteration:attempt+1,result:'repair_failed',reason:briefFailure(error)});
+   traceJudge({stage,attempt:attempt+1,provider:selectedProducer,phase:'revision_failed',error});
    // Retry only once more if the failure is an invalid patch. Billing/quotas
    // are not retried. Never return an unchecked critical contradiction.
    if(/HTTP\s*(?:401|402|403|429)|quota|brak środków|limit zapytań/i.test(String(error?.message||error)))break;
@@ -676,6 +685,7 @@ export async function compareStage({stage,context,apiKey,primaryModel,secondaryM
  if(latest.decision!=='accept'||latest.critical)throw Error('Independent review did not approve the stage. Revisions must be resolved internally before proceeding: '+briefFailure(latest.reason));
  // A failed independent assessment is not represented as a successful review.
  const accepted=latest.judgeVerified&&latest.decision==='accept'&&!latest.critical;
+ traceJudge({stage,attempt:actions.length+1,provider:latest.judgeProvider||judgeProvider,model:judgeModel,phase:'final_acceptance',verdict:latest,revalidated:accepted});
  return{report:selected,review:{mode:accepted?(B?'compared_and_reviewed':'single_independently_reviewed'):(latest.judgeVerified?'review_unresolved':B?'candidates_only':'single'),winner:latest.winner,judgeVerified:accepted,judgeProvider:latest.judgeProvider,reason:latest.reason,decision:latest.decision,corrections:actions,preJudge:{checked:true,repairRounds:preJudgeActions.length,findingsProcessed:preJudgeActions.reduce((n,x)=>n+x.fields,0),rounds:preJudgeActions},sourceVerification:'saved_excerpts_only_not_full_page_verification',sources:[providerA,providerB]}};
 
 }

@@ -51,6 +51,13 @@ const field=(name,val)=>notEmpty(val)?`<div class="field"><small>${esc(name)}</s
 const block=(name,html,cls='')=>`<section class="panel ${cls}"><h3>${esc(name)}</h3>${html||('<p class="muted">'+(currentReportLocale.startsWith('en')?'No data available.':'Brak danych.')+'</p>')}</section>`;
 const chapter=(num,name,description,html)=>`<section class="chapter" id="chapter-${num}"><div class="chapter-top"><span>${num==='A'?(currentReportLocale.startsWith('en')?'APPENDIX':'ANEKS'):(currentReportLocale.startsWith('en')?'STAGE ':'ETAP ')+String(num).padStart(2,'0')+' / 11'}</span><span>DROP LAB · BUSINESS INTELLIGENCE</span></div><div class="chapter-heading"><span class="chapter-index">${num==='A'?'A':String(num).padStart(2,'0')}</span><div><h2>${esc(name)}</h2><p class="chapter-lead">${esc(description)}</p></div></div>${html}</section>`;
 const table=(headers,rows,cls='')=>`<div class="table-container"><table class="${cls}"><thead><tr>${headers.map(h=>`<th scope="col">${esc(h)}</th>`).join('')}</tr></thead><tbody>${rows.length?rows.map(row=>`<tr>${row.map(v=>`<td>${typeof v==='object'&&v?.html?v.html:esc(v)}</td>`).join('')}</tr>`).join(''):`<tr><td class="no-data" colspan="${headers.length}">${currentReportLocale.startsWith('en')?'No data available for this table.':'Brak danych do zestawienia.'}</td></tr>`}</tbody></table></div>`;
+const instructionList=value=>{
+ const raw=String(value||'').trim();
+ // AI sometimes serialises several discrete instructions as `...,Research ...`.
+ // Only split at a comma before a recognised imperative, not normal commas.
+ const rows=raw.split(/,(?=\s*(?:Research|Open|Contact|Draft|Identify|Schedule|Complete|Begin|Create|Register|Set up|Verify|Select|Order|Test|Confirm|Document|Review|Prepare|Check|Gather|Apply|Arrange|Develop|Publish|Measure|Update|Ask|Perform|List|Compare)\b)/g).map(s=>s.trim()).filter(Boolean);
+ return rows.length<2?readableText(raw):`<ol class="smart-list">${rows.map(s=>`<li>${esc(s)}</li>`).join('')}</ol>`;
+};
 const itemLines=items=>(Array.isArray(items)?items:[]).map(a=>Array.isArray(a)?`${a[0]} — ${a[1]}`:typeof a==='object'?(a.name||(currentReportLocale.startsWith('en')?'Item':'Pozycja'))+': '+(a.description||a.detail||''):a);
 const label=(k,dict)=>dict[k]||String(k||(currentReportLocale.startsWith('en')?'To be determined':'Do ustalenia'));
 const modelMap={revenue:'Źródła przychodów',pricing:'Strategia cenowa',costs:'Struktura kosztów',channels:'Kanały sprzedaży',operations:'Realizacja zamówień i obsługa',resources:'Zasoby i współprace'};
@@ -102,7 +109,10 @@ const EN_CONTENT_TYPES={
 };
 function reportContentType(value){if(!currentReportLocale.startsWith('en'))return value;return EN_CONTENT_TYPES[String(value||'').trim()]||value;}
 
-const reviewedMode=(mode,review)=>review?.judgeVerified?(currentReportLocale.startsWith('en')?'AI analysis · independently reviewed':'Analiza AI · oceniona przez niezależnego sędziego'):readableMode(mode);
+const reviewedMode=(mode,review)=>review?.judgeVerified?(
+ currentReportLocale.startsWith('en')?'AI analysis · independently reviewed ('+(review.judgeProvider==='gemini-fallback'?'Gemini fallback':review.judgeProvider==='groq'?'Groq':'Gemini')+')':
+ 'Analiza AI · oceniona przez niezależnego sędziego ('+(review.judgeProvider==='gemini-fallback'?'Gemini awaryjnie':review.judgeProvider==='groq'?'Groq':'Gemini')+')'
+):readableMode(mode);
 const readableMode=v=>{
  const s=clean(v).toLowerCase();
  if(!s||s==='—')return currentReportLocale.startsWith('en')?'No information':'Brak danych';
@@ -335,7 +345,7 @@ function makeSections(p){
    block('Granice analizy',bullets(opt.constraints)));
  const c11=chapter(11,'EXECUTION GUIDE','Praktyczna instrukcja przejścia od planu do działania.',
    block('Kierunek działania',text(guide.headline)+text(guide.summary)+field('Pierwszy krok',guide.firstAction),'feature-panel')+
-   block('Jak wykonać kolejne zadania',(guide.steps||[]).map((x,i)=>`<article class="week"><div class="tagline">KROK ${String(i+1).padStart(2,'0')}</div><h4>${esc(x.title)}</h4>${field('Jak to zrobić',x.how)}${field('Co powinno powstać',x.result)}${field('Co potrzebne wcześniej',taskDependency(x.dependsOn))}</article>`).join(''))+
+   block('Jak wykonać kolejne zadania',(guide.steps||[]).map((x,i)=>`<article class="week"><div class="tagline">KROK ${String(i+1).padStart(2,'0')}</div><h4>${esc(x.title)}</h4>${notEmpty(x.how)?`<div class="field"><small>${esc(currentReportLocale.startsWith('en')?'How to do it':'Jak to zrobić')}</small><div class="field-body">${instructionList(x.how)}</div></div>`:''}${field('Co powinno powstać',x.result)}${field('Co potrzebne wcześniej',taskDependency(x.dependsOn))}</article>`).join(''))+
    block('Punkty kontrolne',bullets(guide.checkpoints)));
  const appendix=chapter('A','ŹRÓDŁA I ZASTRZEŻENIA','Jak należy korzystać z raportu.',
   block('Charakter dokumentu',text('Raport łączy odpowiedzi klienta oraz robocze propozycje DROP LAB. Jego treść nie jest gwarancją sukcesu, analizą księgową ani poradą prawną. Hipotezy rynkowe, ceny, wymagania formalne i założenia finansowe wymagają niezależnej weryfikacji przed podjęciem decyzji.'))+
@@ -345,7 +355,7 @@ function makeSections(p){
   block('Ograniczenia analizy rynku i źródła',bullets(r.limitations,'Źródła nie potwierdzają jeszcze wszystkich założeń.')+(sourceRows.length?table(['#','Źródło','Adres'],sourceRows):text('Brak zapisanych zewnętrznych źródeł. Analiza zawiera hipotezy do weryfikacji.')))+
   block('Powiązanie twierdzeń ze źródłami',sourceClaims.length?table(['Sekcja','Twierdzenie','Powiązany wynik wyszukiwarki','Adres'],sourceClaims,'longtable')+text('Dopasowanie oparte na fragmencie wyniku wyszukiwania. Nie zastępuje otwarcia i sprawdzenia źródła.') : text('Brak wiarygodnych powiązań poszczególnych twierdzeń ze źródłami. Powyższa bibliografia nie jest dowodem dla każdego zdania.'))+
   (warningLines.length?block('Kontrola brakujących założeń',bullets(warningLines),'longtable'):'')+
-  block('Pochodzenie treści',table(['Etap','Zapisany tryb'],[['01',currentReportLocale.startsWith('en')?'Founder answers':'Odpowiedzi klienta'],['02',reviewedMode(market.analysis?.mode,market.analysis?.review)],['03',reviewedMode(model.mode,model.review)],['04',reviewedMode(product.mode,product.review)],['05',brand.aiResult?reviewedMode('gemini',brand.review):(currentReportLocale.startsWith('en')?'Founder input / demonstration':'Projekt własny / demo')],['06',readableMode(ms.mode)],['07',readableMode(fin.mode)],['08',readableMode(launch.mode)],['09',readableMode(deep.reality?.review?.mode)],['10',readableMode(deep.optimization?.review?.mode)],['11',readableMode(deep.guide?.review?.mode)]]))+
+  block('Pochodzenie treści',table(['Etap','Zapisany tryb'],[['01',currentReportLocale.startsWith('en')?'Founder answers':'Odpowiedzi klienta'],['02',reviewedMode(market.analysis?.mode,market.analysis?.review)],['03',reviewedMode(model.mode,model.review)],['04',reviewedMode(product.mode,product.review)],['05',brand.aiResult?reviewedMode('gemini',brand.review):(currentReportLocale.startsWith('en')?'Founder input / demonstration':'Projekt własny / demo')],['06',reviewedMode(ms.mode,ms.review)],['07',reviewedMode(fin.mode,fin.review)],['08',reviewedMode(launch.mode,launch.review)],['09',reviewedMode(deep.reality?.mode,deep.reality?.review)],['10',reviewedMode(deep.optimization?.mode,deep.optimization?.review)],['11',reviewedMode(deep.guide?.mode,deep.guide?.review)]]))+
   block('Data przygotowania',text(displayDate(d.meta?.generatedAt))));
  const insightData={
   1:[idea.answers?.idea_description?.value,idea.answers?.idea_goal?.value],

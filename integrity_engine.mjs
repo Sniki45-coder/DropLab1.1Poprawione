@@ -4,6 +4,8 @@ import {currencyMismatches} from './currency_policy.mjs';
 import {enforceRealityFinance} from './finance_semantics.mjs';
 import {auditHardConstraints} from './constraints_policy.mjs';
 import {auditFinalQuality} from './final_quality.mjs';
+import {auditGuideFunding} from './burlington_audit.mjs';
+import './offer_integrity.js';
 /** DROP LAB v5.11 – server-side provenance ledger and conservative consistency checks.
  * Rebuilt from the saved project on every request. It is not a second database.
  * Model output is never promoted into a user's confirmed decision.
@@ -202,6 +204,17 @@ export function auditStageIntegrity(stage,report,context){
  return {ok:evidence.length===0,issues:evidence,checkedFields:rows.length};
 }
 export function enforceStageIntegrity(stage,report,context){
+ // Stage 04 candidate scopes and subsequent manual edits must honour all
+ // customer-confirmed exclusions, not just description and pricing fields.
+ if(stage==='product'){
+  const variants=report?.variants&&typeof report.variants==='object'?Object.values(report.variants):[report];
+  const productIssues=variants.flatMap(d=>globalThis.DLOfferIntegrity.auditProductDraft(d,context));
+  if(productIssues.length)throw Error('OFFER_DEPENDENT_FIELDS_CONFLICT: '+productIssues[0].code+' '+productIssues[0].path);
+ }
+ if(stage==='guide'){
+  const funding=auditGuideFunding(report,context);
+  if(funding.length)throw Error('EXECUTION_GUIDE_FUNDING_GAP: '+funding[0].message);
+ }
  if(stage==='finance'&&report?.base)report={...report,base:globalThis.DLFinancialContract.lockReserve(report.base,context)};
  const reserveIssues=globalThis.DLFinancialContract.auditReserveActions(report,context,stage);
  if(reserveIssues.length)throw Error('Judge Engine protected reserve: '+reserveIssues[0].message+' ('+reserveIssues[0].path+')');

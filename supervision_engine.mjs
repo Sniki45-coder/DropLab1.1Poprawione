@@ -1,3 +1,4 @@
+import {traceJudge,changedFieldPaths} from './audit_trace.mjs';
 /** DROP LAB v5.26.7 — independent stage oversight from discovery to delivery.
  * No AI verdict can overwrite customer facts, change finance numbers, or bypass
  * the deterministic stage validator. Every review round consumes an API call.
@@ -17,7 +18,7 @@ export function assertedApproval(verdict,stage){
 }
 export async function superviseStructuredStage({stage,context,produce,review,validate=(value)=>enforceStageIntegrity(stage,value,context),maxCorrections=2}){
  if(typeof produce!=='function'||typeof review!=='function')throw Error('Missing producer or independent judge.');
- const actions=[];let output=null,feedback='';
+ const actions=[];let output=null,feedback='',previousReport=null;
  for(let iteration=0;iteration<=Math.min(2,Math.max(0,Number(maxCorrections)||0));iteration++){
   try{output=await produce(feedback);}catch(error){
    if(billing(error)||iteration>=maxCorrections)throw Error(`${stage} producer failed after internal recovery attempts: ${short(error)}`);
@@ -26,6 +27,8 @@ export async function superviseStructuredStage({stage,context,produce,review,val
    continue;
   }
   if(!output||!output.report||typeof output.report!=='object')throw Error(`Producer omitted ${stage} report.`);
+  if(previousReport)traceJudge({stage,attempt:iteration+1,phase:'producer_revision',provider:output.provider||'producer',changedPaths:changedFieldPaths(previousReport,output.report),revalidated:null});
+  previousReport=structuredClone(output.report);
   try{validate(output.report);assertStagePrejudgeClear(stage,output.report,context);}catch(error){
    // A bad draft can receive an internal producer repair request. It cannot be
    // sent forward to downstream stages, nor labelled independently reviewed.
@@ -35,6 +38,7 @@ export async function superviseStructuredStage({stage,context,produce,review,val
    continue;
   }
   const verdict=await review({stage,context,A:output.report,B:null});
+  traceJudge({stage,attempt:iteration+1,provider:verdict?.judgeProvider,phase:'early_stage_review',verdict,revalidated:verdict?.judgeVerified&&verdict?.decision==='accept'&&!verdict?.critical});
   if(verdict?.judgeVerified&&verdict.decision==='accept'&&!verdict.critical){
    validate(output.report);assertStagePrejudgeClear(stage,output.report,context);
    return {...output,review:{mode:'single_independently_reviewed',judgeVerified:true,decision:'accept',judgeProvider:verdict.judgeProvider,reason:verdict.reason,corrections:actions,sourceVerification:'saved_excerpts_only_not_full_page_verification'}};
