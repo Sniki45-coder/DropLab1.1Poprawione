@@ -1,6 +1,6 @@
 {
-  "version": "5.26.25a",
-  "description": "All repository files required for this DROP LAB release. Checks presence only, never secrets.",
+  "version": "5.26.25b",
+  "description": "Deployment manifest. Checks presence and cryptographic hashes of the localization code/test pair to detect mixed uploads.",
   "requiredFiles": [
     "TESTY_BROWSER_MODULES.mjs",
     "TESTY_BURLINGTON_JUDGE_JSON.mjs",
@@ -87,5 +87,9 @@
     "supabase/002_optional_delete_grant.sql",
     "supervision_engine.mjs",
     "tavily_search.mjs"
-  ]
+  ],
+  "pairedSha256": {
+    "studio_i18n.js": "85dd7b67c34b8596bba9adaea53a67d1ad99f6ac9995f8a26df03c1e72cfc504",
+    "TESTY_MADISON_EN_UI.mjs": "b2423a2a4457742c14df99695a8a9a1d0d755ccfc54b0d4b1771aec9ceae5f01"
+  }
 }

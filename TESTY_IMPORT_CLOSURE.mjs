@@ -2,6 +2,7 @@
  * This test checks module files on disk and does not invoke AI providers.
  */
 import fs from 'node:fs';
+import {createHash} from 'node:crypto';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 
@@ -59,6 +60,25 @@ if (!fs.existsSync(releaseManifestPath)) {
       console.error('[DROP LAB PREFLIGHT] Repository upload is incomplete. Upload ALL files from the complete ZIP.');
       process.exitCode = 1;
     } else console.log(`[DROP LAB PREFLIGHT] Manifest OK: ${manifest.requiredFiles.length} required files present`);
+    // These files must be uploaded as one matched pair; an old dictionary
+    // with a new test leads to an unexplained UI assertion failure on Render.
+    const mismatched = [];
+    const entries = Object.entries(manifest.pairedSha256 || {});
+    for (const [file,expected] of entries) {
+      const target=path.resolve(root,file);
+      if (!target.startsWith(root+path.sep) || !fs.existsSync(target)) {
+        mismatched.push({file,actual:'MISSING'});
+        continue;
+      }
+      const actual=createHash('sha256').update(fs.readFileSync(target)).digest('hex');
+      if (actual!==expected) mismatched.push({file,actual:actual.slice(0,12)});
+    }
+    if(mismatched.length) {
+      console.error('[DROP LAB PREFLIGHT] VERSION MISMATCH: UI dictionary/test files are from different releases.');
+      for(const {file,actual} of mismatched) console.error(`  ${file}: actual sha256 ${actual}, expected ${manifest.pairedSha256[file]?.slice(0,12)}`);
+      console.error('Re-upload the matched studio_i18n.js and TESTY_MADISON_EN_UI.mjs from the same complete ZIP.');
+      process.exitCode=1;
+    } else if(entries.length) console.log(`[DROP LAB PREFLIGHT] Localization code/test pair OK (${entries.length} SHA256 checks)`);
   } catch(error) {
     console.error(`[DROP LAB PREFLIGHT] Invalid release manifest: ${error.message}`);
     process.exitCode = 1;
