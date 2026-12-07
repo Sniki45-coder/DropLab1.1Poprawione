@@ -11,7 +11,7 @@ const clean=value=>String(value??'').trim();
 const fold=value=>clean(value).normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/ł/g,'l').toLowerCase();
 const ignored=new Set(['review','metadata','sources','references','url','createdAt','generatedAt','sourceExcerpts','audit']);
 const stoppingWords=new Set(['services','service','uslugi','usluga','uslug','oferta','oraz','and','with','the','for','including','work','prace','other']);
-function tokens(value){return [...new Set(fold(value).split(/[^a-z0-9]+/g).filter(w=>w.length>=3&&!stoppingWords.has(w)).map(w=>w.length>=7?w.slice(0,6):w))];}
+function tokens(value){return [...new Set(fold(value).split(/[^a-z0-9]+/g).filter(w=>w.length>=3&&!stoppingWords.has(w)).map(w=>w.length>=5?w.slice(0,5):w))];}
 export function approvedServiceTypes(context){
  // The customer/approved offer is the source of truth. Never infer streams from
  // an AI marketing suggestion, and do not hardcode any example industries.
@@ -34,10 +34,13 @@ export function auditDistinctServices(report,context){
  const expected=approved.map((name,i)=>({name,i,terms:tokens(name)}));
  const available=rows.map((row,i)=>({name:clean(row?.name),i,terms:tokens(row?.name)}));
  const scored=expected.map(x=>available.map(y=>{
+  if(fold(x.name)===fold(y.name))return 100;
   const common=x.terms.filter(t=>y.terms.includes(t)).length;
   const uniqueTerms=x.terms.filter(t=>!expected.some(other=>other!==x&&other.terms.includes(t)));
-  const distinguishing=uniqueTerms.length?uniqueTerms.some(t=>y.terms.includes(t)):common>0;
-  return distinguishing&&common>=Math.min(2,x.terms.length)?common:-1;
+  // One distinctive 4–6 character stem may be enough, but only when it is
+  // unambiguous in the full catalogue. The merged-row and one-to-one checks
+  // below remain mandatory.
+  return uniqueTerms.length&&uniqueTerms.some(t=>y.terms.includes(t))?common:-1;
  }));
  // A row naming TWO approved services is itself merged, even if another row
  // happens to satisfy the one-to-one name count. This closes a padding bypass.
@@ -108,5 +111,5 @@ export function assertStagePrejudgeClear(stage,report,context){
 export function stagePrejudgeDirective(stage,context){
  const approved=approvedServiceTypes(context);
  const catalog=context?.product?.approvedServiceCatalog||[];
- return `PRE-JUDGE CONTRACT (all stages): preserve customer-confirmed facts; do not claim the company operates before it has opened. Validate every generated section before review. ${approved.length>1?`APPROVED DISTINCT REVENUE TYPES: ${JSON.stringify(approved)}. Never combine services with different prices, costs, durations, demand or fulfilment requirements into one averaged sales item. In finance give separate, individually named streams; shared capacity must be calculated from their actual mix. CONFIRMED PER-SERVICE PRICE/TIME (null means unknown, never invent): ${JSON.stringify(catalog)}. Never change any confirmed price or duration. Other stages must retain these distinctions when relevant.`:''} Fix any deterministic pre-judge findings internally before independent review. Do not invent missing times or customer resources. Stage=${stage}.`;
+ return `PRE-JUDGE CONTRACT (all stages): preserve customer-confirmed facts; do not claim the company operates before it has opened. Validate every generated section before review. ${approved.length>1?`APPROVED DISTINCT REVENUE TYPES: ${JSON.stringify(approved)}. Never combine services with different prices, costs, durations, demand or fulfilment requirements into one averaged sales item. In finance give separate streams using the EXACT approved service name for every streams[].name; shared capacity must be calculated from their actual mix. CONFIRMED PER-SERVICE PRICE/TIME (null means unknown, never invent): ${JSON.stringify(catalog)}. Never change any confirmed price or duration. Other stages must retain these distinctions when relevant.`:''} Fix any deterministic pre-judge findings internally before independent review. Do not invent missing times or customer resources. Stage=${stage}.`;
 }

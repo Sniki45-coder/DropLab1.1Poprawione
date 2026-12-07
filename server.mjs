@@ -22,6 +22,7 @@ import {filterRelevantResearchSources} from './research_relevance.mjs';
 import {withFactLedger,enforceStageIntegrity,auditCompletedProject} from './integrity_engine.mjs';
 import {DropLabPlatform} from './platform_api.mjs';
 import {withProjectMemory} from './project_memory.mjs';
+import {buildServiceContract} from './service_contract.mjs';
 
 const root=path.dirname(fileURLToPath(import.meta.url));
 function loadEnv(){
@@ -297,7 +298,7 @@ const server=http.createServer(async(req,res)=>{
       try{input=JSON.parse(body);context=withProjectMemory(withFactLedger({...productContext(input),language:normalizeProjectLanguage(input.language)}),savedProjectSnapshot,'product');}catch(e){return json(res,400,{error:String(e?.message||e).slice(0,220)});}
       try{
         const response=await earlyStage('product',context,ctx=>queryProductGemini(ctx,{apiKey:key,modelName:model,fetchFn:resilientGeminiFetch}));
-        return json(res,200,{...response,model});
+        return json(res,200,{...response,model,approvedServiceCatalog:buildServiceContract({project:input.project}).services});
       }catch(e){return json(res,502,{error:'Nie udało się opracować oferty: '+String(e?.message||e).slice(0,240)});}
     }
     if(req.method==='POST'&&url.pathname==='/api/model/generate'){

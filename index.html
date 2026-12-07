@@ -2405,6 +2405,9 @@ async function beginProductAI(){
   if(keep){p.previousDrafts=p.previousDrafts||[];p.previousDrafts.push(keep);p.previousDrafts=p.previousDrafts.slice(-8);}
   const chosen=p.scopeChosenByUser?p.variant:report.recommended;
   p.mode='gemini';p.aiVariants=report.variants;p.aiRecommended=report.recommended;p.aiReason=report.reason;p.review=result.review||null;
+  // Immutable customer-approved service catalogue is saved alongside the offer.
+  // Older projects without this field are recovered from confirmed answers by the server.
+  p.approvedServiceCatalog=Array.isArray(result.approvedServiceCatalog)?result.approvedServiceCatalog.filter(s=>s&&typeof s.name==='string'&&s.name.trim()):[];
   p.variantDrafts={};p.generated=true;p.approved=false;p.variant=chosen;
   p.draft=JSON.parse(JSON.stringify(report.variants[chosen]));p.edits={};p.tasks={};
   p.generatedAt=new Date().toISOString();p.sourceFingerprint=fingerprint;
@@ -2589,7 +2592,7 @@ function msContext(){const brand=getBrand(),model=getModel(),product=getProduct(
  project:{businessCountry:projectCountry(),currency:projectCurrency(),answers:data.answers,questionTexts:Object.fromEntries(data.questions.map(q=>[q.id,q.prompt]))},
  market:{scope:market.scope,region:market.region,report:market.analysis?.report,searchUsed:!!market.analysis?.searchUsed},
  model:{selected:model.selected,sections:model.sections,budget:model.budget},
- product:{approved:product.approved,draft:product.draft},
+ product:{approved:product.approved,draft:product.draft,approvedServiceCatalog:product.approvedServiceCatalog||[]},
  brand:{approved:brand.approved,name:bdConfirmedBrandName(),brandNameUndecided:!String(brand.name||'').trim(),tagline:bdCurrentTagline(),tone:brand.tone,values:brand.values,aiPositioning:brand.aiPositioning,logoData:!!brand.logoData}
 };}
 let msApiBusy=false;
@@ -2825,7 +2828,7 @@ function fpContext(){const brand=getBrand(),model=getModel(),product=getProduct(
  project:{businessCountry:projectCountry(),currency:projectCurrency(),answers:data.answers,questionTexts:Object.fromEntries(data.questions.map(q=>[q.id,q.prompt]))},
  market:{scope:market.scope,region:market.region,report:market.analysis?.report,searchUsed:!!market.analysis?.searchUsed},
  model:{selected:model.selected,sections:model.sections,budget:model.budget,assets:model.assets,team:model.team},
- product:{approved:product.approved,draft:product.draft},
+ product:{approved:product.approved,draft:product.draft,approvedServiceCatalog:product.approvedServiceCatalog||[]},
  brand:{approved:brand.approved,name:bdConfirmedBrandName(),brandNameUndecided:!String(brand.name||'').trim()},
  marketing:{completed:isMarketingReady(),plan:{channels:marketing.plan?.channels,slots:marketing.plan?.slots?.map(s=>({day:s.day,channel:s.channel,topic:s.topic})),setup:marketing.plan?.setup}}
 };}
@@ -2988,7 +2991,7 @@ function blContext(){const market=getMarket(),model=getModel(),product=getProduc
  project:{businessCountry:projectCountry(),currency:projectCurrency(),answers:data.answers,questionTexts:Object.fromEntries(data.questions.map(q=>[q.id,q.prompt]))},
  market:{scope:market.scope,region:market.region,report:market.analysis?.report,searchUsed:!!market.analysis?.searchUsed},
  model:{selected:model.selected,sections:model.sections,budget:model.budget,assets:model.assets,team:model.team},
- product:{approved:product.approved,draft:product.draft},
+ product:{approved:product.approved,draft:product.draft,approvedServiceCatalog:product.approvedServiceCatalog||[]},
  brand:{approved:brand.approved,name:bdConfirmedBrandName(),direction:brand.direction,tagline:brand.tagline},
  marketing:{completed:isMarketingReady(),plan:marketing.plan},
  finance:{completed:isFinancialReady(),plan:{currency:finance.plan?.currency,base:finance.plan?.base,scenarios:{realistic:finance.plan?.scenarios?.realistic},assumptions:finance.plan?.assumptions,checks:finance.plan?.checks}}

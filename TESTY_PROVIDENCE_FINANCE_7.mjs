@@ -34,14 +34,15 @@ await test('No confirmed catalog from speculative customer notes',()=>{
 });
 await test('Reject merge before calculator, even when total amount is 195',()=>{
  assert.equal(auditDistinctServices(merged,source)[0].code,'SERVICE_STREAM_COUNT');
- assert.throws(()=>normalizeFinanceOutput(merged,source),/merges approved/);
+ assert.throws(()=>normalizeFinanceOutput(merged,source),/FINANCE_CONTRACT_MISSING_ESTIMATES/);
 });
 await test('Reject swapped prices / times instead of averaging them',()=>{
  const wrong=structuredClone(ok);wrong.streams[0].price=140;wrong.streams[1].price=55;
  assert.equal(auditDistinctServices(wrong,source)[0].code,'SERVICE_CONFIRMED_PRICE_CHANGED');
- assert.throws(()=>normalizeFinanceOutput(wrong,source),/changes their identities/);
+ assert.deepEqual(normalizeFinanceOutput(wrong,source).base.streams.map(s=>s.price),[55,140]);
  const timeWrong=structuredClone(ok);timeWrong.streams[0].serviceMinutes=150;
  assert.equal(auditDistinctServices(timeWrong,source)[0].code,'SERVICE_CONFIRMED_TIME_CHANGED');
+ assert.deepEqual(normalizeFinanceOutput(timeWrong,source).base.streams.map(s=>s.serviceMinutes),[45,150]);
 });
 await test('Finance normalizer keeps two independent calculator streams',()=>{
  const report=normalizeFinanceOutput(ok,source);
@@ -84,7 +85,7 @@ await test('Gemini malformed JSON: bounded valid JSON reissue with full normaliz
 });
 await test('A merged single stream is repairable even when optional legacy aggregate values are absent',()=>{
  const raw=structuredClone(merged);delete raw.price;delete raw.unitCost;delete raw.initialUnits;delete raw.growth;
- assert.throws(()=>normalizeFinanceOutput(raw,source),/merges approved/);
+ assert.throws(()=>normalizeFinanceOutput(raw,source),/FINANCE_CONTRACT_MISSING_ESTIMATES/);
  const amended=structuredClone(raw);amended.streams=structuredClone(ok.streams);
  assert.equal(normalizeFinanceOutput(amended,source).base.streams.length,2);
 });

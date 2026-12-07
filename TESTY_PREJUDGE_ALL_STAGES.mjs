@@ -81,8 +81,8 @@ await check('Finance retries secondary producer for malformed JSON plus combined
  let primary=0,secondary=0;
  const routerResponse=(status,data)=>({ok:status===200,status,headers:{get:()=>null},json:async()=>data});
  const result=await compareStage({stage:'finance',context:source,apiKey:'fixture',primaryModel:'gemini',secondaryModel:'secondary',openRouterKey:'fixture',openRouterModel:'secondary',reserve:()=>true,
-  queryOverrides:{finance:{system:'test',prompt:()=>'',normalize:v=>{if(auditDistinctServices(v,source).length)throw Error('Financial model merges approved distinct services into one sales unit.');return v;},query:async()=>{primary++;throw Error('Niepoprawny JSON.');}}},
-  openRouterFetchFn:async()=>{secondary++;return routerResponse(200,{choices:[{message:{content:JSON.stringify(secondary===1?bad:good)}}]});},
+  queryOverrides:{finance:{system:'test',prompt:()=>'',normalize:v=>{if(v.streams)return {base:{streams:v.streams}};if(auditDistinctServices(v,source).length)throw Error('Financial model merges approved distinct services into one sales unit.');return v;},query:async()=>{primary++;throw Error('Niepoprawny JSON.');}}},
+  openRouterFetchFn:async()=>{secondary++;return routerResponse(200,{choices:[{message:{content:JSON.stringify(secondary===1?bad:{estimates:good.base.streams})}}]});},
   judgeOverride:async()=>({winner:'A',decision:'accept',critical:false,reason:'Two independently preserved service types',corrections:[]})});
  assert.ok(primary>=1);assert.equal(secondary,2);assert.ok(result.review.judgeVerified);assert.equal(result.report.base.streams.length,2);
 });
