@@ -35,7 +35,11 @@ export async function queryGroqJudge({apiKey,model=DEFAULT_GROQ_JUDGE_MODEL,syst
     throw e;
    }
    const content=raw?.choices?.[0]?.message?.content;
-   let parsed;try{parsed=JSON.parse(content||'');}catch{throw Error('Groq: nieprawidłowy JSON sędziego.');}
+   let parsed;try{parsed=JSON.parse(content||'');}catch{
+    const err=Error('GROQ_JUDGE_INVALID_JSON: invalid independent review JSON.');err.code='JUDGE_INVALID_JSON';err.provider='groq';
+    console.warn('[DROP LAB judge response] provider=groq code=JUDGE_INVALID_JSON finishReason='+(raw?.choices?.[0]?.finish_reason||'UNSPECIFIED')+' responseChars='+String(content||'').length);
+    throw err;
+   }
    if(!['A','B'].includes(parsed?.winner)||typeof parsed.reason!=='string'||!parsed.reason.trim())throw Error('Groq: niepoprawny werdykt.');
    return {...parsed,reason:parsed.reason.slice(0,300),_judgeProvider:'groq',_judgeModel:model};
   }catch(e){

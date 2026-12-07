@@ -113,11 +113,11 @@ async function earlyJudge({stage,context,A,B}){
     console.warn('[DROP LAB early judge fallback] stage='+stage+' from=groq to=gemini status='+(error?.status||'unknown'));
     if(!judgeGeminiFallback)throw error;
     if(!reserveAiCall())throw Error('AI quota exhausted before fallback judge.');
-    const response=await geminiGeneric({apiKey:key,model:judgeModel,system,prompt,temperature:.1,fetchFn:resilientGeminiFetch});
+    const response=await geminiGeneric({apiKey:key,model:judgeModel,system,prompt,temperature:.1,fetchFn:resilientGeminiFetch,judgeMode:true});
     return {...response,_judgeProvider:'gemini-fallback'};
    }
   }
-  const response=await geminiGeneric({apiKey:key,model:judgeModel,system,prompt,temperature:.1,fetchFn:resilientGeminiFetch});
+  const response=await geminiGeneric({apiKey:key,model:judgeModel,system,prompt,temperature:.1,fetchFn:resilientGeminiFetch,judgeMode:true});
   return {...response,_judgeProvider:'gemini'};
  };
  const verdict=await chooseWinner({stage,context,A,B,judge,judgeModel,modelName:model,judgeProvider});
