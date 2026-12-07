@@ -303,10 +303,16 @@ function makeSections(p){
   `<div class="stats">${metricCards}</div>`+
   (()=>{const capped=Object.entries(scenarios).filter(([,v])=>Number(v?.capacityCappedMonths)>0);return capped.length?`<div class="warning">${currentReportLocale.startsWith('en')?'CAPACITY-ADJUSTED FORECAST':'PROGNOZA OGRANICZONA PRZEPUSTOWOŚCIĄ'}: ${esc(capped.map(([name,v])=>name+' — '+v.capacityCappedMonths+'/12').join('; '))}. ${currentReportLocale.startsWith('en')?'Demand, revenue and variable costs were recalculated from available confirmed limits; service times remain assumptions unless separately measured.':'Sprzedaż, przychody i koszty zmienne przeliczono zgodnie z potwierdzonymi limitami; czas obsługi pozostaje szacunkiem do pomiaru.'}</div>`:'';})()+
   ((Array.isArray(base.streams)&&base.streams.length>1)?block('Czas realizacji według źródeł przychodu',table(['Źródło przychodu','Czas jednej realizacji'],base.streams.map(v=>[v.name,v.serviceMinutes?`${v.serviceMinutes} min (${currentReportLocale.startsWith('en')?'estimate':'szacunek'})`:(currentReportLocale.startsWith('en')?'Requires measurement':'Do pomiaru')]))):'')+
-  (()=>{const english=currentReportLocale.startsWith('en'),rows=Array.isArray(base.streams)&&base.streams.length>1?base.streams:[{name:base.unit||'Sales',unitCostBreakdown:base.unitCostBreakdown}];
+  (()=>{const english=currentReportLocale.startsWith('en'),rows=Array.isArray(base.streams)&&base.streams.length>1?base.streams:[{name:base.unit||'Sales',unitCostBreakdown:base.unitCostBreakdown,unitCost:base.unitCost,warrantyReservePerUnit:base.warrantyReservePerUnit}];
    const costNames=english?['Purchase / materials','Shipping','Platform / payment fees','Packaging','Other direct costs']:['Zakup / materiały','Wysyłka','Prowizje platform i płatności','Opakowanie','Pozostałe koszty bezpośrednie'];
    const parts=['purchase','shipping','platformFees','packaging','other'];
-   const blocks=rows.filter(x=>x.unitCostBreakdown).map(x=>block(x.name,table([english?'Cost component':'Składnik kosztu',english?'Per unit':'Na sztukę'],parts.map((key,i)=>[costNames[i],money(x.unitCostBreakdown[key])])))).join('');
+   const blocks=rows.filter(x=>x.unitCostBreakdown).map(x=>{
+    const warranty=Number(x.warrantyReservePerUnit??(rows.length===1?base.warrantyReservePerUnit:0))||0;
+    const detail=parts.map((key,i)=>[costNames[i],money(x.unitCostBreakdown[key])]);
+    if(warranty>0)detail.push([english?'Warranty allowance (separate)':'Rezerwa gwarancyjna (osobno)',money(warranty)]);
+    detail.push([english?'Total variable cost used by calculator':'Łączny koszt zmienny w kalkulatorze',money(Number(x.unitCost??base.unitCost))]);
+    return block(x.name,table([english?'Cost component':'Składnik kosztu',english?'Per unit':'Na sztukę'],detail));
+   }).join('');
    const audit=Array.isArray(base.costAudit)?base.costAudit:[];
    const localCostIssues={MATERIALS_FIXED_AND_VARIABLE:'Materiały mogą być policzone podwójnie jako koszt stały i jednostkowy. Rozdziel koszty przed użyciem prognozy.',VARIABLE_COST_IN_FIXED:'Koszty naliczane za zamówienie mogą znajdować się w kosztach stałych. Przed wykorzystaniem prognozy trzeba rozdzielić koszty stałe od zmiennych i sprawdzić, czy nic nie zostało naliczone podwójnie.',COST_BREAKDOWN_MISSING:'Brakuje rozbicia kosztu jednostkowego na zakup, wysyłkę, prowizje, pakowanie i pozostałe wydatki.',STOCK_UNIT_COUNT_MISSING:'Zapas początkowy ma wycenę, ale brak liczby sztuk. Nie można zweryfikować kosztu zakupu jednej sztuki.',STOCK_UNIT_COST_MISMATCH:'Koszt jednej sztuki z zapasu początkowego różni się od kosztu zakupu jednej sztuki w prognozie. Różnicę trzeba wyjaśnić przed oceną opłacalności.',STOCK_UNIT_COST_DIFFERENCE_EXPLAINED:'Podano wyjaśnienie rozbieżności kosztu pierwszej partii i kosztu jednostkowego. Wyjaśnienie nadal wymaga potwierdzenia.',STOCK_MULTIPLE_STREAMS:'Zapas początkowy obejmuje kilka źródeł przychodu. Trzeba rozdzielić ilości i ceny zakupu dla każdego z nich.',STOCK_UNIT_COST_UNKNOWN:'Brak danych pozwalających ustalić koszt zakupu przypadający na jedną sztukę.'};
    const explanations=audit.length?`<div class="warning"><strong>${english?'COST CONSISTENCY — VERIFY':'SPÓJNOŚĆ KOSZTÓW — DO WERYFIKACJI'}</strong>${bullets(audit.map(x=>english?x.message:localCostIssues[x.code]||'Sprawdź spójność pozycji kosztowych.'))}</div>`:'';
@@ -554,7 +560,10 @@ export function createReportHTML(payload,{tocPageNumbers={}}={}){
   #chapter-A .panel{padding:6px 0 8px;margin-bottom:7px}
   #chapter-A .panel h3{margin-bottom:6px}
   #chapter-A td,#chapter-A th{padding:5px 7px}
-  #chapter-A .chapter-heading{margin:12px 0 14px}
+  #chapter-A .chapter-heading{margin:10px 0 10px}
+  #chapter-A{padding-bottom:0!important;margin-bottom:0!important}
+  #chapter-A .panel:last-child{padding-bottom:0!important;margin-bottom:0!important}
+  .paper{padding-bottom:0!important;margin-bottom:0!important}
 
  }
  </style></head><body>

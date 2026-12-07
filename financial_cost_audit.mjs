@@ -6,7 +6,8 @@ const list=rows=>(Array.isArray(rows)?rows:[]).map(r=>Array.isArray(r)?{name:r[0
 export function parseUnitCostBreakdown(value,unitCost){
  if(value===undefined||value===null)return null;
  if(!value||typeof value!=='object'||Array.isArray(value))throw Error('unitCostBreakdown must be an object.');
- const result={};for(const key of COST_PARTS){const v=value[key]??0;if(typeof v!=='number'||!Number.isFinite(v)||v<0||v>20000000)throw Error('Invalid cost component '+key);result[key]=money(v);}
+ const result={};let rawSum=0;for(const key of COST_PARTS){const v=value[key]??0;if(typeof v!=='number'||!Number.isFinite(v)||v<0||v>20000000)throw Error('Invalid cost component '+key);rawSum+=v;result[key]=money(v);}
+ if(Math.abs(rawSum-Number(unitCost))>0.015)throw Error('Variable unit cost components must add up to unitCost BEFORE rounding.');
  const sum=money(Object.values(result).reduce((a,b)=>a+b,0));
  if(Math.abs(sum-money(unitCost))>.03)throw Error('Variable unit cost components must add up to unitCost, without including warranty reserve twice.');
  return result;
@@ -19,13 +20,17 @@ export function likelyPerOrderFixed(name){
 export function auditFinanceCosts(base){
  const issues=[];
  const add=(code,message)=>issues.push({code,message});
- const streams=Array.isArray(base?.streams)&&base.streams.length>1?base.streams:[{name:String(base?.unit||'Sales'),unitCost:base?.unitCost,unitCostBreakdown:base?.unitCostBreakdown,initialUnits:base?.initialUnits}];
+ const streams=Array.isArray(base?.streams)&&base.streams.length>1?base.streams:[{name:String(base?.unit||'Sales'),unitCost:base?.unitCost,unitCostBreakdown:base?.unitCostBreakdown,warrantyReservePerUnit:base?.warrantyReservePerUnit,initialUnits:base?.initialUnits}];
  const suspicious=list(base?.fixed).filter(r=>likelyPerOrderFixed(r.name));
  if(suspicious.length)add('VARIABLE_COST_IN_FIXED','Per-order charges appear in monthly fixed costs: '+suspicious.map(x=>x.name).join(', ')+'. Confirm a per-sale rate and move them into the variable cost breakdown. Do not silently add an extra variable charge.');
  const materialFixed=list(base?.fixed).filter(r=>/(?:^|\b)(materials?|consumables?|parts? for (?:each|every|individual) (?:sale|order|job)|materiały|części (?:do|na) (?:zamówień|zleceń)|surowce|zakup towaru)(?:\b|$)/i.test(norm(r.name)) && !/(?:storage|inventory management|warehouse|magazynowanie)/i.test(norm(r.name)));
  if(materialFixed.length && streams.some(x=>Number(x.unitCostBreakdown?.purchase)>0))add('MATERIALS_FIXED_AND_VARIABLE','Material purchase costs may be present both in monthly overhead and in per-unit direct costs ('+materialFixed.map(x=>x.name).join(', ')+'). Verify which costs are truly recurring and avoid double-counting.');
  for(const row of streams){
-  if(!row.unitCostBreakdown)add('COST_BREAKDOWN_MISSING','The variable cost for '+row.name+' is not itemised into purchase, shipping, fees, packaging and other direct costs.');
+  if(!row.unitCostBreakdown){add('COST_BREAKDOWN_MISSING','The variable cost for '+row.name+' is not itemised into purchase, shipping, fees, packaging and other direct costs.');continue;}
+  const partsTotal=COST_PARTS.reduce((sum,key)=>sum+Number(row.unitCostBreakdown[key]||0),0);
+  const warranty=Number(row.warrantyReservePerUnit??(streams.length===1?base?.warrantyReservePerUnit:0))||0;
+  if(Number.isFinite(Number(row.unitCost))&&Math.abs(partsTotal+warranty-Number(row.unitCost))>.015)
+   add('COST_BREAKDOWN_TOTAL_MISMATCH','Detailed costs plus separately identified warranty reserve must equal the actual per-unit variable cost used by the calculator for '+row.name+'.');
  }
  const inventory=base?.inventory;
  if(inventory){

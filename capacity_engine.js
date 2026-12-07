@@ -41,6 +41,29 @@
   }
   return out;
  }
+
+ // A single, explicitly priced service can be recorded in a free-text answer.
+ // Do not turn marketing goals, prices from competitors, or AI guesses into confirmed facts.
+ function singleServiceFromAnswers(answers,currency='USD'){
+  const entries=Array.isArray(answers)?answers.map((r,i)=>[r?.id||String(i),r]):Object.entries(answers||{});
+  const found=[];
+  for(const [id,entry] of entries){
+   if(entry?.informationStatus&&/^(?:unconfirmed|unknown|preliminary|to_be_determined|needs_review|ai_assumption)$/i.test(String(entry.informationStatus)))continue;
+   const txt=String(entry?.value??entry?.answer??entry??'').slice(0,2500);
+   if(!/(?:one service only|only one service|single (?:service|offer)|one kind of service|jedna uslug|jedna usług)/i.test(txt))continue;
+   const rx=/(\d{1,6}(?:[.,]\d{1,2})?)\s*(USD|PLN|GBP|EUR)\s*(?:per|\/)\s*(book|repair|job|service|unit|item|order|visit|volume|binding|sztuk[aeę]?|zleceni[aeę])\b/gi;
+   const priced=[...txt.matchAll(rx)];
+   const time=[...txt.matchAll(/\b(\d{1,5})\s*(?:minutes?|mins?|minut(?:es?|y|a|ę)?|min)\b/gi)];
+   if(priced.length!==1||time.length!==1)continue;
+   if(priced[0][2].toUpperCase()!==String(currency).toUpperCase())continue;
+   const price=Number(priced[0][1].replace(',','.')),serviceMinutes=Number(time[0][1]);
+   if(price>0&&price<=20000000&&serviceMinutes>0&&serviceMinutes<=10080)
+    found.push({price,serviceMinutes,unit:priced[0][3],currency:String(currency).toUpperCase(),source:'customer.answers.'+id,confirmed:true});
+  }
+  if(!found.length)return null;
+  if(found.some(x=>x.price!==found[0].price||x.serviceMinutes!==found[0].serviceMinutes||x.unit!==found[0].unit))return null;
+  return found[0];
+ }
  function capacityFromAnswers(answers,questionTexts={}){
   // Accept only customer-confirmed answers. A model-authored recommendation
   // about someone else's schedule is not evidence of founder availability.
@@ -62,13 +85,20 @@
    const availability=/\b(?:i can|i have|i will work|i'm available|available|dedicate|devote|work on|only have|maximum|at most|no more than|weekly limit|hours available|mogę|moge|mam|dostępn|dostepn|poświęc|poswiec|pracować|pracowac|limit|maksymalnie|tylko)\b/i.test(txt);
    const capacityQuestion=/(?:\b(?:availability|available|dedicate|devote|commit|working\s+(?:hours|time)|time\s+for\s+(?:the\s+)?business|time\s+(?:can|will|could|do)\s+you|can\s+you\s+spend|weekly\s+time|hours\s+(?:can|will|could|do)\s+you|hours\s+available)\b|ile\s+godzin\s+(?:masz|możesz|mozesz|poświęcisz|poswiecisz)|czas\s+(?:na\s+(?:biznes|firmę|firme)|pracy)|dostępność|dostepnosc)/i.test(question);
    if(!availability&&!capacityQuestion)continue;
-   const weekly=txt.match(/(?:^|\b)(\d{1,3}(?:[.,]\d{1,2})?)\s*(hours?|hrs?|h|godzin(?:y|a|ę)?|minut(?:y|a)?|minutes?|mins?)\s*(?:(?:per|a|each|every|\/)\s*)?(?:week|weekly|tydzień|tydzien|tygodniowo|tyg\.?)(?![a-z])/iu)
+   // When a sentence says "6 hours of repairs and 2 hours of admin per week",
+   // the 2 hours are NOT the available repair capacity.
+   const tagged=txt.match(/\b(\d{1,3}(?:[.,]\d{1,2})?)\s*(hours?|hrs?|h|godzin(?:y|a|ę)?)\s+(?:of\s+)?(?:hands?[- ]on\s+)?(?:repair(?:s| work)?|production|fulfilment|fulfillment|service\s+work|napraw(?:y|ę|y ręczne)?|produkcj\w*)\b[^.!?\n]{0,125}\b(?:per\s+week|weekly|a\s+week|tygodniowo|na\s+tydzień|w\s+tygodniu)\b/i);
+   const weekly=tagged||txt.match(/(?:^|\b)(\d{1,3}(?:[.,]\d{1,2})?)\s*(hours?|hrs?|h|godzin(?:y|a|ę)?|minut(?:y|a)?|minutes?|mins?)\s*(?:(?:per|a|each|every|\/)\s*)?(?:week|weekly|tydzień|tydzien|tygodniowo|tyg\.?)(?![a-z])/iu)
     ||txt.match(/(?:per\s+week|weekly|tygodniowo|tydzień|tydzien|tyg\.?)[^0-9]{0,15}(\d{1,3}(?:[.,]\d{1,2})?)\s*(hours?|hrs?|h|godzin(?:y|a|ę)?|minut(?:y|a)?|minutes?|mins?)/iu);
    if(!weekly)continue;
+   // A standalone administrative allowance does not constrain repair hours.
+   if(!tagged&&/\b(?:admin|administration|marketing|paperwork|korespondencj|administracj)\b/i.test(txt.slice(Math.max(0,weekly.index-24),weekly.index+weekly[0].length+18)))continue;
    const amount=Number(weekly[1].replace(',','.'));
    const inMinutes=/^(?:min|minute|minut)/i.test(weekly[2]);
    const minutes=amount*(inMinutes?1:60);
-   if(minutes>0&&minutes<=7*24*60)return {confirmed:true,status:'customer_confirmed',unitsPerMonth:monthlyUnits,minutesPerWeek:minutes,evidence:txt.slice(0,200),sourceQuestion:entry.id};
+   const admin=txt.match(/\b(\d{1,3}(?:[.,]\d{1,2})?)\s*(?:separate\s+)?(hours?|hrs?|h|minutes?|mins?)\s+(?:of\s+)?(?:admin|administration|paperwork)\b/i);
+   const adminMinutes=admin?Number(admin[1].replace(',','.'))*(/^(?:min)/i.test(admin[2])?1:60):null;
+   if(minutes>0&&minutes<=7*24*60)return {confirmed:true,status:'customer_confirmed',unitsPerMonth:monthlyUnits,minutesPerWeek:minutes,adminMinutesPerWeek:adminMinutes,evidence:txt.slice(0,200),sourceQuestion:entry.id};
   }
   return monthlyUnits?{confirmed:true,status:'customer_confirmed',unitsPerMonth:monthlyUnits,evidence:unitsEvidence}:null;
  }
@@ -116,5 +146,5 @@
   const usedMinutes=times.every(t=>t!==null)?counts.reduce((sum,n,i)=>sum+n*times[i],0):null;
   return {lines:recalculated,limited:counts.some((n,i)=>n<requested[i]),confirmed:true,requestedUnits:requested.reduce((a,b)=>a+b,0),deliveredUnits:counts.reduce((a,b)=>a+b,0),timeValidated:cap.minutesPerMonth!==null&&!unknownServiceTimes,unknownServiceTimes,usedMinutes,availableMinutes:cap.minutesPerMonth===null?null:cap.minutesPerMonth*activeWeeks/4,activeWeeks,availableMinutesPerWeek:cap.minutesPerWeek,weeklySchedule:scheduled.weekly,streamMix:recalculated.map((r,i)=>({name:r.name,units:r.units,serviceMinutes:times[i]}))};
  }
- root.DLCapacity={confirmedCapacity,capacityFromAnswers,resolveConfirmedCapacity,capFinanceLines};
+ root.DLCapacity={confirmedCapacity,capacityFromAnswers,resolveConfirmedCapacity,capFinanceLines,singleServiceFromAnswers};
 })(globalThis);

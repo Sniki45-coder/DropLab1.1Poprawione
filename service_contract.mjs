@@ -74,6 +74,21 @@ function fromCustomerAnswer(value,source,currency){
  }
  return entries;
 }
+function confirmedSingleServiceFacts(answers,currency){
+ const found=[];
+ for(const [id,entry] of Object.entries(answers||{})){
+  if(provisional.test(entry?.informationStatus||entry?.status||''))continue;
+  const text=String(entry?.value??entry?.answer??entry??'').slice(0,2500);
+  if(!/(?:one service only|only one service|single (?:service|offer)|one kind of service|jedna uslug|jedna usług)/i.test(text))continue;
+  const prices=[...text.matchAll(/(\d{1,6}(?:[.,]\d{1,2})?)\s*(USD|GBP|PLN|EUR)\s*(?:per|\/)\s*(book|repair|job|service|unit|item|order|visit|binding)\b/gi)];
+  const times=[...text.matchAll(/\b(\d{1,5})\s*(?:minutes?|mins?|min)\b/gi)];
+  if(prices.length!==1||times.length!==1||currencyCode(prices[0][2])!==currency)continue;
+  const price=money(prices[0][1]),serviceMinutes=minutes(times[0][1]);
+  if(price&&serviceMinutes)found.push({price,serviceMinutes,source:'customer.answers.'+id});
+ }
+ if(!found.length||found.some(x=>x.price!==found[0].price||x.serviceMinutes!==found[0].serviceMinutes))return null;
+ return found[0];
+}
 function approvedNames(answers){
  for(const [id,entry] of Object.entries(answers||{})){
   if(!/(?:idea_description|first_offer|services|offer|product)/i.test(id))continue;
@@ -135,6 +150,16 @@ export function buildServiceContract(input){
   else{
    const named=(Array.isArray(draft.approvedRevenueTypes)?draft.approvedRevenueTypes:Array.isArray(draft.revenueStreams)?draft.revenueStreams:approvedNames(customer));
    if(Array.isArray(named)&&named.length>=2)items=named.map(x=>normaliseItem(x,'approved:offer',currency)).filter(Boolean);
+  }
+ }
+ // A clearly declared single service with a price and a measured duration
+ // must not lose its time merely because streams[] is omitted by design.
+ const single=confirmedSingleServiceFacts(customer,currency);
+ if(single&&items.length<=1){
+  if(!items.length){const title=clean(draft.name||'').slice(0,95);if(title)items=[{name:title,price:single.price,serviceMinutes:single.serviceMinutes,source:single.source}];}
+  else for(const field of ['price','serviceMinutes']){
+   if(items[0][field]!==null&&items[0][field]!==single[field])throw Error('Confirmed single-service '+field+' differs from approved offer.');
+   items[0][field]=single[field];
   }
  }
  items=combine(items,'approved catalog');

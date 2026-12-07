@@ -4,6 +4,7 @@
  */
 import {buildServiceContract} from './service_contract.mjs';
 import './offer_integrity.js';
+import './capacity_engine.js';
 const norm=x=>String(x??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
 const issue=(code,severity,path,message)=>({code,severity,stage:'finalAudit',path,message});
 function approved(project){
@@ -58,7 +59,9 @@ export function auditGuideFunding(guide,context){
 }
 export function auditAdminWorkload(project){
  const facts=globalThis.DLOfferIntegrity.confirmedStatements(project);
- const hasSeparateAdmin=/\b2\s+(?:separate\s+)?hours?\s+(?:on|for)\s+(?:bookings?|handoffs?|admin)/i.test(facts)||/\b2\s+separate\s+hours?\s+on\s+bookings?\s+and\s+handoffs?/i.test(facts);
+ const answers=project?.idea?.answers||project?.answers||{};
+ const sourceAdmin=globalThis.DLCapacity?.capacityFromAnswers(answers)?.adminMinutesPerWeek;
+ const hasSeparateAdmin=Number(sourceAdmin)>0||/\b2\s+(?:separate\s+)?hours?\s+(?:on|for|of)\s+(?:bookings?|handoffs?|admin)/i.test(facts)||/\b2\s+separate\s+hours?\s+on\s+bookings?\s+and\s+handoffs?/i.test(facts);
  if(!hasSeparateAdmin)return [];
  const plan=project?.businessLaunch?.plan||{},guide=project?.deepStages?.guide?.report||{};
  // Exact measured administrative allocation, when present, is mandatory.
@@ -69,7 +72,7 @@ export function auditAdminWorkload(project){
   const amounts=keys.map(k=>Number(allocation[k]));
   if(amounts.every(x=>Number.isFinite(x)&&x>=0)){
    const total=amounts.reduce((x,y)=>x+y,0);
-   return total>120?[issue('B_ADMIN_BUDGET_EXCEEDED','blocking','businessLaunch.plan.adminMinutesPerWeek',`The documented weekly admin tasks require ${total} minutes, exceeding the customer-confirmed 120-minute administration allocation.`)]:[];
+   return total>Number(sourceAdmin||120)?[issue('B_ADMIN_BUDGET_EXCEEDED','blocking','businessLaunch.plan.adminMinutesPerWeek',`The documented weekly admin tasks require ${total} minutes, exceeding the customer-confirmed ${sourceAdmin||120}-minute administration allocation.`)]:[];
   }
   return [issue('B_ADMIN_TIME_BREAKDOWN_INCOMPLETE','warning','businessLaunch.plan.adminMinutesPerWeek','Handoffs, bookings, communications, marketing and documentation must each be quantified to verify the separate administration budget.')];
  }

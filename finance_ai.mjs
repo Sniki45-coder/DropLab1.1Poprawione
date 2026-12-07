@@ -191,6 +191,15 @@ function validateFinanceLanguageAndScope(raw,context){
 }
 
 export function normalizeFinanceOutput(raw,context){
+ // Lock a single confirmed price and duration before the normalizer calculates
+ // margins or the client calculates demand, even if AI omits serviceMinutes.
+ const approved=context?.product?.approvedServiceCatalog;
+ if(Array.isArray(approved)&&approved.length===1&&!Array.isArray(raw?.streams)){
+  const one=approved[0];raw={...raw,
+   ...(one?.price!==null&&one?.price!==undefined?{price:one.price}:{}),
+   ...(one?.serviceMinutes!==null&&one?.serviceMinutes!==undefined?{serviceMinutes:one.serviceMinutes}:{})};
+ }
+
  const currency=currencyForContext(context)||context?.currency||'PLN';
  if(!SUPPORTED_CURRENCIES.includes(currency)||context?.currency&&context.currency!==currency)throw Error('B016: Unsupported or inconsistent financial currency.');
  if(currency!=='PLN'&&!raw?.currency)throw Error('B016: AI must state an explicit ISO currency for non-PLN budgets.');

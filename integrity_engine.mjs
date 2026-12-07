@@ -3,7 +3,7 @@ import './financial_contract.js';
 import {currencyMismatches} from './currency_policy.mjs';
 import {enforceRealityFinance} from './finance_semantics.mjs';
 import {auditHardConstraints} from './constraints_policy.mjs';
-import {auditFinalQuality} from './final_quality.mjs';
+import {auditFinalQuality,auditFundingComparisonBasis} from './final_quality.mjs';
 import {auditGuideFunding} from './burlington_audit.mjs';
 import './offer_integrity.js';
 /** DROP LAB v5.11 – server-side provenance ledger and conservative consistency checks.
@@ -203,6 +203,29 @@ export function auditStageIntegrity(stage,report,context){
  }
  return {ok:evidence.length===0,issues:evidence,checkedFields:rows.length};
 }
+/** Stage 09–11 use the SAME deterministic capacity result as the calculator.
+ * Do not allow the judge to approve invented higher monthly service limits. */
+export function auditStageCapacityLimitClaims(stage,report,context){
+ if(!['reality','optimization','guide'].includes(stage)||!report)return [];
+ const finance=context?.finance||{},capacity=finance.confirmedCapacity||{};
+ const weekly=Number(capacity.minutesPerWeek),duration=Number(finance.serviceMinutes);
+ if(!(weekly>0&&duration>0)||Array.isArray(finance.streams)&&finance.streams.length>1)return [];
+ const maximum=Math.floor(weekly/duration)*4;
+ const failures=[];
+ const walk=(value,path='',depth=0)=>{
+  if(depth>6||failures.length>=12)return;
+  if(typeof value==='string'){
+   const re=/\b(\d{1,5})\s*(?:books?|jobs?|repairs?|units?|services?|orders?)\s*(?:per\s+month|\/\s*month|monthly)\b/gi;
+   for(const match of value.matchAll(re)){
+    const n=Number(match[1]);const before=value.slice(Math.max(0,match.index-90),match.index);
+    if(n>maximum&&/(?:\b(?:cap|limit|maximum|at most|up to|no more than|capacity|can handle|do not exceed)\b)/i.test(before))
+     failures.push({code:'B_POSTJUDGE_CAPACITY_LIMIT_MISMATCH',path,message:`The proposed ${n} jobs/month limit exceeds the verified ${maximum} jobs in four weeks (${weekly} repair minutes per week, ${duration} minutes per job). Recalculate instead of giving this task to the customer.`});
+   }
+  }else if(Array.isArray(value))value.forEach((v,i)=>walk(v,path+'.'+i,depth+1));
+  else if(value&&typeof value==='object')for(const [k,v] of Object.entries(value))walk(v,path?path+'.'+k:k,depth+1);
+ };
+ walk(report);return failures;
+}
 export function enforceStageIntegrity(stage,report,context){
  // Stage 04 candidate scopes and subsequent manual edits must honour all
  // customer-confirmed exclusions, not just description and pricing fields.
@@ -221,6 +244,12 @@ export function enforceStageIntegrity(stage,report,context){
  const semantic=auditStageSemantics(stage,report,context);if(semantic.length)throw Error(`Judge Engine semantic gate (${semantic[0].code}, ${semantic[0].path}): ${semantic[0].message}`);
  const projectCurrency=context?.currency||context?.finance?.currency||null;
  if(projectCurrency){const mismatch=currencyMismatches(report,projectCurrency);if(mismatch.length)throw Error('B016: AI output contains '+mismatch[0].currency+' in a '+projectCurrency+' project ('+mismatch[0].path+').');}
+ if(['reality','optimization'].includes(stage)&&context?.finance?.financialGuard){
+  const funding=auditFundingComparisonBasis({financialPlanning:{plan:{financialGuard:context.finance.financialGuard}},deepStages:{[stage]:{report}}});
+  if(funding.length)throw Error('FINANCING_BASIS_DOUBLE_COUNT: '+funding[0].message);
+ }
+ const capacityClaims=auditStageCapacityLimitClaims(stage,report,context);
+ if(capacityClaims.length)throw Error('POSTJUDGE_CAPACITY_CONFLICT: '+capacityClaims[0].message);
  if(stage==='reality')enforceRealityFinance(report,context);
  if(['optimization','guide'].includes(stage)&&context?.reality)enforceRealityFinance(context.reality,context);
  const result=auditStageIntegrity(stage,report,context);

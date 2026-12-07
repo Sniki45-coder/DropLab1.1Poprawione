@@ -1,3 +1,5 @@
+import {auditFinanceCosts} from './financial_cost_audit.mjs';
+import './capacity_engine.js';
 import {auditFinanceSemantics,auditRealityFinancialClaims} from './finance_semantics.mjs';
 import {extractHardConstraints,auditHardConstraints} from './constraints_policy.mjs';
 import {assertCurrencyMatchesBudget} from './currency_policy.mjs';
@@ -17,7 +19,11 @@ function total(items){if(!Array.isArray(items))return null;let s=0;for(const row
 export function auditScenarioCapacity(project){
  const plan=project?.financialPlanning?.plan||project?.finance?.plan||{};
  const scenarios=plan?.scenarios||{},base=plan.base||{};
- const declaredSources=[base.confirmedCapacity,project?.operationalCapacity,project?.businessModel?.capacity]
+ const idea=project?.idea||{};
+ const answers=idea.answers||project?.answers||{};
+ const questions=Object.fromEntries((idea.questions||[]).map(q=>[q.id,q.prompt]));
+ const confirmedFromAnswers=globalThis.DLCapacity?.capacityFromAnswers(answers,questions);
+ const declaredSources=[base.confirmedCapacity,project?.operationalCapacity,project?.businessModel?.capacity,confirmedFromAnswers]
   .filter(x=>x&&(x.confirmed===true||['customer_confirmed','confirmed_by_user'].includes(x?.status||x?.source)));
  const confirmed=declaredSources.length>0;
  const minimum=values=>values.length?Math.min(...values):null;
@@ -30,9 +36,16 @@ export function auditScenarioCapacity(project){
   for(const [key,value] of Object.entries(source.streamLimits||{})){const x=Number(value);if(x>0)streamLimits[key]=Math.min(streamLimits[key]??Infinity,x);}
   for(const [key,value] of Object.entries(source.weeklyServiceLimits||{})){const x=Number(value);if(x>0)streamLimits[key]=Math.min(streamLimits[key]??Infinity,x*4);}
  }
- const streams=Array.isArray(base.streams)&&base.streams.length?base.streams:[{name:base.unit,serviceMinutes:base.serviceMinutes}];
+ const single=globalThis.DLCapacity?.singleServiceFromAnswers(answers,plan.currency||project?.currency||'USD');
+ const streams=Array.isArray(base.streams)&&base.streams.length?base.streams:[{name:base.unit,serviceMinutes:base.serviceMinutes||single?.serviceMinutes}];
  const timeByName=new Map(streams.map(s=>[String(s.name),Number(s.serviceMinutes)>0?Number(s.serviceMinutes):null]));
  const issues=[];
+ if(single&&streams.length===1){
+  if(Number(base.serviceMinutes)>0&&Number(base.serviceMinutes)!==single.serviceMinutes)
+   issues.push(issue('B_single_service_duration_changed','blocking','financialPlanning.plan.base.serviceMinutes','The confirmed service time was modified in the stored financial assumptions.'));
+  if(Number(base.price)>0&&Math.abs(Number(base.price)-single.price)>.001)
+   issues.push(issue('B_single_service_price_changed','blocking','financialPlanning.plan.base.price','The confirmed selling price was modified in the stored financial assumptions.'));
+ }
  for(const name of ['pessimistic','realistic','optimistic']){
   const rows=scenarios[name]?.monthly;if(!Array.isArray(rows)||!rows.length)continue;
   if(rows.some(r=>n(r.units)===null)){issues.push(issue('B_capacity_missing_units','warning',`scenarios.${name}.monthly`,'Missing unit counts prevent throughput validation.'));continue;}
@@ -55,7 +68,7 @@ export function auditScenarioCapacity(project){
     if(!lines.length){missingTime=true;continue;}
     let used=0,allKnown=true;
     for(const [index,line] of lines.entries()){
-     const t=timeByName.get(String(line.name))??(streams.length===1?Number(base.serviceMinutes)||null:Number(streams[index]?.serviceMinutes)||null);
+     const t=timeByName.get(String(line.name))??(streams.length===1?Number(base.serviceMinutes)||single?.serviceMinutes||null:Number(streams[index]?.serviceMinutes)||null);
      if(!(t>0)){allKnown=false;break;}
      used+=Number(line.units||0)*t;
     }
@@ -65,7 +78,7 @@ export function auditScenarioCapacity(project){
      // A monthly arithmetic sum is not enough: a 300-minute individual job
      // cannot be packed twice into the same 480-minute week.
      const bins=[0,0,0,0];let packed=true;
-     const jobs=lines.flatMap((line,index)=>Array.from({length:Math.max(0,Math.floor(Number(line.units)||0))},()=>timeByName.get(String(line.name))??(streams.length===1?Number(base.serviceMinutes)||null:Number(streams[index]?.serviceMinutes)||null))).sort((a,b)=>b-a);
+     const jobs=lines.flatMap((line,index)=>Array.from({length:Math.max(0,Math.floor(Number(line.units)||0))},()=>timeByName.get(String(line.name))??(streams.length===1?Number(base.serviceMinutes)||single?.serviceMinutes||null:Number(streams[index]?.serviceMinutes)||null))).sort((a,b)=>b-a);
      for(const minutes of jobs){
       const available=bins.map((spent,k)=>({k,spent})).filter(x=>x.spent+minutes<=weeklyLimit+1e-8).sort((a,b)=>a.spent-b.spent||a.k-b.k);
       if(!available.length){packed=false;break;}
@@ -86,6 +99,7 @@ export function auditFinanceArithmetic(project){
  const match=assertCurrencyMatchesBudget(plan,project);
  if(!match.valid)issues.push(issue('B016_currency_mismatch','blocking','financialPlanning.plan.currency',`Budget: ${match.budget.currency}; financial model: ${match.actual}. Amounts cannot be re-labelled or converted silently.`));
  const base=plan.base||{},fixed=total(base.fixed);
+ for(const row of auditFinanceCosts(base))if(row.code==='COST_BREAKDOWN_TOTAL_MISMATCH')issues.push(issue('B_VARIABLE_COMPONENTS_TOTAL','blocking','financialPlanning.plan.base.unitCostBreakdown',row.message));
  for(const name of ['pessimistic','realistic','optimistic']){
   const scenario=plan.scenarios[name];if(!scenario)continue;
   const rows=scenario.monthly;
@@ -205,9 +219,37 @@ export function auditConditionalMarketing(project){
  ];
  return assertions.filter(([re])=>re.test(copy)).map(([,label])=>issue('B_marketing_claim_unconfirmed','warning','marketingStrategy.plan',`${label} must be supported by confirmed facts and local rules before publication.`));
 }
+/** Reject using a requirement INCLUDING protected reserve against funds AFTER
+ * excluding reserve. These are inconsistent bases, not two alternative gaps. */
+export function auditFundingComparisonBasis(project){
+ const plan=project?.financialPlanning?.plan||{},guard=plan.financialGuard;
+ const budget=Number(guard?.budget),reserve=Number(guard?.protectedReserve),free=Number(guard?.availableAfterReserve);
+ if(!Number.isFinite(budget)||!(reserve>0)||!Number.isFinite(free))return [];
+ const results=[];
+ const reports=[['reality',project?.deepStages?.reality?.report],['optimization',project?.deepStages?.optimization?.report]];
+ for(const [stage,report] of reports){
+  if(!report)continue;
+  const stack=[{value:report,path:stage}],checked=[];
+  while(stack.length&&checked.length<250){
+   const {value,path}=stack.pop();
+   if(typeof value==='string'){checked.push({value,path});continue;}
+   if(Array.isArray(value))value.forEach((v,i)=>stack.push({value:v,path:path+'.'+i}));
+   else if(value&&typeof value==='object')for(const [k,v] of Object.entries(value))stack.push({value:v,path:path+'.'+k});
+  }
+  for(const {value,path} of checked){
+   if(!/(?:requires?|needed|capital|funding|requirement|wymaga|potrzeb)/i.test(value)||!/(?:available|dost[eę]pn|versus|vs\.?|compared)/i.test(value))continue;
+   const figures=[...value.matchAll(/(?:USD\s*|\$\s*)(\d{1,3}(?:[, ]\d{3})*(?:\.\d{1,2})?)/g)]
+    .map(x=>Number(x[1].replace(/[, ]/g,''))).filter(Number.isFinite);
+   const includesFullRequirement=Object.values(guard.scenarios||{}).some(s=>Number.isFinite(Number(s.requiredTotalCapital))&&figures.some(v=>Math.abs(v-Number(s.requiredTotalCapital))<1));
+   if(includesFullRequirement&&figures.some(v=>Math.abs(v-free)<1)&&!figures.some(v=>Math.abs(v-budget)<1))
+    results.push(issue('B_RESERVE_DOUBLE_COUNTED_IN_COMPARISON','blocking',path,'The calculation compares capital including the protected reserve against funds excluding that same reserve. Use one consistent basis: full requirement vs total budget OR excluding-reserve requirement vs available funds.'));
+  }
+ }
+ return results.slice(0,8);
+}
 export function auditFinalQuality(project){
  const semanticIssues=auditFinanceSemantics(project?.financialPlanning?.plan||project?.finance?.plan||{}).map(e=>issue(e.code,'blocking',e.path,'Financial calculation is inconsistent with its underlying revenue, cost or cash-flow rows.'));
  const realityIssues=project?.deepStages?.reality?.report?auditRealityFinancialClaims(project.deepStages.reality.report,project?.financialPlanning?.plan||project?.finance).map(e=>issue(e.code,'blocking',e.path,'Reality Check contains an unvalidated or mislabeled financial claim.')):[];
- const issues=[...semanticIssues,...realityIssues,...auditHardClientConstraints(project),...auditFinanceArithmetic(project),...auditScenarioCapacity(project),...auditLaunchOrder(project),...auditConditionalMarketing(project),...auditMarketingCalendar(project),...auditFinancialCoverage(project),...auditDeclaredResources(project),...auditReliability(project),...auditBurlingtonFinal(project)];
+ const issues=[...semanticIssues,...realityIssues,...auditHardClientConstraints(project),...auditFinanceArithmetic(project),...auditScenarioCapacity(project),...auditLaunchOrder(project),...auditConditionalMarketing(project),...auditMarketingCalendar(project),...auditFinancialCoverage(project),...auditFundingComparisonBasis(project),...auditDeclaredResources(project),...auditReliability(project),...auditBurlingtonFinal(project)];
  return {issues,blocking:issues.filter(x=>x.severity==='blocking').length,warnings:issues.filter(x=>x.severity==='warning').length};
 }

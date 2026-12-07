@@ -2875,6 +2875,13 @@ function fpMakePlan(report){if(!report.currency||report.currency!==projectCurren
    if(service.serviceMinutes!==null&&service.serviceMinutes!==undefined&&Number(stream.serviceMinutes)!==Number(service.serviceMinutes))throw Error('Confirmed service duration differs in calculator: '+service.name);
   }
  }
+ // Previously approved single-service details are independent of AI-generated
+ // assumptions; repair old saved plans before deterministically recomputing.
+ if(!Array.isArray(base.streams)||base.streams.length<=1){
+  const one=globalThis.DLCapacity?.singleServiceFromAnswers(data.answers,projectCurrency());
+  if(one){base.price=one.price;base.serviceMinutes=one.serviceMinutes;
+   base.confirmedSingleService={...one};}
+ }
  const confirmed=globalThis.DLCapacity?.resolveConfirmedCapacity([base.confirmedCapacity,data.operationalCapacity,getModel()?.capacity],data.answers,Object.fromEntries((data.questions||[]).map(q=>[q.id,q.prompt])))||null;
  if(confirmed)base.confirmedCapacity=confirmed;
  const scenarios={};for(const key of Object.keys(fpScenarios))scenarios[key]=fpCompute(base,key,report.scenarioFactors[key]);
@@ -3318,11 +3325,12 @@ function fpReconcileCapacityBeforeReality(){
  const cap=globalThis.DLCapacity?.resolveConfirmedCapacity(
   [plan.base.confirmedCapacity,data.operationalCapacity,getModel()?.capacity],
   data.answers,Object.fromEntries((data.questions||[]).map(q=>[q.id,q.prompt])));
- if(!cap||(!cap.minutesPerWeek&&!cap.minutesPerMonth&&!cap.unitsPerMonth))return false;
+ const single=globalThis.DLCapacity?.singleServiceFromAnswers(data.answers,projectCurrency());
+ if((!cap||(!cap.minutesPerWeek&&!cap.minutesPerMonth&&!cap.unitsPerMonth))&&!single)return false;
  const before=JSON.stringify(Object.fromEntries(Object.entries(plan.scenarios).map(([k,v])=>[k,(v.monthly||[]).map(x=>[x.units,x.revenue,x.variable,x.capacity?.usedMinutes,x.capacity?.availableMinutesPerWeek])])));
- const updated=fpMakePlan({...plan,base:{...plan.base,confirmedCapacity:cap}});
+ const updated=fpMakePlan({...plan,base:{...plan.base,...(cap?{confirmedCapacity:cap}:{})}});
  const after=JSON.stringify(Object.fromEntries(Object.entries(updated.scenarios).map(([k,v])=>[k,(v.monthly||[]).map(x=>[x.units,x.revenue,x.variable,x.capacity?.usedMinutes,x.capacity?.availableMinutesPerWeek])])));
- if(before===after&&JSON.stringify(plan.base.confirmedCapacity)===JSON.stringify(cap))return false;
+ if(before===after&&JSON.stringify(plan.base.confirmedCapacity)===JSON.stringify(cap)&&Number(plan.base.serviceMinutes||0)===Number(updated.base.serviceMinutes||0)&&Number(plan.base.price||0)===Number(updated.base.price||0))return false;
  const changedTotals=before!==after;
  f.plan={...updated,capacityReconciliation:{version:1,source:'customer_confirmed',fourWeekMonth:true,recalculated:true,changedTotals,at:new Date().toISOString()}};
  // A deterministic recalculation is not a new AI generation. Keep the saved
@@ -3337,7 +3345,7 @@ function deepContext(){const f=getFinance().plan||{},base=f.base||{},out=f.scena
   offer:{name:getProduct().draft?.name,description:getProduct().draft?.description,delivery:getProduct().draft?.delivery},
   brand:{name:bdConfirmedBrandName(),tagline:bdCurrentTagline()},
   marketing:{scheduleReason:getMarketing().plan?.scheduleReason,slots:(getMarketing().plan?.slots||[]).map(x=>({day:x.day,channel:x.channel,topic:x.topic})),setup:getMarketing().plan?.setup},
-  finance:{currency:f.currency||projectCurrency(),budgetMode:budgetParts(getAnswer('starting_budget'))?.mode||'known',budgetAmount:budgetParts(getAnswer('starting_budget'))?.amount??null,cashReserve:base.cashReserve??0,protectedReserve:base.confirmedProtectedReserve||null,financialGuard:f.financialGuard||null,firstSaleWeek:base.firstSaleWeek??null,unit:base.unit,streams:base.streams||null,seasonality:base.seasonality||null,inventory:base.inventory||null,price:base.price,unitCost:base.unitCost,initialUnits:base.initialUnits,growth:base.growth,breakEvenUnits:Number(base.price)>Number(base.unitCost)?Math.ceil((base.fixed||[]).reduce((t,row)=>t+Number(row?.[1]||0),0)/(Number(base.price)-Number(base.unitCost))):null,capacityPerMonth:base.confirmedCapacity?.unitsPerMonth||null,confirmedCapacity:base.confirmedCapacity||null,
+  finance:{currency:f.currency||projectCurrency(),budgetMode:budgetParts(getAnswer('starting_budget'))?.mode||'known',budgetAmount:budgetParts(getAnswer('starting_budget'))?.amount??null,cashReserve:base.cashReserve??0,protectedReserve:base.confirmedProtectedReserve||null,financialGuard:f.financialGuard||null,firstSaleWeek:base.firstSaleWeek??null,unit:base.unit,serviceMinutes:base.serviceMinutes??null,streams:base.streams||null,seasonality:base.seasonality||null,inventory:base.inventory||null,price:base.price,unitCost:base.unitCost,initialUnits:base.initialUnits,growth:base.growth,breakEvenUnits:Number(base.price)>Number(base.unitCost)?Math.ceil((base.fixed||[]).reduce((t,row)=>t+Number(row?.[1]||0),0)/(Number(base.price)-Number(base.unitCost))):null,capacityPerMonth:base.confirmedCapacity?.unitsPerMonth||null,confirmedCapacity:base.confirmedCapacity||null,
   capacityEvidence:Object.fromEntries(Object.entries(out).map(([key,v])=>[key,{maxUnits:Math.max(...(v.monthly||[]).map(x=>x.units),0),demandFactors:{quantity:f.scenarioFactors?.[key]?.quantity??null,growth:f.scenarioFactors?.[key]?.growth??null},months:(v.monthly||[]).map(x=>({month:x.month,units:x.units,requestedUnits:x.capacity?.requestedUnits??x.units,limited:x.capacity?.limited??false,streams:(x.streams||[]).map(t=>({name:t.name,units:t.units})),usedMinutes:x.capacity?.usedMinutes??null,availableMinutes:x.capacity?.availableMinutes??null,availableMinutesPerWeek:x.capacity?.availableMinutesPerWeek??null,weeklySchedule:x.capacity?.weeklySchedule?.map(y=>({week:y.week,usedMinutes:y.usedMinutes}))||null}))}])),
   firstSaleMonth:(Number(base.monthsBeforeFirstSale)||0)+1,financialTerms:{revenue:'Sales before expenses',operating:'Revenue minus variable and fixed operating costs',cashFlow:'Revenue minus cash expenses in the period',cumulative:'Cash balance after startup and monthly flows'},startup:base.startup,fixed:base.fixed,scenarios:Object.fromEntries(Object.entries(out).map(([k,v])=>[k,{operating:v.operating,revenue:v.revenue,variable:v.variable,cashFlow:v.cashFlow,cumulative:v.cumulative,minimumCapital:v.minimumCapital,preSaleCapital:v.preSaleCapital,maximumUnits:Math.max(...(v.monthly||[]).map(q=>q.units),0)}])),assumptions:f.assumptions,checks:f.checks,monthly:(out.realistic?.monthly||[]).map(x=>({month:x.month,units:x.units,revenue:x.revenue,variable:x.variable,fixed:x.fixed,operating:x.operating,cashFlow:x.cashFlow,cumulative:x.cumulative}))},
   launch:{phases:getLaunch().plan?.phases,weeks:(getLaunch().plan?.weeks||[]).map(x=>({week:x.week,title:x.title,tasks:x.tasks,deliverable:x.deliverable})),risks:getLaunch().plan?.risks},
