@@ -14,6 +14,8 @@ import {marketingContext,queryMarketingGemini} from './marketing_ai.mjs';
 import {financeContext,queryFinanceGemini} from './finance_ai.mjs';
 import {launchContext,queryLaunchGemini} from './launch_ai.mjs';
 import crypto from 'node:crypto';
+import {AsyncLocalStorage} from 'node:async_hooks';
+import {AiLoopGuard,guardedStageRoute} from './ai_loop_guard.mjs';
 import {generateDirectPDF} from './report_pdf.mjs';
 import {compareStage,chooseWinner,geminiGeneric} from './comparative_ai.mjs';
 import {routeJudge} from './judge_router.mjs';
@@ -43,6 +45,21 @@ const accessCode=process.env.DROP_LAB_ACCESS_CODE||'';
 const directPdfEnabled=process.env.DROP_LAB_DIRECT_PDF!=='0';
 const hourlyRateLimit=Math.max(5,Math.min(100,Number(process.env.DROP_LAB_REQUESTS_PER_HOUR||24)));
 const requestsPerIp=new Map();
+const aiRequestScope=new AsyncLocalStorage();
+// A single execution path is bounded. An already paid project remains saved
+// and can be resumed under a distinct repair method after diagnosis.
+const maxCallsPerExecution=Math.min(90,Math.max(12,Number(process.env.DROP_LAB_AI_MAX_CALLS_PER_EXECUTION||60)));
+const maxExecutionMs=Math.min(30*60_000,Math.max(3*60_000,Number(process.env.DROP_LAB_AI_MAX_EXECUTION_MS||12*60_000)));
+async function *requestChunks(req){
+ if(req._dropLabBufferedBody!==undefined){yield req._dropLabBufferedBody;return;}
+ for await(const part of req)yield part;
+}
+async function bufferRequest(req,max=1_000_000){
+ const chunks=[];let total=0;
+ for await(const chunk of req){total+=chunk.length;if(total>max)throw Error('AI_GUARD_PAYLOAD_TOO_LARGE');chunks.push(chunk);}
+ return Buffer.concat(chunks);
+}
+
 function clientRateKey(req){return String(req.headers['x-forwarded-for']||req.socket.remoteAddress||'unknown').split(',')[0].trim().slice(0,90);}
 function secureMatch(a,b){const x=crypto.createHash('sha256').update(String(a)).digest();const y=crypto.createHash('sha256').update(String(b)).digest();return crypto.timingSafeEqual(x,y);}
 function sameOrigin(req){
@@ -82,10 +99,11 @@ let tavilySearches=0;
 let calls=0;
 const resilientGeminiFetch=makeResilientGeminiFetch({
   fallbackModel,
-  onExtraAttempt:()=>{if(calls>=limit)return false;calls++;return true;},
+  onExtraAttempt:()=>reserveAiCall(),
   onEvent:e=>{if(e.type!=='rate_limit')console.warn('[DROP LAB Gemini]',e.type,e.model,'status='+e.status);}
 });
 const platform=new DropLabPlatform();
+const aiLoopGuard=new AiLoopGuard({rpc:(name,body)=>platform.rpc(name,body)});
 const secondaryModel=process.env.GEMINI_SECONDARY_MODEL||model;
 const judgeModel=process.env.GEMINI_JUDGE_MODEL||model;
 const openRouterKey=process.env.OPENROUTER_API_KEY||'';
@@ -101,7 +119,18 @@ const judgeGeminiFallback=process.env.DROP_LAB_JUDGE_GEMINI_FALLBACK==='1';
 const maxJudgeCorrections=Math.min(2,Math.max(0,Number(process.env.DROP_LAB_JUDGE_CORRECTIONS??2)||0));
 const strictJudgeEnabled=true; // every live stage requires an independent judge approval
 const judgeReady=judgeProvider==='mistral'?(!!mistralApiKey||(judgeGeminiFallback&&!!key)):!!key;
-function reserveAiCall(){if(calls>=limit)return false;calls++;return true;}
+function reserveAiCall(){
+ const scope=aiRequestScope.getStore();
+ if(scope){
+  if(Date.now()-scope.start>maxExecutionMs||scope.calls>=maxCallsPerExecution){
+   console.warn('[DROP LAB AI GUARD] execution budget reached stage='+scope.stage+' calls='+scope.calls);
+   return false;
+  }
+  scope.calls++;
+ }
+ if(!platform.enabled&&calls>=limit)return false;
+ calls++;return true;
+}
 const compare=(stage,context)=>compareStage({stage,context,apiKey:key,primaryModel:model,secondaryModel,openRouterKey,openRouterModel,judgeModel,judgeProvider,mistralApiKey,mistralJudgeModel,judgeGeminiFallback,maxJudgeCorrections,reserve:reserveAiCall,fetchFn:resilientGeminiFetch});
 
 /** v5.26.7: independent judge for discovery and stages 02–05. Already-supervised
@@ -152,7 +181,24 @@ function streamPreparedPDF(req,res,token){
 }
 
 
-function json(res,status,payload){if(status===429){const reason=/ostatniej godzinie|zbyt wiele zapytań/i.test(String(payload?.error||''))?'app-hourly-limit':'app-ai-call-budget';console.warn('[DROP LAB local 429] provider=drop-lab source='+reason+' action=blocked-before-upstream');}const data=JSON.stringify(payload);res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});res.end(data);}
+function json(res,status,payload){
+ // Commit the fenced stage result to Supabase BEFORE telling the browser it
+ // succeeded. A stale worker never gets to deliver an approved output.
+ if(res._dropLabAiLease&&!res._dropLabAiFinished){
+  res._dropLabAiFinished=true;res._dropLabAiResponse={status,payload};
+  res._dropLabStopHeartbeat?.();
+  return aiLoopGuard.finish(res._dropLabAiLease,{status,payload}).then(result=>{
+   if(status>=200&&status<300&&result?.state!=='complete')
+    return json(res,503,{error:'Nie udało się potwierdzić trwałego zapisu etapu. Projekt pozostaje zapisany.',code:'AI_GUARD_STALE_COMPLETION'});
+   if(result?.state==='diagnostics')
+    return json(res,423,{error:'Wykryto powtarzającą się awarię tego etapu. Postęp jest zachowany; wymagane sprawdzenie przez administratora.',code:'AI_REQUIRES_DIAGNOSTICS'});
+   return json(res,status,payload);
+  }).catch(error=>{
+   console.error('[DROP LAB AI GUARD] failed to persist stage response route='+res._dropLabAiLease.route+' errorCode='+String(error?.status||error?.code||'DB_ERROR'));
+   return json(res,503,{error:'Nie można potwierdzić zapisu etapu. Projekt pozostaje zapisany; spróbuj po przywróceniu usługi.',code:'AI_GUARD_DB_UNAVAILABLE'});
+  });
+ }
+ if(status===429){const reason=/ostatniej godzinie|zbyt wiele zapytań/i.test(String(payload?.error||''))?'app-hourly-limit':'app-ai-call-budget';console.warn('[DROP LAB local 429] provider=drop-lab source='+reason+' action=blocked-before-upstream');}const data=JSON.stringify(payload);res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});res.end(data);}
 function parseJsonResponse(text){
   const clean=String(text||'').trim().replace(/^```(?:json)?\s*/i,'').replace(/\s*```$/,'');
   try{return JSON.parse(clean);}catch{const start=clean.indexOf('{'),end=clean.lastIndexOf('}');if(start>=0&&end>start)return JSON.parse(clean.slice(start,end+1));throw Error('Model nie zwrócił prawidłowego JSON.');}
@@ -174,7 +220,8 @@ export async function queryGemini(context,{apiKey=key,modelName=model,fetchFn=fe
     return {raw:parseJsonResponse(text),usage:{inputTokens:body.usageMetadata?.promptTokenCount||0,outputTokens:body.usageMetadata?.candidatesTokenCount||0}};
   }finally{clearTimeout(timer);}
 }
-const server=http.createServer(async(req,res)=>{
+async function handleRequest(req,res){
+  let aiLease=null,stopHeartbeat=null;
   try{
     const url=new URL(req.url,`http://${host}:${port}`);
     if(req.method==='GET'&&url.pathname==='/health')return json(res,200,{ok:true});
@@ -191,11 +238,11 @@ const server=http.createServer(async(req,res)=>{
 
     // Public platform: every paid AI request must belong to an authenticated user
     // and to a project that has already consumed its creation credit.
-    let savedProjectSnapshot=null;
+    let savedProjectSnapshot=null,paidOwner=null;
     if(platform.enabled&&req.method==='POST'&&url.pathname.startsWith('/api/')&&url.pathname!=='/api/status'){
       const owner=await platform.authorizePaid(req,res);
       if(!owner)return;
-      savedProjectSnapshot=owner.project?.snapshot||null;
+      savedProjectSnapshot=owner.project?.snapshot||null;paidOwner=owner;
       if(url.pathname!=='/api/report/pdf'){
       const rateKey='account:'+owner.user.id, now=Date.now();
       const recent=(requestsPerIp.get(rateKey)||[]).filter(t=>now-t<3600000);
@@ -204,21 +251,49 @@ const server=http.createServer(async(req,res)=>{
       }
     }
     if(req.method==='POST'&&url.pathname.startsWith('/api/')&&req.headers.origin&&!sameOrigin(req))return json(res,403,{error:'Zapytanie z innej strony zostało odrzucone.'});
+    // v5.26.29: one active generation per paid project/stage, across Render
+    // restarts and multiple instances. A lost HTTP response can reuse the
+    // cached accepted response instead of charging the model twice.
+    if(paidOwner&&guardedStageRoute(url.pathname)){
+      let bodyBytes;
+      try{bodyBytes=await bufferRequest(req);}
+      catch{return json(res,413,{error:'Żądanie generowania przekracza bezpieczny rozmiar.'});}
+      req._dropLabBufferedBody=bodyBytes;
+      let acquire;
+      try{acquire=await aiLoopGuard.acquire({userId:paidOwner.user.id,projectId:paidOwner.project.id,
+       route:url.pathname,revision:paidOwner.project.revision,body:bodyBytes});}
+      catch(error){
+       console.error('[DROP LAB AI GUARD] Supabase migration/RPC unavailable route='+url.pathname+' errorCode='+String(error?.status||error?.code||'DB_ERROR'));
+       return json(res,503,{error:'Zabezpieczenie generowania jest niedostępne. Projekt jest zapisany; skontaktuj się z administratorem.',code:'AI_GUARD_UNAVAILABLE'});
+      }
+      if(acquire.state==='cached')return json(res,acquire.httpStatus||200,acquire.response);
+      if(acquire.state!=='acquired'){
+       const cooldown=Number(acquire.retryAfterSeconds)||0;
+       const isDiag=acquire.state==='diagnostics';
+       return json(res,isDiag?423:409,{code:isDiag?'AI_REQUIRES_DIAGNOSTICS':'AI_JOB_PENDING',
+        error:isDiag?'Powtarzający się problem wymaga diagnostyki. Projekt i opłacony kredyt pozostają zachowane.':'Generowanie tego etapu trwa lub oczekuje na bezpieczne ponowienie.',
+        retryAfterSeconds:cooldown,stage:guardedStageRoute(url.pathname)});
+      }
+      aiLease=acquire.lease;res._dropLabAiLease=aiLease;
+      stopHeartbeat=aiLoopGuard.heartbeat(aiLease);res._dropLabStopHeartbeat=stopHeartbeat;
+      const scope=aiRequestScope.getStore();if(scope)scope.stage=guardedStageRoute(url.pathname);
+    }
+
     // Read-only, deterministic project audit. Does not launch AI or modify the snapshot.
     if(req.method==='POST'&&url.pathname==='/api/integrity/audit'){
-      let body='';for await(const chunk of req){body+=chunk.toString('utf8');if(body.length>12_000_000)return json(res,413,{error:'Projekt jest za duży.'});}
+      let body='';for await(const chunk of requestChunks(req)){body+=chunk.toString('utf8');if(body.length>12_000_000)return json(res,413,{error:'Projekt jest za duży.'});}
       let project;try{project=JSON.parse(body)?.project;if(!project||typeof project!=='object'||Array.isArray(project))throw Error();}
       catch{return json(res,400,{error:'Nieprawidłowe dane projektu.'});}
       return json(res,200,auditCompletedProject(project));
     }
     if(req.method==='GET'&&url.pathname==='/api/status')
-      return json(res,200,{provider,active:provider==='gemini'&&!!key,model:provider==='gemini'?model:null,remainingCalls:Math.max(0,limit-calls),marketSearchEnabled:marketSearch,marketSearchProvider:marketSearch?marketSearchProvider:null,tavilySearchesRemaining:Math.max(0,tavilyLimit-tavilySearches),comparativeAI:true,judgeEveryStage:strictJudgeEnabled,judgeProvider,judgeConfigured:judgeReady,judgeModel:judgeProvider==='mistral'?mistralJudgeModel:judgeModel,judgeGeminiFallback,judgeCorrections:maxJudgeCorrections,secondaryProvider:openRouterKey&&openRouterModel?'openrouter':'gemini',imagesEnabled,imageProvider:null,localOnly:!publicMode,directPdfEnabled,onlineTest:publicMode});
+      return json(res,200,{provider,active:provider==='gemini'&&!!key,model:provider==='gemini'?model:null,remainingCalls:platform.enabled?null:Math.max(0,limit-calls),marketSearchEnabled:marketSearch,marketSearchProvider:marketSearch?marketSearchProvider:null,tavilySearchesRemaining:Math.max(0,tavilyLimit-tavilySearches),comparativeAI:true,judgeEveryStage:strictJudgeEnabled,judgeProvider,judgeConfigured:judgeReady,judgeModel:judgeProvider==='mistral'?mistralJudgeModel:judgeModel,judgeGeminiFallback,judgeCorrections:maxJudgeCorrections,secondaryProvider:openRouterKey&&openRouterModel?'openrouter':'gemini',imagesEnabled,imageProvider:null,localOnly:!publicMode,directPdfEnabled,onlineTest:publicMode});
     if(req.method==='POST'&&url.pathname==='/api/report/pdf'){
       if(!directPdfEnabled)return json(res,503,{error:'Bezpośredni eksport PDF jest wyłączony na tym hostingu. Użyj Podglądu A4 i zapisu PDF w przeglądarce.'});
       const origin=req.headers.origin;
       if(origin&&!sameOrigin(req))return json(res,403,{error:'Nieprawidłowe pochodzenie zapytania.'});
       let body='';
-      for await(const chunk of req){body+=chunk.toString('utf8');if(body.length>13_000_000)return json(res,413,{error:'Projekt jest za duży do eksportu PDF.'});}
+      for await(const chunk of requestChunks(req)){body+=chunk.toString('utf8');if(body.length>13_000_000)return json(res,413,{error:'Projekt jest za duży do eksportu PDF.'});}
       let project;
       try{project=JSON.parse(body)?.project;if(!project||typeof project!=='object'||Array.isArray(project))throw Error('Brak projektu.');}
       catch{return json(res,400,{error:'Nieprawidłowe dane raportu PDF.'});}
@@ -243,38 +318,38 @@ const server=http.createServer(async(req,res)=>{
       const stage=url.pathname.slice('/api/deep/'.length);
       if(!['reality','optimization','guide'].includes(stage))return json(res,404,{error:'Nieznany etap.'});
       if(provider!=='gemini'||!key)return json(res,503,{error:'Do audytu potrzebny jest aktywny model AI.'});
-      if(calls>=limit)return json(res,429,{error:'Limit zapytań AI. Ukończone etapy pozostają zapisane.'});
-      let body='';for await(const chunk of req){body+=chunk.toString('utf8');if(body.length>400000)return json(res,413,{error:'Projekt zbyt duży.'});}
+      if(!platform.enabled&&calls>=limit)return json(res,429,{error:'Limit zapytań AI. Ukończone etapy pozostają zapisane.'});
+      let body='';for await(const chunk of requestChunks(req)){body+=chunk.toString('utf8');if(body.length>400000)return json(res,413,{error:'Projekt zbyt duży.'});}
       let context;try{context=JSON.parse(body)?.project;if(!context||typeof context!=='object'||Array.isArray(context))throw Error('Nieprawidłowy projekt.');}catch(e){return json(res,400,{error:String(e.message||e)});}
       try{return json(res,200,{...await compare(stage,withProjectMemory(context,savedProjectSnapshot,stage)),model});}
       catch(e){const id=logStageFailure(stage,e);return json(res,502,{error:'Błąd analizy: '+String(e.message||e).slice(0,450),diagnosticId:id});}
     }
     if(req.method==='POST'&&url.pathname==='/api/launch/generate'){
       if(provider!=='gemini'||!key)return json(res,503,{error:'Brak aktywnego Gemini. W trybie demo plan uruchomienia jest przykładowy.'});
-      if(calls>=limit)return json(res,429,{error:'Osiągnięto lokalny limit wywołań AI. Dane z poprzednich etapów są bezpieczne.'});
+      if(!platform.enabled&&calls>=limit)return json(res,429,{error:'Osiągnięto lokalny limit wywołań AI. Dane z poprzednich etapów są bezpieczne.'});
       const origin=req.headers.origin;
       if(origin&&!sameOrigin(req))return json(res,403,{error:'Nieprawidłowe pochodzenie zapytania.'});
-      let body='';for await(const chunk of req){body+=chunk.toString('utf8');if(body.length>150000)return json(res,413,{error:'Projekt jest za duży.'});}
+      let body='';for await(const chunk of requestChunks(req)){body+=chunk.toString('utf8');if(body.length>150000)return json(res,413,{error:'Projekt jest za duży.'});}
       let context;try{context=withProjectMemory(withFactLedger((input=>({...launchContext(input),language:normalizeProjectLanguage(input.language)}))(JSON.parse(body))),savedProjectSnapshot,'launch');}catch(e){return json(res,400,{error:String(e.message||e).slice(0,230)});}
       try{return json(res,200,{...await compare('launch',context),model});}
       catch(e){const id=logStageFailure('launch',e);return json(res,502,{error:'Nie udało się przygotować planu uruchomienia: '+String(e.message||e).slice(0,260),diagnosticId:id});}
     }
     if(req.method==='POST'&&url.pathname==='/api/finance/generate'){
       if(provider!=='gemini'||!key)return json(res,503,{error:'Brak aktywnego Gemini. W trybie demo finanse są tylko przykładową symulacją.'});
-      if(calls>=limit)return json(res,429,{error:'Osiągnięto lokalny limit wywołań AI. Wcześniejsze wyniki pozostają zapisane.'});
+      if(!platform.enabled&&calls>=limit)return json(res,429,{error:'Osiągnięto lokalny limit wywołań AI. Wcześniejsze wyniki pozostają zapisane.'});
       const origin=req.headers.origin;
       if(origin&&!sameOrigin(req))return json(res,403,{error:'Nieprawidłowe pochodzenie zapytania.'});
-      let body='';for await(const chunk of req){body+=chunk.toString('utf8');if(body.length>120000)return json(res,413,{error:'Projekt jest za duży.'});}
+      let body='';for await(const chunk of requestChunks(req)){body+=chunk.toString('utf8');if(body.length>120000)return json(res,413,{error:'Projekt jest za duży.'});}
       let context;try{context=withProjectMemory(withFactLedger((input=>({...financeContext(input),language:normalizeProjectLanguage(input.language)}))(JSON.parse(body))),savedProjectSnapshot,'finance');}catch(e){return json(res,400,{error:String(e.message||e).slice(0,230)});}
       try{return json(res,200,{...await compare('finance',context),model});}
       catch(e){const id=logStageFailure('finance',e);return json(res,502,{error:'Nie udało się przygotować założeń finansowych: '+String(e.message||e).slice(0,280),diagnosticId:id});}
     }
     if(req.method==='POST'&&url.pathname==='/api/marketing/generate'){
       if(provider!=='gemini'||!key)return json(res,503,{error:'Brak aktywnego Gemini. W trybie demo dostępny jest przykładowy marketing.'});
-      if(calls>=limit)return json(res,429,{error:'Osiągnięto lokalny limit wywołań AI. Dotychczasowy plan pozostaje zapisany.'});
+      if(!platform.enabled&&calls>=limit)return json(res,429,{error:'Osiągnięto lokalny limit wywołań AI. Dotychczasowy plan pozostaje zapisany.'});
       const origin=req.headers.origin;
       if(origin&&!sameOrigin(req))return json(res,403,{error:'Nieprawidłowe pochodzenie zapytania.'});
-      let body='';for await(const chunk of req){body+=chunk.toString('utf8');if(body.length>120000)return json(res,413,{error:'Projekt jest za duży.'});}
+      let body='';for await(const chunk of requestChunks(req)){body+=chunk.toString('utf8');if(body.length>120000)return json(res,413,{error:'Projekt jest za duży.'});}
       let context;
       try{context=withProjectMemory(withFactLedger((input=>({...marketingContext(input),language:normalizeProjectLanguage(input.language)}))(JSON.parse(body))),savedProjectSnapshot,'marketing');}catch(e){return json(res,400,{error:String(e.message||e).slice(0,240)});}
       try{return json(res,200,{...await compare('marketing',context),model});}
@@ -282,8 +357,8 @@ const server=http.createServer(async(req,res)=>{
     }
     if(req.method==='POST'&&url.pathname==='/api/brand/generate'){
       if(provider!=='gemini'||!key)return json(res,503,{error:'DROP LAB działa w trybie demonstracyjnym. Włącz AI w pliku .env.'});
-      if(calls>=limit)return json(res,429,{error:'Osiągnięto lokalny limit wywołań AI. Twoja poprzednia identyfikacja pozostaje zapisana.'});
-      let body='';for await(const chunk of req){body+=chunk.toString('utf8');if(body.length>120000)return json(res,413,{error:'Projekt jest za duży.'});}
+      if(!platform.enabled&&calls>=limit)return json(res,429,{error:'Osiągnięto lokalny limit wywołań AI. Twoja poprzednia identyfikacja pozostaje zapisana.'});
+      let body='';for await(const chunk of requestChunks(req)){body+=chunk.toString('utf8');if(body.length>120000)return json(res,413,{error:'Projekt jest za duży.'});}
       let context;
       try{context=withProjectMemory(withFactLedger((input=>({...brandContext(input),language:normalizeProjectLanguage(input.language)}))(JSON.parse(body))),savedProjectSnapshot,'brand');}catch(e){return json(res,400,{error:String(e.message||e).slice(0,240)});}
       try{const result=await earlyStage('brand',context,ctx=>queryBrandGemini(ctx,{apiKey:key,modelName:model,fetchFn:resilientGeminiFetch}));
@@ -292,9 +367,9 @@ const server=http.createServer(async(req,res)=>{
     }
     if(req.method==='POST'&&url.pathname==='/api/product/generate'){
       if(provider!=='gemini'||!key)return json(res,503,{error:'DROP LAB działa w trybie demonstracyjnym. Włącz Gemini w pliku .env, żeby opracować ofertę.'});
-      if(calls>=limit)return json(res,429,{error:'Osiągnięto lokalny limit wywołań AI. Żadne dotychczasowe dane nie zostały utracone.'});
+      if(!platform.enabled&&calls>=limit)return json(res,429,{error:'Osiągnięto lokalny limit wywołań AI. Żadne dotychczasowe dane nie zostały utracone.'});
       let body='';
-      for await(const chunk of req){body+=chunk.toString('utf8');if(body.length>120000)return json(res,413,{error:'Projekt jest za duży.'});}
+      for await(const chunk of requestChunks(req)){body+=chunk.toString('utf8');if(body.length>120000)return json(res,413,{error:'Projekt jest za duży.'});}
       let input,context;
       try{input=JSON.parse(body);context=withProjectMemory(withFactLedger({...productContext(input),language:normalizeProjectLanguage(input.language)}),savedProjectSnapshot,'product');}catch(e){return json(res,400,{error:String(e?.message||e).slice(0,220)});}
       try{
@@ -304,9 +379,9 @@ const server=http.createServer(async(req,res)=>{
     }
     if(req.method==='POST'&&url.pathname==='/api/model/generate'){
       if(provider!=='gemini'||!key)return json(res,503,{error:'Tryb prawdziwego AI nie jest włączony. W wersji DEMO dostępne są tylko przykładowe modele.'});
-      if(calls>=limit)return json(res,429,{error:'Osiągnięto lokalny limit wywołań AI. Poprzednia propozycja pozostaje zapisana.'});
+      if(!platform.enabled&&calls>=limit)return json(res,429,{error:'Osiągnięto lokalny limit wywołań AI. Poprzednia propozycja pozostaje zapisana.'});
       let body='';
-      for await(const chunk of req){body+=chunk.toString('utf8');if(body.length>120000)return json(res,413,{error:'Projekt jest za duży.'});}
+      for await(const chunk of requestChunks(req)){body+=chunk.toString('utf8');if(body.length>120000)return json(res,413,{error:'Projekt jest za duży.'});}
       let input,context;
       try{input=JSON.parse(body);context=withProjectMemory(withFactLedger({...modelContext(input),language:normalizeProjectLanguage(input.language)}),savedProjectSnapshot,'model');}catch(e){return json(res,400,{error:String(e.message||e).slice(0,220)});}
       try{
@@ -316,9 +391,9 @@ const server=http.createServer(async(req,res)=>{
     }
     if(req.method==='POST'&&url.pathname==='/api/market/analyze'){
       if(provider!=='gemini'||!key)return json(res,503,{error:'Brak aktywnej integracji AI. Sprawdź konfigurację w pliku .env. Bez klucza dostępne jest tylko demo.'});
-      if(calls>=limit)return json(res,429,{error:'Osiągnięto lokalny limit wywołań AI. Uruchom ponownie serwer lub zmień limit świadomie.'});
+      if(!platform.enabled&&calls>=limit)return json(res,429,{error:'Osiągnięto lokalny limit wywołań AI. Uruchom ponownie serwer lub zmień limit świadomie.'});
       let body='';
-      for await(const chunk of req){body+=chunk.toString('utf8');if(body.length>120000)return json(res,413,{error:'Przesłany projekt jest za duży.'});}
+      for await(const chunk of requestChunks(req)){body+=chunk.toString('utf8');if(body.length>120000)return json(res,413,{error:'Przesłany projekt jest za duży.'});}
       let input;
       try{input=JSON.parse(body);}catch{return json(res,400,{error:'Nieprawidłowy JSON projektu.'});}
       let context;
@@ -344,9 +419,9 @@ const server=http.createServer(async(req,res)=>{
       }
     }
     if(req.method==='POST'&&url.pathname==='/api/idea/next'){
-      if(calls>=limit)return json(res,429,{error:'Osiągnięto lokalny limit wywołań AI. Zwiększ go świadomie w pliku .env.'});
+      if(!platform.enabled&&calls>=limit)return json(res,429,{error:'Osiągnięto lokalny limit wywołań AI. Zwiększ go świadomie w pliku .env.'});
       let body='';
-      for await(const chunk of req){body+=chunk.toString('utf8');if(body.length>120000)return json(res,413,{error:'Projekt jest za duży.'});}
+      for await(const chunk of requestChunks(req)){body+=chunk.toString('utf8');if(body.length>120000)return json(res,413,{error:'Projekt jest za duży.'});}
       let project;
       try{project=JSON.parse(body).project;}catch{return json(res,400,{error:'Nieprawidłowy JSON projektu.'});}
       let context;
@@ -367,7 +442,7 @@ const server=http.createServer(async(req,res)=>{
       // maksymalnie jedno ponowienie ze wskazówką naprawczą. Każda próba liczy się do lokalnego limitu.
       let error=null,repairFeedback='',totalUsage={inputTokens:0,outputTokens:0};
       for(let attempt=0;attempt<2;attempt++){
-        if(calls>=limit)return json(res,429,{error:'Osiągnięto lokalny limit wywołań AI. Wcześniejsze odpowiedzi pozostają zapisane.'});
+        if(!platform.enabled&&calls>=limit)return json(res,429,{error:'Osiągnięto lokalny limit wywołań AI. Wcześniejsze odpowiedzi pozostają zapisane.'});
         calls++;
         try{
           const response=provider==='gemini'?await queryGemini(context,{repairFeedback,fetchFn:resilientGeminiFetch}):{raw:mockResponse(context),usage:{inputTokens:0,outputTokens:0}};
@@ -394,8 +469,21 @@ const server=http.createServer(async(req,res)=>{
     if(!fs.existsSync(file))return json(res,404,{error:'Plik nie istnieje.'});
     res.writeHead(200,{'Content-Type':requested.endsWith('.html')?'text/html; charset=utf-8':(/\.(?:mjs|js)$/.test(requested))?'text/javascript; charset=utf-8':requested.endsWith('.css')?'text/css; charset=utf-8':requested.endsWith('.png')?'image/png':'image/x-icon','X-Content-Type-Options':'nosniff','Cache-Control':'no-store','Referrer-Policy':'no-referrer'});
     fs.createReadStream(file).pipe(res);
-  }catch(err){const id=logStageFailure('server',err);json(res,502,{error:String(err?.message||err).slice(0,300),diagnosticId:id});}
-});
+  }catch(err){const id=logStageFailure('server',err);return await json(res,502,{error:String(err?.message||err).slice(0,300),diagnosticId:id});}
+  finally{
+    stopHeartbeat?.();
+    if(aiLease&&!res._dropLabAiFinished){
+      try{
+       const observed=res._dropLabAiResponse||{status:503,payload:{errorCode:'AI_JOB_NO_RESPONSE'}};
+       await aiLoopGuard.finish(aiLease,observed);
+      }catch(error){
+       console.error('[DROP LAB AI GUARD] cannot persist completion; lease will expire; route='+aiLease.route+' errorCode='+String(error?.status||error?.code||'DB_ERROR'));
+      }
+    }
+  }
+}
+const server=http.createServer((req,res)=>aiRequestScope.run({start:Date.now(),calls:0,stage:'initial'},()=>handleRequest(req,res)));
+
 if(publicMode&&(!platform.enabled&&(!accessCode||(provider==='gemini'&&!key))||platform.enabled&&!platform.ready||!judgeReady)&&process.env.DROP_LAB_TEST!=='1'){
   console.error(!judgeReady?'DROP LAB JUDGE: ustaw MISTRAL_API_KEY w panelu Render przed wdrożeniem; usługa nie może obsługiwać płatnych projektów bez niezależnego sędziego.':platform.enabled?'DROP LAB PLATFORM: ustaw klucze Supabase w panelu hostingu.':'DROP LAB PUBLIC: ustaw DROP_LAB_ACCESS_CODE oraz GEMINI_API_KEY w panelu hostingu.');
   process.exitCode=1;
