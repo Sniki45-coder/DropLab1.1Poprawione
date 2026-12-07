@@ -1,7 +1,7 @@
 {
   "name": "drop-lab-platform",
   "private": true,
-  "version": "0.5.26.16-incremental-finance",
+  "version": "0.5.26.17-providence-service-parser",
   "type": "module",
   "engines": {
     "node": ">=22"
@@ -23,13 +23,14 @@
     "test:judge01": "node TESTY_JUDGE_01.mjs",
     "test:minneapolis": "node TESTY_MARKETING_CAPTION_REPAIR.mjs",
     "test:judge02": "node TESTY_JUDGE_02.mjs",
-    "test:current": "node TESTY_JUDGE_01.mjs && node TESTY_JUDGE_02.mjs && node TESTY_MARKETING_CAPTION_REPAIR.mjs && node TESTY_BROWSER_MODULES.mjs && node TESTY_PROVIDENCE_413.mjs && node TESTY_PROVIDENCE_BATCHED_REVISIONS.mjs && node TESTY_PROVIDENCE_429.mjs && node TESTY_PROVIDENCE_SLOT8.mjs && node TESTY_PREJUDGE_MARKETING.mjs && node TESTY_PREJUDGE_ALL_STAGES.mjs && node TESTY_PROVIDENCE_FINANCE_7.mjs && node TESTY_FINANCE_CONTRACT_LOCK.mjs && node TESTY_FINANCE_SERVICE_INCREMENTAL.mjs",
+    "test:current": "node TESTY_JUDGE_01.mjs && node TESTY_JUDGE_02.mjs && node TESTY_MARKETING_CAPTION_REPAIR.mjs && node TESTY_BROWSER_MODULES.mjs && node TESTY_PROVIDENCE_413.mjs && node TESTY_PROVIDENCE_BATCHED_REVISIONS.mjs && node TESTY_PROVIDENCE_429.mjs && node TESTY_PROVIDENCE_SLOT8.mjs && node TESTY_PREJUDGE_MARKETING.mjs && node TESTY_PREJUDGE_ALL_STAGES.mjs && node TESTY_PROVIDENCE_FINANCE_7.mjs && node TESTY_FINANCE_CONTRACT_LOCK.mjs && node TESTY_FINANCE_SERVICE_INCREMENTAL.mjs && node TESTY_PROVIDENCE_DURATION_PARSER.mjs",
     "test:providence": "node TESTY_PROVIDENCE_413.mjs",
     "test:providence-revisions": "node TESTY_PROVIDENCE_BATCHED_REVISIONS.mjs",
     "test:providence-rate-limit": "node TESTY_PROVIDENCE_429.mjs",
     "test:providence-slot8": "node TESTY_PROVIDENCE_SLOT8.mjs",
     "test:prejudge": "node TESTY_PREJUDGE_MARKETING.mjs && node TESTY_PREJUDGE_ALL_STAGES.mjs",
     "test:finance-contract": "node TESTY_FINANCE_CONTRACT_LOCK.mjs",
-    "test:finance-incremental": "node TESTY_FINANCE_SERVICE_INCREMENTAL.mjs"
+    "test:finance-incremental": "node TESTY_FINANCE_SERVICE_INCREMENTAL.mjs",
+    "test:providence-service-parser": "node TESTY_PROVIDENCE_DURATION_PARSER.mjs"
   }
 }

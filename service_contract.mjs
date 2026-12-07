@@ -8,6 +8,15 @@ const norm=x=>clean(x).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g
 const money=x=>{const n=Number(String(x).replace(',','.'));return Number.isFinite(n)&&n>0&&n<=20_000_000?n:null;};
 const minutes=x=>{const n=Number(x);return Number.isFinite(n)&&n>0&&n<=10080?n:null;};
 const currencyCode=x=>String(x||'').trim().toUpperCase();
+// Previously a free-text fallback could turn "45 minutes each" into a service
+// name. Reject duration/price fragments as identities; they may only describe
+// a specific, named customer offer.
+function brokenServiceLabel(value){
+ const name=clean(value);
+ return /^(?:\d+(?:[.,]\d+)?\s*(?:minutes?|mins?|min|hours?|hrs?|godzin(?:y|a)?)\b(?:\s+(?:each|per\s+(?:service|job|unit|item)))?\s*\)?)$/i.test(name)
+  || /\(\s*(?:USD\s*|\$\s*|£\s*|€\s*)?\d+(?:[.,]\d+)?\s*(?:USD|PLN|GBP|EUR)?\s*$/i.test(name)
+  || /(?:\$|£|€)\s*\d+(?:[.,]\d+)?\s*$/i.test(name);
+}
 function normaliseItem(value,source,currency){
  const entry=typeof value==='string'?{name:value}:value;
  if(!entry||typeof entry!=='object')return null;
@@ -26,25 +35,27 @@ function fromCustomerAnswer(value,source,currency){
  const text=String(value||'').slice(0,2600);const entries=[];
  // A labelled customer list: Service name (55 USD, 45 min), followed by others.
  // No prices or times are inferred from unrelated prose or from AI-generated plans.
- const bracket=/([^;\n()]{3,110}?)\s*\(\s*(?:USD\s*|\$\s*)?(\d+(?:[.,]\d{1,2})?)\s*(USD|PLN|GBP|EUR|\$|£|€)?\s*[,/\-–—]\s*(\d{1,5})\s*(?:minutes?|mins?|min|minute|minut(?:y|a|ę)?)\s*\)/giu;
+ const bracket=/([^;\n()]{3,110}?)\s*\(\s*(?:USD\s*|\$\s*)?(\d+(?:[.,]\d{1,2})?)\s*(USD|PLN|GBP|EUR|\$|£|€)?\s*[,/\-–—]\s*(\d{1,5})\s*(?:minutes?|mins?|min|minute|minut(?:y|a|ę)?)(?:\s+(?:each|per\s+(?:service|job|unit|item)))?\s*\)/giu;
  for(const match of text.matchAll(bracket)){
   let name=clean(match[1].replace(/^(?:services?|offer|usługi|oferta|zakres usług)\s*:\s*/i,'').replace(/^[\s,;\-–—]+/,''));
   // Avoid accepting whole paragraphs as a service label.
   const split=name.split(/(?:\s*[,;]\s*|\s+and\s+|\s+oraz\s+)/i);name=clean(split.at(-1)).replace(/^(?:and|oraz)\s+/i,'');
-  const moneyType=match[3]==='$'?'USD':match[3]==='£'?'GBP':match[3]==='€'?'EUR':match[3]?match[3].toUpperCase():text.includes('$')?'USD':null;
+  const moneyType=match[3]==='$'?'USD':match[3]==='£'?'GBP':match[3]==='€'?'EUR':match[3]?match[3].toUpperCase():match[0].includes('$')?'USD':null;
   if(!moneyType)continue;
   if(moneyType!==currency)throw Error(`Service input currency ${moneyType} conflicts with project ${currency}; confirm before financial modelling.`);
-  if(!name||name.length>90)continue;
+  if(!name||name.length>90||brokenServiceLabel(name))continue;
   const item=normaliseItem({name,price:match[2],serviceMinutes:Number(match[4]),currency:moneyType},source,currency);
   if(item)entries.push(item);
  }
  for(const line of text.split(/[\n;]+/)){
-  const match=line.match(/^\s*(?:[-*]\s*)?(.{3,90}?)\s*(?:[:–—-])\s*(?:USD\s*|\$\s*)?(\d+(?:[.,]\d{1,2})?)\s*(USD|GBP|PLN|EUR|\$|£|€)?\s*(?:[,/–—-])\s*(\d{1,5})\s*(?:minutes?|mins?|min|minute|minut(?:y|a|ę)?)\b/i);
+  const match=line.match(/^\s*(?:[-*]\s*)?(.{3,90}?)\s*(?:[:–—-]\s*|\s+)(?:USD\s*|\$\s*)?(\d+(?:[.,]\d{1,2})?)\s*(USD|GBP|PLN|EUR|\$|£|€)?\s*(?:[,/–—-])\s*(\d{1,5})\s*(?:minutes?|mins?|min|minute|minut(?:y|a|ę)?)\b(?:\s+(?:each|per\s+(?:service|job|unit|item)))?/i);
   if(!match)continue;
-  const currencyInLine=match[3]==='$'?'USD':match[3]==='£'?'GBP':match[3]==='€'?'EUR':match[3]?match[3].toUpperCase():line.includes('$')?'USD':null;
+  const currencyInLine=match[3]==='$'?'USD':match[3]==='£'?'GBP':match[3]==='€'?'EUR':match[3]?match[3].toUpperCase():match[0].includes('$')?'USD':null;
   if(!currencyInLine)continue;
   if(currencyInLine!==currency)throw Error(`Service input currency ${currencyInLine} conflicts with project ${currency}; confirm before financial modelling.`);
-  const item=normaliseItem({name:match[1],price:match[2],serviceMinutes:Number(match[4]),currency:currencyInLine},source,currency);
+  const name=clean(match[1].replace(/^(?:services?|offer|usługi|oferta|zakres usług)\s*:\s*/i,''));
+  if(brokenServiceLabel(name))continue;
+  const item=normaliseItem({name,price:match[2],serviceMinutes:Number(match[4]),currency:currencyInLine},source,currency);
   if(item)entries.push(item);
  }
  return entries;
@@ -56,7 +67,7 @@ function approvedNames(answers){
   const text=String(entry?.value??entry??'');
   const match=text.match(/(?:\bservices\b(?:\s+(?:include|are))?|\bservice types\b|\busługi\s*(?:to|obejmują)?\b|\bzakres usług\b)\s*[:—-]\s*([^\n.!?]+)/i);
   if(!match)continue;
-  const names=match[1].split(/\s*[,;]\s*|\s+(?:and|oraz)\s+/i).map(clean).filter(x=>x.length>=4&&x.length<=75&&!/^(?:and more|etc|other|optionally|optional|eventually|może|ewentualnie|opcjonalnie)/i.test(x));
+  const names=match[1].split(/\s*[,;]\s*|\s+(?:and|oraz)\s+/i).map(clean).filter(x=>x.length>=4&&x.length<=75&&!brokenServiceLabel(x)&&!/^(?:and more|etc|other|optionally|optional|eventually|może|ewentualnie|opcjonalnie)/i.test(x));
   if(names.length>=2&&names.length<=4)return names;
  }
  return [];
@@ -95,6 +106,15 @@ export function buildServiceContract(input){
  // Structured approved catalog fixes which identities are in scope. Client
  // answers may add an exact price/duration ONLY for one of those identities.
  const fromAnswers=combine(explicitRows,'answers');
+ // Older projects saved an incorrectly parsed catalogue during Product stage.
+ // Rebuild it from *confirmed customer price + duration statements*, never
+ // from an AI guess. This happens at stage 7 without editing saved stages 1-6.
+ if(items.length&&items.some(row=>brokenServiceLabel(row.name))){
+  if(fromAnswers.length<2||fromAnswers.some(row=>row.price===null||row.serviceMinutes===null))
+   throw Error('FINANCE_SERVICE_CATALOG_CORRUPT: A duration or price was saved as a service name, and verified customer inputs are insufficient to repair it.');
+  console.info('[DROP LAB service contract] rebuilding malformed legacy service catalogue from confirmed customer answers');
+  items=fromAnswers;
+ }
  if(!items.length){
   if(fromAnswers.length>=2)items=fromAnswers;
   else{
