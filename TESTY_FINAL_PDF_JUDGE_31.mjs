@@ -1,0 +1,20 @@
+import assert from 'node:assert/strict';
+import {syntheticCompletedProject} from './TESTY_MADISON_PDF_11.mjs';
+import {generateDirectPDF} from './report_pdf.mjs';
+import {deterministicFinalGate,reportSourceFromSnapshot,readRenderedPDF,finalAuditPacket,normalizeFinalVerdict} from './final_pdf_judge.mjs';
+import {snapshotWithProjectMemory} from './project_memory.mjs';
+import {guardedStageRoute} from './ai_loop_guard.mjs';
+const x=syntheticCompletedProject();
+const s=snapshotWithProjectMemory({language:'en',businessCountry:x.meta.businessCountry,finalizedAt:x.meta.generatedAt,stageApproved:true,questions:x.idea.questions,answers:x.idea.answers,marketIntelligence:{...x.market,approved:true},businessModel:{...x.model,approved:true,generated:true},productDevelopment:{...x.product,approved:true,generated:true},brandDevelopment:{...x.brand,approved:true},marketingStrategy:{...x.marketing,completed:true},financialPlanning:{...x.finance,completed:true},businessLaunch:{...x.launch,completed:true},deepStages:x.deepStages});
+const gate=deterministicFinalGate(s);assert.equal(gate.provenance.summary.activeStages,11);
+const incomplete=structuredClone(s);delete incomplete.deepStages.guide;assert.ok(deterministicFinalGate(incomplete).issues.some(i=>i.code==='FINAL_STAGE_MISSING_OR_STALE'&&i.stage===11));
+const currency=structuredClone(s);currency.financialPlanning.plan.currency='PLN';assert.ok(deterministicFinalGate(currency).issues.some(i=>i.code==='FINAL_CURRENCY_MISMATCH'));
+const changed=structuredClone(s);changed.productDevelopment.draft.pricing='100 USD';assert.ok(deterministicFinalGate(snapshotWithProjectMemory(changed,{previous:s})).issues.some(i=>i.code==='FINAL_DEPENDENCY_RECHECK'));
+const accepted={winner:'A',decision:'accept',critical:false,reason:'No blocking findings',corrections:[]};assert.equal(normalizeFinalVerdict(accepted,'hash').approved,true);
+assert.throws(()=>normalizeFinalVerdict({...accepted,critical:true},'hash'));
+assert.throws(()=>normalizeFinalVerdict({...accepted,decision:'revise'},'hash'));
+const blocked=normalizeFinalVerdict({...accepted,decision:'revise',critical:true,corrections:[{path:'productDevelopment.draft.pricing',issue:'Conflict',evidence:'Confirmed price differs'}]},'hash');assert.equal(blocked.approved,false);assert.ok(blocked.issues[0].dependentStages.includes(7));
+assert.equal(guardedStageRoute('/api/report/final-judge'),'final-pdf-judge');
+const packet=finalAuditPacket(s,gate,{chapters:{},pages:[{page:1,text:'Actual text'}]});assert.ok(packet.prompt.includes('Actual text'));assert.equal(packet.hash,finalAuditPacket(s,gate,{chapters:{},pages:[{page:1,text:'Actual text'}]}).hash);
+if(process.argv.includes('--pdf')){const pdf=await generateDirectPDF(reportSourceFromSnapshot(s));const rendered=await readRenderedPDF(pdf);assert.ok(rendered.pages.length>=12);assert.ok(rendered.pages.some(p=>p.text.includes('Madison Mended')));assert.ok(rendered.chapters['chapter-11']);console.log('PASS actual PDF page text: '+rendered.pages.length+' pages');}
+console.log('PASS final PDF judge deterministic gate, currency, dependencies, verdict validation and provenance');

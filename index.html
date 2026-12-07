@@ -3174,6 +3174,7 @@ async function downloadBlueprintPDF(button=$('#bl-final-pdf'),status=$('#bl-fina
  status.classList.remove('is-error');
  status.textContent=tr('Przygotowywanie PDF na serwerze…','Preparing your PDF on the server…');
  try{
+  if(window.DLCloud&&!(await window.DLCloud.flush()))throw Error(tr('Projekt nie został jeszcze zapisany.','Project has not been saved yet.'));
   const response=await fetch('/api/report/pdf?prepare=1',{
    method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({project:blueprintReportSource()})
   });
@@ -3204,13 +3205,14 @@ async function downloadBlueprintPDF(button=$('#bl-final-pdf'),status=$('#bl-fina
  }catch(err){
   const message=String(err?.message||err);
   status.classList.add('is-error');
-  status.textContent=tr(`Nie udało się pobrać PDF: ${message}. Możesz też użyć „Podgląd A4 / drukowanie”.`,
-    `Could not download the PDF: ${message}. You can also use A4 preview / print.`);
+  status.textContent=tr(`Nie udało się pobrać PDF: ${message}.`,
+    `Could not download the PDF: ${message}.`);
   notify(tr('Eksport PDF: ','PDF export: ')+message.slice(0,150));return false;
  }finally{reportPrintBusy=false;button.disabled=false;button.textContent=button.id==='dl-finish-download'
    ?tr('↧ Pobierz PDF','↧ Download PDF'):tr('↧ Pobierz gotowy PDF','↧ Download completed PDF');}
 }
 async function openBlueprintReport(){
+ if(window.DLCloud){notify(tr('PDF jest dostępny po końcowym audycie.','PDF is available after final review.'));return;}
  if(!canExportBlueprint()){notify(blueprintExportBlockMessage());return;}
  const preview=window.open('','_blank');
  if(!preview){notify('Przeglądarka zablokowała podgląd. Zezwól na wyskakujące okna dla tej strony.');return;}

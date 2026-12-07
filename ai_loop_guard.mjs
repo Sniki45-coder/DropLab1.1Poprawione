@@ -24,7 +24,7 @@ const ROUTES={
  '/api/product/generate':'product','/api/brand/generate':'brand',
  '/api/marketing/generate':'marketing','/api/finance/generate':'finance',
  '/api/launch/generate':'launch',
- '/api/deep/reality':'reality','/api/deep/optimization':'optimization','/api/deep/guide':'guide'
+ '/api/deep/reality':'reality','/api/deep/optimization':'optimization','/api/deep/guide':'guide','/api/report/final-judge':'final-pdf-judge'
 };
 export function guardedStageRoute(path){return ROUTES[path]||null;}
 

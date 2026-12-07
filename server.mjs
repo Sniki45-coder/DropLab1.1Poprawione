@@ -1,3 +1,4 @@
+import {reportSourceFromSnapshot,deterministicFinalGate,readRenderedPDF,finalAuditPacket,FINAL_SYSTEM,normalizeFinalVerdict} from './final_pdf_judge.mjs';
 import {normalizeProjectLanguage,localizedSystem} from './project_language.mjs';
 import {makeResilientGeminiFetch} from './gemini_transport.mjs';
 import http from 'node:http';
@@ -298,6 +299,35 @@ async function handleRequest(req,res){
       try{project=JSON.parse(body)?.project;if(!project||typeof project!=='object'||Array.isArray(project))throw Error('Brak projektu.');}
       catch{return json(res,400,{error:'Nieprawidłowe dane raportu PDF.'});}
       try{
+        // Paid export trusts only the saved project, never browser-supplied financial data.
+        if(paidOwner){
+         if(paidOwner.project.status!=='finalized')return json(res,409,{error:'Save all eleven stages before final PDF review.'});
+         const snapshot=savedProjectSnapshot;
+         const gate=deterministicFinalGate(snapshot);
+         if(gate.blocked)return json(res,409,{error:'Final report requires internal correction. Saved work and credit are preserved.',code:'FINAL_DETERMINISTIC_BLOCK',issues:gate.issues.filter(i=>i.severity==='blocking')});
+         project=reportSourceFromSnapshot(snapshot);
+         const pdf=await generateDirectPDF(project,{imageCacheRoot});
+         const packet=finalAuditPacket(snapshot,gate,await readRenderedPDF(pdf));
+         const job=await aiLoopGuard.acquire({userId:paidOwner.user.id,projectId:paidOwner.project.id,route:'/api/report/final-judge',revision:paidOwner.project.revision,body:packet.hash});
+         let verdict;
+         if(job.state==='cached')verdict=job.response;
+         else if(job.state!=='acquired')return json(res,job.state==='diagnostics'?423:409,{error:'Final review is pending or requires internal diagnostics.',code:'FINAL_JUDGE_PENDING',retryAfterSeconds:job.retryAfterSeconds||0});
+         else{
+          const stop=aiLoopGuard.heartbeat(job.lease);
+          try{
+           if(!reserveAiCall())throw Error('FINAL_JUDGE_QUOTA');
+           const raw=await routeJudge({provider:judgeProvider,mistralApiKey,mistralModel:mistralJudgeModel,system:FINAL_SYSTEM,prompt:packet.prompt,reserveRetry:reserveAiCall,phase:'final-pdf-judge',geminiFallback:judgeGeminiFallback,allowFallbackCall:reserveAiCall,geminiCall:()=>geminiGeneric({apiKey:key,model:judgeModel,system:FINAL_SYSTEM,prompt:packet.prompt,temperature:.1,fetchFn:resilientGeminiFetch,judgeMode:true})});
+           verdict=normalizeFinalVerdict(raw,packet.hash);
+           const result=await aiLoopGuard.finish(job.lease,{status:200,payload:verdict});
+           if(result?.state!=='complete')throw Error('FINAL_JUDGE_UNCOMMITTED');
+          }catch(error){await aiLoopGuard.finish(job.lease,{status:503,payload:{errorCode:error.code||error.message}}).catch(()=>{});throw error;}
+          finally{stop();}
+         }
+         if(verdict?.version!==1||verdict.hash!==packet.hash||verdict.approved!==true||verdict.decision!=='accept'||verdict.issues?.length!==0)return json(res,409,{error:'Final review requires internal correction. Saved work and credit are preserved.',code:'FINAL_JUDGE_BLOCK',issues:verdict?.issues||[]});
+         const latest=await platform.getProject(paidOwner.user.id,paidOwner.project.id);
+         if(!latest||latest.revision!==paidOwner.project.revision||latest.status!=='finalized')return json(res,409,{error:'Project changed during final review.',code:'FINAL_REVISION_CHANGED'});
+         return json(res,200,{downloadUrl:rememberPDF(pdf),bytes:pdf.length,expiresInSeconds:300,finalAudit:'approved'});
+        }
         const integrity=auditCompletedProject(project);
         if(integrity.issues.length)console.warn('[DROP LAB] PDF - wykryte możliwe niespójności:',integrity.issues.slice(0,12));
         const blocking=integrity.issues.filter(issue=>issue.severity==='blocking');
