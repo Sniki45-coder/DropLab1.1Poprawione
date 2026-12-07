@@ -1,4 +1,5 @@
 import {auditStageSemantics} from './semantic_guards.mjs';
+import './financial_contract.js';
 import {currencyMismatches} from './currency_policy.mjs';
 import {enforceRealityFinance} from './finance_semantics.mjs';
 import {auditHardConstraints} from './constraints_policy.mjs';
@@ -201,6 +202,9 @@ export function auditStageIntegrity(stage,report,context){
  return {ok:evidence.length===0,issues:evidence,checkedFields:rows.length};
 }
 export function enforceStageIntegrity(stage,report,context){
+ if(stage==='finance'&&report?.base)report={...report,base:globalThis.DLFinancialContract.lockReserve(report.base,context)};
+ const reserveIssues=globalThis.DLFinancialContract.auditReserveActions(report,context,stage);
+ if(reserveIssues.length)throw Error('Judge Engine protected reserve: '+reserveIssues[0].message+' ('+reserveIssues[0].path+')');
  const semantic=auditStageSemantics(stage,report,context);if(semantic.length)throw Error(`Judge Engine semantic gate (${semantic[0].code}, ${semantic[0].path}): ${semantic[0].message}`);
  const projectCurrency=context?.currency||context?.finance?.currency||null;
  if(projectCurrency){const mismatch=currencyMismatches(report,projectCurrency);if(mismatch.length)throw Error('B016: AI output contains '+mismatch[0].currency+' in a '+projectCurrency+' project ('+mismatch[0].path+').');}

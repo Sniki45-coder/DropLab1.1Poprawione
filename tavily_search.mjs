@@ -34,6 +34,13 @@ export function buildMarketQueries(context){
     `${business} ${product} ${place} competitors alternatives pricing official plans features`,
     `${business} ${product} ${place} competitors product pricing features comparisons`
   ].map(q=>clip(q,360));
+  // Use English-language local competitor searches for an English/US market.
+  // Do not mix Polish keywords into Milwaukee/US direct-price research.
+  const englishLocal=context?.language==='en'||/(?:\busa\b|\bu\.?s\.?a?\.?\b|united states|stany zjednoczone|\buk\b|united kingdom)/i.test(String(context?.businessCountry||''));
+  if(englishLocal)return [
+    `${business} ${product} ${place} local direct competitors service menu posted prices official website`,
+    `${business} ${product} ${place} local workshop repair services price list rates official booking site`
+  ].map(q=>clip(q,360).replace(/\s+/g,' '));
   return [
     `${business} ${product} ${place} firmy oferty usługi produkty cennik`,
     `${business} ${product} ${place} sklep oficjalne ceny porównanie oferty`

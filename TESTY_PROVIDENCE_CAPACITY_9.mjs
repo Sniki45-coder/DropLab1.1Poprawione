@@ -97,6 +97,6 @@ test('final audit catches weekly packing failures even when monthly totals fit',
 test('Reality Check receives demand-before-cap and verified delivered units',()=>{
  assert.match(html,/capacityEvidence:Object.fromEntries/);
  assert.match(html,/requestedUnits:x\.capacity\?\.requestedUnits/);
- assert.match(html,/i===3&&fpReconcileCapacityBeforeReality\(\)/);
+ assert.match(html,/const capChanged=fpReconcileCapacityBeforeReality\(\)/);
 });
 console.log(`PASS all ${n} Providence capacity and stage-9 reconciliation tests`);

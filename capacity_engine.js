@@ -82,29 +82,30 @@
   const minutesPerWeek=minKey('minutesPerWeek'),minutesPerMonth=minKey('minutesPerMonth');
   return {confirmed:true,status:'customer_confirmed',unitsPerMonth:minKey('unitsPerMonth'),minutesPerWeek,minutesPerMonth:minutesPerMonth===null?null:minutesPerMonth,streamLimits,weeklyServiceLimits};
  }
- function scheduleWeeks(counts,weights,minutesPerWeek){
+ function scheduleWeeks(counts,weights,minutesPerWeek,activeWeeks=4){
   if(minutesPerWeek===null)return {counts,weekly:null};
   const bins=[0,0,0,0],weekly=Array.from({length:4},()=>counts.map(()=>0));
   // Scheduling is explicit: a month's available time does not guarantee that
   // long individual jobs fit into a weekly limit. Highest-duration jobs first.
   const order=counts.flatMap((n,i)=>Array.from({length:n},()=>i)).sort((a,b)=>weights[b]-weights[a]||a-b);
   for(const i of order){
-   const eligible=bins.map((used,k)=>({k,used})).filter(x=>x.used+weights[i]<=minutesPerWeek+1e-8).sort((a,b)=>a.used-b.used||a.k-b.k);
+   const eligible=bins.map((used,k)=>({k,used})).filter(x=>x.k>=4-activeWeeks&&x.used+weights[i]<=minutesPerWeek+1e-8).sort((a,b)=>a.used-b.used||a.k-b.k);
    if(!eligible.length)continue;
    const k=eligible[0].k;bins[k]+=weights[i];weekly[k][i]++;
   }
   return {counts:counts.map((_,i)=>weekly.reduce((sum,w)=>sum+w[i],0)),weekly:weekly.map((w,k)=>({week:k+1,usedMinutes:bins[k],streamUnits:w}))};
  }
- function capFinanceLines(lines,source,serviceTimes=[]){
+ function capFinanceLines(lines,source,serviceTimes=[],options={}){
   const cap=confirmedCapacity(source);
   const requested=lines.map(l=>Math.max(0,Math.floor(Number(l.units)||0)));
+  const activeWeeks=Math.max(0,Math.min(4,Number.isInteger(options.activeWeeks)?options.activeWeeks:4));
   const times=lines.map((l,i)=>positive(Number(serviceTimes[i]))||positive(Number(l.serviceMinutes)));
   if(!cap)return {lines,limited:false,confirmed:false,requestedUnits:requested.reduce((a,b)=>a+b,0),deliveredUnits:requested.reduce((a,b)=>a+b,0),timeValidated:false,unknownServiceTimes:times.some(t=>t===null)};
-  let counts=requested.map((n,i)=>{const lim=positive(cap.streamLimits[lines[i].name]);const weeklyLim=positive(cap.weeklyServiceLimits[lines[i].name]);return Math.min(n,lim===null?Infinity:Math.floor(lim),weeklyLim===null?Infinity:4*Math.floor(weeklyLim));});
-  if(cap.unitsPerMonth!==null)counts=apportion(counts,Math.floor(cap.unitsPerMonth),counts.map(()=>1));
+  let counts=requested.map((n,i)=>{const lim=positive(cap.streamLimits[lines[i].name]);const weeklyLim=positive(cap.weeklyServiceLimits[lines[i].name]);return Math.min(n,lim===null?Infinity:Math.floor(lim),weeklyLim===null?Infinity:activeWeeks*Math.floor(weeklyLim));});
+  if(cap.unitsPerMonth!==null)counts=apportion(counts,Math.floor(cap.unitsPerMonth*activeWeeks/4),counts.map(()=>1));
   const unknownServiceTimes=cap.minutesPerMonth!==null&&times.some(x=>x===null);
-  if(cap.minutesPerMonth!==null&&!unknownServiceTimes)counts=apportion(counts,cap.minutesPerMonth,times);
-  const scheduled=!unknownServiceTimes&&cap.minutesPerWeek!==null?scheduleWeeks(counts,times,cap.minutesPerWeek):{counts,weekly:null};
+  if(cap.minutesPerMonth!==null&&!unknownServiceTimes)counts=apportion(counts,cap.minutesPerMonth*activeWeeks/4,times);
+  const scheduled=!unknownServiceTimes&&cap.minutesPerWeek!==null?scheduleWeeks(counts,times,cap.minutesPerWeek,activeWeeks):{counts,weekly:null};
   counts=scheduled.counts;
   // Important: an unknown duration does NOT authorise optimistic working-hour throughput.
   // We retain any separate confirmed unit limit, and expose an explicit audit gap.
@@ -113,7 +114,7 @@
    return {...line,units,revenue:money((Number(line.revenue)||0)*factor),variable:money((Number(line.variable)||0)*factor),direct:money((Number(line.direct)||0)*factor),warranty:money((Number(line.warranty)||0)*factor)};
   });
   const usedMinutes=times.every(t=>t!==null)?counts.reduce((sum,n,i)=>sum+n*times[i],0):null;
-  return {lines:recalculated,limited:counts.some((n,i)=>n<requested[i]),confirmed:true,requestedUnits:requested.reduce((a,b)=>a+b,0),deliveredUnits:counts.reduce((a,b)=>a+b,0),timeValidated:cap.minutesPerMonth!==null&&!unknownServiceTimes,unknownServiceTimes,usedMinutes,availableMinutes:cap.minutesPerMonth,availableMinutesPerWeek:cap.minutesPerWeek,weeklySchedule:scheduled.weekly,streamMix:recalculated.map((r,i)=>({name:r.name,units:r.units,serviceMinutes:times[i]}))};
+  return {lines:recalculated,limited:counts.some((n,i)=>n<requested[i]),confirmed:true,requestedUnits:requested.reduce((a,b)=>a+b,0),deliveredUnits:counts.reduce((a,b)=>a+b,0),timeValidated:cap.minutesPerMonth!==null&&!unknownServiceTimes,unknownServiceTimes,usedMinutes,availableMinutes:cap.minutesPerMonth===null?null:cap.minutesPerMonth*activeWeeks/4,activeWeeks,availableMinutesPerWeek:cap.minutesPerWeek,weeklySchedule:scheduled.weekly,streamMix:recalculated.map((r,i)=>({name:r.name,units:r.units,serviceMinutes:times[i]}))};
  }
  root.DLCapacity={confirmedCapacity,capacityFromAnswers,resolveConfirmedCapacity,capFinanceLines};
 })(globalThis);

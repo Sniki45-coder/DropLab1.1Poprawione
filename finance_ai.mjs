@@ -1,5 +1,6 @@
 import {requireCurrencyForContext,currencyForContext,SUPPORTED_CURRENCIES} from './currency_policy.mjs';
 import {localizedSystem} from './project_language.mjs';
+import './financial_contract.js';
 import {auditDistinctServices} from './prejudge_all_stages.mjs';
 import {lockApprovedFinanceStreams} from './finance_stream_lock.mjs';
 import {buildServiceContract} from './service_contract.mjs';
@@ -335,6 +336,9 @@ export function normalizeFinanceOutput(raw,context){
  }
  if(cashReserve||reserveFloor)base.cashReserve=Math.max(cashReserve,reserveFloor);
  if(reserveFloor)base.cashReserveFloor=reserveFloor;
+ // A user-confirmed reserve is immutable. No producer, normaliser or judge may
+ // replace it, even with a seemingly safer different number.
+ Object.assign(base,globalThis.DLFinancialContract.lockReserve(base,context));
  const costIssues=auditFinanceCosts(base);
  // With no breakdown, an EN report cannot substantiate the direct costs of
  // separate services; ask the generator to repair before marking the stage done.

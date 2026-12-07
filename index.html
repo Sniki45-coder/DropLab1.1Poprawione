@@ -1183,6 +1183,7 @@ body{font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",Arial,sa
 </section>
 
 <script src="/capacity_engine.js?v=5256"></script>
+<script src="/financial_contract.js?v=52619"></script>
 <script>
 (() => {
 'use strict';
@@ -2768,6 +2769,7 @@ function isFinancialReady(){const f=getFinance();return Boolean(f.completed&&f.p
 function fpCompute(base,scenario,override=null){
  const params=override||fpScenarios[scenario];
  const start=base.startup.reduce((s,[,v])=>s+v,0);
+ const firstSaleWeek=Number.isInteger(base.firstSaleWeek)&&base.firstSaleWeek>0?base.firstSaleWeek:null;
  const fixed=base.fixed.reduce((s,[,v])=>s+v,0);
  const margin=base.price-base.unitCost;
  // Zapas początkowy opłacono w startup. Towar sprzedany obciąża wynik
@@ -2779,16 +2781,18 @@ function fpCompute(base,scenario,override=null){
  for(let m=1;m<=12;m++){
   const preSalesMonths=Math.max(0,Math.min(6,Math.floor(Number(base.monthsBeforeFirstSale)||0)));
   const salesMonth=m-preSalesMonths;
+  const activeWeeks=firstSaleWeek&&Math.ceil(firstSaleWeek/4)===m?4-((firstSaleWeek-1)%4):4;
+  const firstSalePartial=salesMonth===1&&firstSaleWeek?activeWeeks/4:1;
   const lines=Array.isArray(base.streams)&&base.streams.length>1
    ?base.streams.map(s=>{
       const season=Array.isArray(s.seasonality)?s.seasonality[m-1]:(Array.isArray(base.seasonality)?base.seasonality[m-1]:1);
-      const units=salesMonth<=0?0:Math.max(0,Math.round(s.initialUnits*params.quantity*Math.pow(1+s.growth*params.growth,salesMonth-1)*season));
+      const units=salesMonth<=0?0:Math.max(0,Math.round(s.initialUnits*params.quantity*Math.pow(1+s.growth*params.growth,salesMonth-1)*season*firstSalePartial));
       const direct=units*s.unitCost, warranty=units*(Number(s.warrantyReservePerUnit)||0);
       return {name:s.name,unit:s.unit,units,revenue:units*s.price,variable:direct+warranty,direct,warranty,season};
      })
    :[(()=>{
       const season=Array.isArray(base.seasonality)?base.seasonality[m-1]:1;
-      const units=salesMonth<=0?0:Math.max(0,Math.round(base.initialUnits*params.quantity*Math.pow(1+base.growth*params.growth,salesMonth-1)*season));
+      const units=salesMonth<=0?0:Math.max(0,Math.round(base.initialUnits*params.quantity*Math.pow(1+base.growth*params.growth,salesMonth-1)*season*firstSalePartial));
       const warranty=units*(Number(base.warrantyReservePerUnit)||0);
       const direct=units*(base.unitCost-(Number(base.warrantyReservePerUnit)||0));
       return {name:base.unit,unit:base.unit,units,revenue:units*base.price,variable:direct+warranty,direct,warranty,season};
@@ -2798,7 +2802,7 @@ function fpCompute(base,scenario,override=null){
    typeof data!=='undefined'?data.answers:null,
    typeof data!=='undefined'?Object.fromEntries((data.questions||[]).map(q=>[q.id,q.prompt])):{}
   )||base.confirmedCapacity||null;
-  const capacityResult=globalThis.DLCapacity?.capFinanceLines(lines,confirmedLimit,lines.map((row,i)=>Array.isArray(base.streams)&&base.streams.length>1?Number(base.streams[i]?.serviceMinutes)||null:Number(base.serviceMinutes)||null))||{lines,limited:false,confirmed:false};
+  const capacityResult=globalThis.DLCapacity?.capFinanceLines(lines,confirmedLimit,lines.map((row,i)=>Array.isArray(base.streams)&&base.streams.length>1?Number(base.streams[i]?.serviceMinutes)||null:Number(base.serviceMinutes)||null),{activeWeeks:salesMonth<=0?0:activeWeeks})||{lines,limited:false,confirmed:false};
   const delivered=capacityResult.lines;
   const units=delivered.reduce((n,x)=>n+x.units,0);
   const revenue=delivered.reduce((n,x)=>n+x.revenue,0),variable=delivered.reduce((n,x)=>n+x.variable,0);
@@ -2812,15 +2816,17 @@ function fpCompute(base,scenario,override=null){
   const cashVariable=inventory ? variable-inventoryConsumed+inventoryPurchased : variable;
   const cashFlow=revenue-cashVariable-fixed;
   cumulative+=cashFlow;
-  monthly.push({month:m,units,revenue,variable,fixed,operating,cumulative,streams:delivered,capacity:capacityResult.confirmed?{limited:capacityResult.limited,requestedUnits:capacityResult.requestedUnits,deliveredUnits:capacityResult.deliveredUnits,timeValidated:capacityResult.timeValidated,unknownServiceTimes:capacityResult.unknownServiceTimes,usedMinutes:capacityResult.usedMinutes,availableMinutes:capacityResult.availableMinutes,availableMinutesPerWeek:capacityResult.availableMinutesPerWeek,weeklySchedule:capacityResult.weeklySchedule,streamMix:capacityResult.streamMix}:null,cashFlow,cashVariable,inventoryConsumed,inventoryPurchased,stockRemaining:stockValue});
+  monthly.push({month:m,units,revenue,variable,fixed,operating,cumulative,streams:delivered,capacity:capacityResult.confirmed?{activeWeeks:capacityResult.activeWeeks,limited:capacityResult.limited,requestedUnits:capacityResult.requestedUnits,deliveredUnits:capacityResult.deliveredUnits,timeValidated:capacityResult.timeValidated,unknownServiceTimes:capacityResult.unknownServiceTimes,usedMinutes:capacityResult.usedMinutes,availableMinutes:capacityResult.availableMinutes,availableMinutesPerWeek:capacityResult.availableMinutesPerWeek,weeklySchedule:capacityResult.weeklySchedule,streamMix:capacityResult.streamMix}:null,cashFlow,cashVariable,inventoryConsumed,inventoryPurchased,stockRemaining:stockValue});
  }
  const revenue=monthly.reduce((s,m)=>s+m.revenue,0),variable=monthly.reduce((s,m)=>s+m.variable,0),operating=monthly.reduce((s,m)=>s+m.operating,0);
  const deficit=Math.max(0,...monthly.map(m=>-m.cumulative),start);
- const minimumCapital=deficit;const reserve=Math.max(2*fixed,Math.max(0,Number(base.cashReserve)||0),Math.max(0,Number(base.cashReserveFloor)||0));const recommendedCapital=minimumCapital+reserve;
+ const minimumCapital=deficit;
+ const preSaleCapital=Math.max(start,...monthly.filter(row=>row.month<=Math.max(0,Number(base.monthsBeforeFirstSale)||0)).map(row=>-row.cumulative))+(firstSaleWeek?fixed*((firstSaleWeek-1)%4)/4:0);
+ const reserve=Math.max(2*fixed,Math.max(0,Number(base.cashReserve)||0),Math.max(0,Number(base.cashReserveFloor)||0));const recommendedCapital=minimumCapital+reserve;
  const breakEven=margin>0?Math.ceil(fixed/margin):null;
  const firstProfit=monthly.find(m=>m.operating>=0)?.month||null;
  const firstCashPositive=monthly.find(m=>m.cumulative>=0)?.month||null;
- return {scenario,monthly,monthsBeforeFirstSale:Math.max(0,Math.min(6,Math.floor(Number(base.monthsBeforeFirstSale)||0))),capacityCappedMonths:monthly.filter(m=>m.capacity?.limited).length,start,fixed,margin,breakEven,firstProfit,firstCashPositive,revenue,variable,operating,cashFlow:monthly.reduce((sum,row)=>sum+row.cashFlow,0),minimumCapital,reserve,recommendedCapital,cumulative,netAfterStartup:operating-start,
+ return {scenario,monthly,monthsBeforeFirstSale:Math.max(0,Math.min(6,Math.floor(Number(base.monthsBeforeFirstSale)||0))),capacityCappedMonths:monthly.filter(m=>m.capacity?.limited).length,start,fixed,margin,breakEven,firstProfit,firstCashPositive,revenue,variable,operating,cashFlow:monthly.reduce((sum,row)=>sum+row.cashFlow,0),minimumCapital,preSaleCapital,reserve,recommendedCapital,cumulative,netAfterStartup:operating-start,
   inventoryCashMethod:inventory?'Początkowy zapas opłacono w wydatkach startowych; zakupy uzupełniające pojawiają się w gotówce, a zużycie w wyniku operacyjnym. Nie uwzględnia terminów płatności.':'Model przybliżony: koszt zmienny zapłacony w miesiącu sprzedaży.'};
 }
 function fpBuildDemo(){if(projectCurrency()&&projectCurrency()!=='PLN')throw Error('Offline sample finances use PLN assumptions only. Live AI is required to estimate costs in '+projectCurrency()+'.');const template=fpExamples[category()]||fpExamples.generic;const base=JSON.parse(JSON.stringify(template));
@@ -2836,7 +2842,8 @@ function fpContext(){const brand=getBrand(),model=getModel(),product=getProduct(
  brand:{approved:brand.approved,name:bdConfirmedBrandName(),brandNameUndecided:!String(brand.name||'').trim()},
  marketing:{completed:isMarketingReady(),plan:{channels:marketing.plan?.channels,slots:marketing.plan?.slots?.map(s=>({day:s.day,channel:s.channel,topic:s.topic})),setup:marketing.plan?.setup}}
 };}
-function fpMakePlan(report){if(!report.currency||report.currency!==projectCurrency())throw Error('B016: Budget and forecast currencies differ.');const base={...report.base};
+function fpMakePlan(report){if(!report.currency||report.currency!==projectCurrency())throw Error('B016: Budget and forecast currencies differ.');const reserveContext={project:{currency:projectCurrency(),answers:data.answers,questionTexts:Object.fromEntries((data.questions||[]).map(q=>[q.id,q.prompt]))}};
+ const base=globalThis.DLFinancialContract?.lockReserve(report.base,reserveContext)||{...report.base};
  if(Array.isArray(base.serviceContract)&&base.serviceContract.length>1){
   if(!Array.isArray(base.streams)||base.streams.length!==base.serviceContract.length)throw Error('Approved revenue services are not represented separately in the calculator.');
   const terms=x=>String(x||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().split(/[^a-z0-9]+/g).filter(x=>x.length>2).map(x=>x.length>6?x.slice(0,6):x);
@@ -2858,7 +2865,7 @@ function fpMakePlan(report){if(!report.currency||report.currency!==projectCurren
  const financialGuard={budget:budgetAmount??null,budgetMode:budgetParts(getAnswer('starting_budget'))?.mode||'known',currency:projectCurrency(),protectedReserve:reserved,availableAfterReserve:Number.isFinite(budgetAmount)?Math.max(0,budgetAmount-reserved):null,scenarios:{}};
  for(const [key,result] of Object.entries(scenarios)){
   const requirement=result.minimumCapital+reserved;
-  financialGuard.scenarios[key]={requiredCapital:requirement,feasibleWithReserve:Number.isFinite(budgetAmount)?requirement<=budgetAmount:null,fundingGap:Number.isFinite(budgetAmount)?Math.max(0,requirement-budgetAmount):null};
+  financialGuard.scenarios[key]={requiredCapital:requirement,feasibleWithReserve:Number.isFinite(budgetAmount)?requirement<=budgetAmount:null,fundingGap:Number.isFinite(budgetAmount)?Math.max(0,requirement-budgetAmount):null,...(globalThis.DLFinancialContract?.fundingGaps({budget:budgetAmount,capital:result.minimumCapital,preSaleCapital:result.preSaleCapital,startup:result.start,protectedReserve:reserved})||{})};
  }
  return {...report,base,scenarios,financialGuard,assetsProvided:getModel().assets||'',budgetProvided:getModel().budget||''};}
 let fpApiBusy=false;
@@ -3021,14 +3028,14 @@ function fpSyncLaunchSaleWeek(report){
  const financial=getFinance(),plan=financial.plan;
  if(!plan?.base||!plan.scenarioFactors)return false;
  const oldMonths=Math.max(0,Number(plan.base.monthsBeforeFirstSale)||0);
- if(monthsBefore===oldMonths)return false;
- plan.base={...plan.base,monthsBeforeFirstSale:monthsBefore};
+ if(monthsBefore===oldMonths&&plan.base.firstSaleWeek===week)return false;
+ plan.base=globalThis.DLFinancialContract?.lockReserve({...plan.base,monthsBeforeFirstSale:monthsBefore,firstSaleWeek:week},{project:{currency:projectCurrency(),answers:data.answers,questionTexts:Object.fromEntries((data.questions||[]).map(q=>[q.id,q.prompt]))}})||{...plan.base,monthsBeforeFirstSale:monthsBefore,firstSaleWeek:week};
  for(const name of Object.keys(fpScenarios))plan.scenarios[name]=fpCompute(plan.base,name,plan.scenarioFactors[name]);
  const budgetAmount=budgetParts(getAnswer('starting_budget'))?.amount,protectedReserve=Math.max(0,Number(plan.base.cashReserve)||0,Number(plan.base.cashReserveFloor)||0);
  plan.financialGuard={budget:budgetAmount??null,budgetMode:budgetParts(getAnswer('starting_budget'))?.mode||'known',currency:projectCurrency(),protectedReserve,availableAfterReserve:Number.isFinite(budgetAmount)?Math.max(0,budgetAmount-protectedReserve):null,scenarios:{}};
  for(const [key,scenario] of Object.entries(plan.scenarios)){
   const requiredCapital=scenario.minimumCapital+protectedReserve;
-  plan.financialGuard.scenarios[key]={requiredCapital,feasibleWithReserve:Number.isFinite(budgetAmount)?requiredCapital<=budgetAmount:null,fundingGap:Number.isFinite(budgetAmount)?Math.max(0,requiredCapital-budgetAmount):null};
+  plan.financialGuard.scenarios[key]={requiredCapital,feasibleWithReserve:Number.isFinite(budgetAmount)?requiredCapital<=budgetAmount:null,fundingGap:Number.isFinite(budgetAmount)?Math.max(0,requiredCapital-budgetAmount):null,...(globalThis.DLFinancialContract?.fundingGaps({budget:budgetAmount,capital:scenario.minimumCapital,preSaleCapital:scenario.preSaleCapital,startup:scenario.start,protectedReserve})||{})};
  }
  plan.salesTiming={firstSaleWeek:week,firstSaleMonth:monthsBefore+1,source:'unverified_stage_08_launch_assumption',forecastRecalculated:true};
  plan.checks=[...(plan.checks||[]).filter(s=>!String(s).includes('firstSaleWeek')),(projectLanguage()==='en'?'Stage 08 first-sale timing changed the deterministic finance forecast; confirm the actual opening date before spending.':'Harmonogram pierwszej sprzedaży z etapu 08 zmienił prognozę matematyczną; przed wydatkami potwierdź rzeczywisty termin otwarcia.')];
@@ -3277,6 +3284,16 @@ function autoReady(i){return i===0?isMarketingReady():i===1?isFinancialReady():i
 function autoCount(){let c=0;for(let i=0;i<6;i++){if(!autoReady(i))break;c++;}return c;}
 // Re-evaluate the SAVED, already approved financial assumptions before Reality Check.
 // This does not ask an AI to rewrite prices, costs or the client's available time.
+function fpReconcileReserveBeforeReality(){
+ const f=getFinance(),plan=f.plan;
+ if(!plan?.base||!plan?.scenarioFactors||!plan?.scenarios)return false;
+ const source={project:{currency:projectCurrency(),answers:data.answers,questionTexts:Object.fromEntries((data.questions||[]).map(q=>[q.id,q.prompt]))}};
+ const lock=globalThis.DLFinancialContract?.lockReserve(plan.base,source)||plan.base;
+ if(JSON.stringify(lock)===JSON.stringify(plan.base))return false;
+ f.plan={...fpMakePlan({...plan,base:lock}),reserveReconciliation:{version:1,source:'customer_confirmed',recalculated:true,at:new Date().toISOString()}};
+ trace('stage_7_protected_reserve_reconciled',{amount:f.plan.base.cashReserve,currency:projectCurrency()});
+ persist();return true;
+}
 function fpReconcileCapacityBeforeReality(){
  const f=getFinance(),plan=f.plan;
  if(!plan?.base||!plan?.scenarioFactors||!plan?.scenarios)return false;
@@ -3302,9 +3319,9 @@ function deepContext(){const f=getFinance().plan||{},base=f.base||{},out=f.scena
   offer:{name:getProduct().draft?.name,description:getProduct().draft?.description,delivery:getProduct().draft?.delivery},
   brand:{name:bdConfirmedBrandName(),tagline:bdCurrentTagline()},
   marketing:{scheduleReason:getMarketing().plan?.scheduleReason,slots:(getMarketing().plan?.slots||[]).map(x=>({day:x.day,channel:x.channel,topic:x.topic})),setup:getMarketing().plan?.setup},
-  finance:{currency:f.currency||projectCurrency(),budgetMode:budgetParts(getAnswer('starting_budget'))?.mode||'known',budgetAmount:budgetParts(getAnswer('starting_budget'))?.amount??null,cashReserve:base.cashReserve||0,unit:base.unit,streams:base.streams||null,seasonality:base.seasonality||null,inventory:base.inventory||null,price:base.price,unitCost:base.unitCost,initialUnits:base.initialUnits,growth:base.growth,breakEvenUnits:Number(base.price)>Number(base.unitCost)?Math.ceil((base.fixed||[]).reduce((t,row)=>t+Number(row?.[1]||0),0)/(Number(base.price)-Number(base.unitCost))):null,capacityPerMonth:base.confirmedCapacity?.unitsPerMonth||null,confirmedCapacity:base.confirmedCapacity||null,
+  finance:{currency:f.currency||projectCurrency(),budgetMode:budgetParts(getAnswer('starting_budget'))?.mode||'known',budgetAmount:budgetParts(getAnswer('starting_budget'))?.amount??null,cashReserve:base.cashReserve??0,protectedReserve:base.confirmedProtectedReserve||null,financialGuard:f.financialGuard||null,firstSaleWeek:base.firstSaleWeek??null,unit:base.unit,streams:base.streams||null,seasonality:base.seasonality||null,inventory:base.inventory||null,price:base.price,unitCost:base.unitCost,initialUnits:base.initialUnits,growth:base.growth,breakEvenUnits:Number(base.price)>Number(base.unitCost)?Math.ceil((base.fixed||[]).reduce((t,row)=>t+Number(row?.[1]||0),0)/(Number(base.price)-Number(base.unitCost))):null,capacityPerMonth:base.confirmedCapacity?.unitsPerMonth||null,confirmedCapacity:base.confirmedCapacity||null,
   capacityEvidence:Object.fromEntries(Object.entries(out).map(([key,v])=>[key,{maxUnits:Math.max(...(v.monthly||[]).map(x=>x.units),0),demandFactors:{quantity:f.scenarioFactors?.[key]?.quantity??null,growth:f.scenarioFactors?.[key]?.growth??null},months:(v.monthly||[]).map(x=>({month:x.month,units:x.units,requestedUnits:x.capacity?.requestedUnits??x.units,limited:x.capacity?.limited??false,streams:(x.streams||[]).map(t=>({name:t.name,units:t.units})),usedMinutes:x.capacity?.usedMinutes??null,availableMinutes:x.capacity?.availableMinutes??null,availableMinutesPerWeek:x.capacity?.availableMinutesPerWeek??null,weeklySchedule:x.capacity?.weeklySchedule?.map(y=>({week:y.week,usedMinutes:y.usedMinutes}))||null}))}])),
-  firstSaleMonth:(Number(base.monthsBeforeFirstSale)||0)+1,financialTerms:{revenue:'Sales before expenses',operating:'Revenue minus variable and fixed operating costs',cashFlow:'Revenue minus cash expenses in the period',cumulative:'Cash balance after startup and monthly flows'},startup:base.startup,fixed:base.fixed,scenarios:Object.fromEntries(Object.entries(out).map(([k,v])=>[k,{operating:v.operating,revenue:v.revenue,variable:v.variable,cashFlow:v.cashFlow,cumulative:v.cumulative,minimumCapital:v.minimumCapital,maximumUnits:Math.max(...(v.monthly||[]).map(q=>q.units),0)}])),assumptions:f.assumptions,checks:f.checks,monthly:(out.realistic?.monthly||[]).map(x=>({month:x.month,units:x.units,revenue:x.revenue,variable:x.variable,fixed:x.fixed,operating:x.operating,cashFlow:x.cashFlow,cumulative:x.cumulative}))},
+  firstSaleMonth:(Number(base.monthsBeforeFirstSale)||0)+1,financialTerms:{revenue:'Sales before expenses',operating:'Revenue minus variable and fixed operating costs',cashFlow:'Revenue minus cash expenses in the period',cumulative:'Cash balance after startup and monthly flows'},startup:base.startup,fixed:base.fixed,scenarios:Object.fromEntries(Object.entries(out).map(([k,v])=>[k,{operating:v.operating,revenue:v.revenue,variable:v.variable,cashFlow:v.cashFlow,cumulative:v.cumulative,minimumCapital:v.minimumCapital,preSaleCapital:v.preSaleCapital,maximumUnits:Math.max(...(v.monthly||[]).map(q=>q.units),0)}])),assumptions:f.assumptions,checks:f.checks,monthly:(out.realistic?.monthly||[]).map(x=>({month:x.month,units:x.units,revenue:x.revenue,variable:x.variable,fixed:x.fixed,operating:x.operating,cashFlow:x.cashFlow,cumulative:x.cumulative}))},
   launch:{phases:getLaunch().plan?.phases,weeks:(getLaunch().plan?.weeks||[]).map(x=>({week:x.week,title:x.title,tasks:x.tasks,deliverable:x.deliverable})),risks:getLaunch().plan?.risks},
   reality:r.reality?.report||null,optimization:r.optimization?.report||null
 };}
@@ -3376,8 +3393,10 @@ async function runAutopilot(){if(isProjectFinalized())return;
    // a validator fingerprint changed after a code update or refresh.
    if(storedStageDone(i+5))throw Error('Etap '+String(i+6).padStart(2,'0')+' ma zapisany wynik, ale wymaga sprawdzenia aktualności. Nie uruchomiono ponownego generowania.');
    active=i;autoRunningStep=i;data.activeStage=5+i;persist();drawAutopilot();
-   if(i===3&&fpReconcileCapacityBeforeReality()){
-    if(window.DLCloud && !(await window.DLCloud.flush()))throw Error('The capacity-corrected finance baseline must be saved before Reality Check.');
+   if(i===3){
+    const capChanged=fpReconcileCapacityBeforeReality();
+    const reserveChanged=fpReconcileReserveBeforeReality();
+    if((capChanged||reserveChanged)&&window.DLCloud&&!(await window.DLCloud.flush()))throw Error('The corrected financial baseline must be saved before Reality Check.');
    }
    if(i===0){
      const fp=marketingFingerprint(),r=await autoPost('/api/marketing/generate',msContext());

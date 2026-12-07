@@ -1,0 +1,108 @@
+/** DROP LAB v5.26.19 — customer-origin protected reserve and funding semantics.
+ * Common Node/browser code. Only confirmed customer answers establish a HARD floor.
+ * An AI-generated reserve is NEVER promoted to a customer fact.
+ */
+(function(root){
+ 'use strict';
+ const clean=x=>String(x??'').replace(/\s+/g,' ').trim();
+ const norm=x=>clean(x).normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/ł/g,'l').toLowerCase();
+ const accepted=status=>!status||/^(confirmed|confirmed_by_user|customer_confirmed|approved)$/i.test(String(status));
+ const reserveWord=/(?:\b(?:cash\s+reserve|protected\s+reserve|emergency\s+fund|cash\s+buffer|set\s+aside|keep\s+(?:back|untouched|aside)|ring[ -]?fenc(?:e|ed)|reserve\s+funds?|reserve\s+of|reserve)\b|\brezerw\w*\b|\bodloz\w*\b|\bnietykaln\w*\b|\bbezpieczn\w*\s+bufor)/i;
+ const moneyRe=/(?:\b(USD|GBP|PLN|EUR)\s*|([$£€])\s*)(\d{1,9}(?:[ ,.\u00a0]\d{3})*(?:[.,]\d{1,2})?)\b|\b(\d{1,9}(?:[ ,.\u00a0]\d{3})*(?:[.,]\d{1,2})?)\s*(USD|GBP|PLN|EUR)\b/gi;
+ function parseMoney(text,currency,bare=false){
+  const out=[];for(const m of clean(text).matchAll(moneyRe)){
+   const sign=m[1]||m[2]||m[5];const c={ '$':'USD','£':'GBP','€':'EUR'}[sign]||String(sign).toUpperCase();
+   let raw=String(m[3]||m[4]).replace(/[\s\u00a0]/g,'');
+   const last=raw.lastIndexOf('.'),comma=raw.lastIndexOf(',');
+   if(last>=0&&comma>=0)raw=comma>last?raw.replace(/\./g,'').replace(',','.'):raw.replace(/,/g,'');
+   else if(/[.,]/.test(raw)){const sep=last>=0?'.':',';const bits=raw.split(sep);raw=bits.length===2&&bits[1].length<=2?raw.replace(',','.'):raw.replace(/[.,]/g,'');}
+   const amount=Number(raw);if(Number.isFinite(amount)&&amount>=0)out.push({amount,currency:c});
+  }
+  if(!out.length&&bare&&/^\d{1,9}(?:[.,]\d{1,2})?$/.test(clean(text))){
+   out.push({amount:Number(clean(text).replace(',','.')),currency});
+  }
+  return out;
+ }
+ function rows(context){
+  const sources=[{answers:context?.project?.answers,questions:context?.project?.questionTexts},
+   {answers:context?.answers,questions:context?.questionTexts},
+   {answers:context?.idea?.answers,questions:context?.idea?.questionTexts}];
+  const result=[];
+  for(const src of sources){
+   if(Array.isArray(src.answers))for(const r of src.answers){if(!accepted(r?.informationStatus||r?.status))continue;
+    result.push({key:clean(r.id||r.question),question:clean(r.question||src.questions?.[r.id]||r.id),value:clean(r.value??r.answer)});}
+   else if(src.answers&&typeof src.answers==='object')for(const [key,r] of Object.entries(src.answers)){
+    const value=r&&typeof r==='object'?(r.value??r.answer):r;
+    if(!accepted(r?.informationStatus||r?.status))continue;
+    result.push({key,question:clean(src.questions?.[key]||key),value:clean(value)});
+   }
+  }
+  return result.filter(r=>r.value);
+ }
+ function confirmedReserve(context){
+  const currency=String(context?.currency||context?.project?.currency||context?.finance?.currency||'').toUpperCase();
+  const prior=context?.finance?.protectedReserve||context?.financialPlanning?.plan?.base?.confirmedProtectedReserve;
+  const priorConfirmed=prior?.confirmed===true&&String(prior?.source||'').startsWith('customer.answers.')&&prior?.currency===currency&&Number.isFinite(prior?.amount);
+  const matches=[];const seen=new Set();
+  for(const row of rows(context)){
+   const question=norm(row.question+' '+row.key),value=norm(row.value);
+   const dedicated=reserveWord.test(question);
+   if(!dedicated&&!reserveWord.test(value))continue;
+   const money=parseMoney(row.value,currency,dedicated);
+   for(const candidate of money){
+    const key=row.key+'|'+candidate.amount+'|'+candidate.currency;
+    if(seen.has(key))continue;seen.add(key);
+    // Avoid a non-reserve $ number in a long user sentence unless it is near the word.
+    if(!dedicated){const lower=norm(row.value);const marker=lower.search(reserveWord);const amt=String(candidate.amount);
+     const at=lower.indexOf(amt);if(marker<0||at<0||Math.abs(marker-at)>100)continue;}
+    matches.push({...candidate,source:'customer.answers.'+row.key});
+   }
+  }
+  if(!matches.length)return priorConfirmed?Object.freeze({...prior}):null;
+  if(matches.some(x=>x.currency!==currency))throw Error('PROTECTED_RESERVE_CURRENCY_CONFLICT: confirmed reserve currency does not equal project currency.');
+  if(priorConfirmed&&matches.some(x=>x.amount!==prior.amount))throw Error('PROTECTED_RESERVE_SNAPSHOT_CONFLICT: saved user-confirmed reserve conflicts with current customer answer.');
+  const unique=[...new Set(matches.map(x=>x.amount))];
+  if(unique.length!==1)throw Error('PROTECTED_RESERVE_CONFLICT: contradictory customer reserve amounts need confirmation, not AI selection.');
+  return Object.freeze({amount:unique[0],currency,source:matches[0].source,confirmed:true});
+ }
+ function lockReserve(base,context){
+  const confirmed=confirmedReserve(context);
+  if(!confirmed)return {...base};
+  return {...base,cashReserve:confirmed.amount,cashReserveFloor:confirmed.amount,
+   confirmedProtectedReserve:{...confirmed}};
+ }
+ function fundingGaps({budget,capital,preSaleCapital,startup,protectedReserve}){
+  const n=x=>x===undefined||x===null||x===''?null:Number.isFinite(Number(x))?Math.max(0,Number(x)):null;
+  const b=n(budget),reserved=n(protectedReserve)||0,start=n(startup)||0,
+   before=n(preSaleCapital)??start,overall=n(capital)??before;
+  const gap=need=>b===null?null:Math.max(0,Math.round((need-b)*100)/100);
+  return {startupExpenses:start,protectedReserve:reserved,
+   startupExpensesShortfall:gap(start+reserved),
+   preSaleFundingShortfall:gap(before+reserved),
+   totalFundingShortfall:gap(overall+reserved),
+   requiredStartupCapital:start+reserved,requiredBeforeFirstSale:before+reserved,
+   requiredTotalCapital:overall+reserved};
+ }
+ // Detect actionable recommendations to violate the customer's hard reserve,
+ // not quoted evidence or warnings describing why dipping into it is unsafe.
+ function auditReserveActions(report,context,stage){
+  const reserve=confirmedReserve(context);if(!reserve||!['reality','optimization','guide','launch'].includes(stage))return [];
+  const lines=[];
+  function walk(x,path='',depth=0){if(depth>6||lines.length>200)return;
+   if(typeof x==='string'){
+    if(/(?:action|nextsteps|change|tradeoff|why|test|constraints|profitability|summary|firstaction|how|tasks|startingadvice)$/i.test(path.replace(/\[\d+\]/g,'')))lines.push({path,text:x});return;}
+   if(Array.isArray(x))x.forEach((v,i)=>walk(v,path+'['+i+']',depth+1));
+   else if(x&&typeof x==='object')for(const [k,v] of Object.entries(x))walk(v,path?path+'.'+k:k,depth+1);
+  }
+  walk(report);const issues=[];
+  for(const row of lines){const t=norm(row.text);if(!reserveWord.test(t))continue;
+   if(/(?:do not|don't|never|avoid|must not|cannot|without touching|\bprotect\b|preserve|leave untouched|nie narusz|nie uzyw|nie wydaw|zachowaj|chron|pozostaw)/i.test(t))continue;
+   const money=parseMoney(row.text,reserve.currency);
+   const changed=money.some(x=>x.currency===reserve.currency&&x.amount!==reserve.amount);
+   const spend=/(?:\b(?:spend|use|draw down|dip into|take from|tap into|reduce|lower|cut|decrease|release|allocate|fund from)\b|\b(?:wydaj|wydac|wykorzystaj|zuzyj|sfinansuj|zmniejsz|obniz|pomniejsz|narusz)\b)/i.test(t);
+   if(changed||spend)issues.push({code:'PROTECTED_RESERVE_RECOMMENDATION',path:row.path,message:`A customer-confirmed ${reserve.amount} ${reserve.currency} protected reserve must not be reduced or spent.`});
+  }
+  return issues;
+ }
+ root.DLFinancialContract={confirmedReserve,lockReserve,fundingGaps,auditReserveActions};
+})(globalThis);
