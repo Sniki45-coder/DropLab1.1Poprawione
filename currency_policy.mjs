@@ -36,21 +36,39 @@ export function formatProjectMoney(amount,currency,language='en'){
  return new Intl.NumberFormat(currencyLocale(currency,language),{style:'currency',currency,maximumFractionDigits:0}).format(Number(amount));
 }
 
-/** All output text must use the active project currency, not just numeric JSON fields.
- * Symbols are checked only for explicit GBP/EUR/PLN or £/€; $ is reserved for
- * USD in supported currencies. ISO identifiers in URLs are not proof of money.
+/** Currency validation checks actual assertions, not a quoted prohibition.
+ * Example: "USD only, not GBP" is correct for a USD project. Numeric foreign
+ * amounts, affirmative foreign-currency claims and wrong currency fields fail.
+ * The rule is deliberately independent of the UI language.
  */
 export function currencyMismatches(output,currency){
  if(!SUPPORTED_CURRENCIES.includes(currency)||!output)return [];
  const issues=[];
- const tokens={GBP:/\bGBP\b|£(?=\s*\d)/i,USD:/\bUSD\b|\$(?=\s*\d)/i,PLN:/\bPLN\b|\bz\u0142\b/i,EUR:/\bEUR\b|€(?=\s*\d)/i};
+ const patterns={GBP:/\bGBP\b|£(?=\s*\d)/gi,USD:/\bUSD\b|\$(?=\s*\d)/gi,PLN:/\bPLN\b|\bzł\b/gi,EUR:/\bEUR\b|€(?=\s*\d)/gi};
+ const skipKeys=new Set(['sources','urls','sourceEvidence','metadata','sourceExcerpts','references']);
+ const negativeBefore=/(?:\b(?:not|never|avoid|without|rather than|instead of|exclude|wrong|incorrect|nie|bez|zamiast|zakaz|wyklucz|nigdy)\b|\bdo not (?:use|charge|quote|write)\b|\bnie (?:używaj|stosuj|podawaj|wpisuj)\b)[\s:(-]*(?:in\s+|use\s+|using\s+)?$/i;
+ const negativeAfter=/^\s*(?:is\s+)?(?:not allowed|is forbidden|is prohibited|must not be used|nie wolno|zakazana|nie jest dozwolona)\b/i;
+ const isDisallowedMention=(value,match)=>{
+  const before=value.slice(Math.max(0,match.index-65),match.index);
+  const after=value.slice(match.index+match[0].length,match.index+match[0].length+45);
+  if(negativeBefore.test(before)||negativeAfter.test(after))return false;
+  return true;
+ };
  function visit(value,path='',depth=0){
   if(depth>8||issues.length>=12)return;
   if(typeof value==='string'){
    if(/(?:https?:\/\/|\b(?:sourceurl|uri)\b)/i.test(path))return;
-   for(const [code,re] of Object.entries(tokens))if(code!==currency&&re.test(value))issues.push({code:'B016_AI_TEXT_CURRENCY',path,currency:code,expected:currency});
+   if(/(?:^|\.)(?:forbiddenCurrencies|disallowedCurrencies|currencyWarnings)$/i.test(path))return;
+   const fieldIsCurrency=/(?:^|\.)(?:currency|currencyCode|moneyCurrency)$/i.test(path);
+   for(const [code,re] of Object.entries(patterns)){
+    if(code===currency)continue;
+    if(fieldIsCurrency&&value.trim().toUpperCase()===code){issues.push({code:'B016_AI_TEXT_CURRENCY',path,currency:code,expected:currency});continue;}
+    for(const match of value.matchAll(re))if(isDisallowedMention(value,match)){
+     issues.push({code:'B016_AI_TEXT_CURRENCY',path,currency:code,expected:currency});break;
+    }
+   }
   }else if(Array.isArray(value))value.forEach((v,i)=>visit(v,`${path}[${i}]`,depth+1));
-  else if(value&&typeof value==='object')for(const [k,v] of Object.entries(value))if(!['sources','urls','sourceEvidence','metadata'].includes(k))visit(v,path?path+'.'+k:k,depth+1);
+  else if(value&&typeof value==='object')for(const [k,v] of Object.entries(value))if(!skipKeys.has(k))visit(v,path?path+'.'+k:k,depth+1);
  }
  visit(output);return issues;
 }

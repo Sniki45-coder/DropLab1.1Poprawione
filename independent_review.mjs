@@ -40,8 +40,13 @@ export function checkSourceClaims(evidence){
 export function buildJudgeEvidence(context){
  const evidence=context?.__dlSourceEvidence||{sources:[],claims:[]};
  const facts=snapshotFacts(context);
- const answers=Array.isArray(context?.answers)?context.answers.slice(0,26).filter(x=>x?.answer).map((x,i)=>({source:x.question||`answer_${i}`,statement:compact(x.answer,340),status:x.status||'client_answer'})):[];
- return {language:context?.language==='en'?'en':'pl',currency:context?.currency||context?.__dlProjectMemory?.financeBaseline?.currency||null,businessCountry:context?.businessCountry||null,
+ let answers=[];
+ if(Array.isArray(context?.answers))answers=context.answers.slice(0,38).filter(x=>x?.answer).map((x,i)=>({source:x.question||`answer_${i}`,statement:compact(x.answer,340),status:x.status||'client_answer'}));
+ else if(context?.answers&&typeof context.answers==='object'){
+  const questions=new Map((context.questions||[]).map(q=>[q.id,q.prompt]));
+  answers=Object.entries(context.answers).slice(0,55).filter(([id,value])=>typeof value==='string'&&value.trim()&&context.answerStates?.[id]!=='to_be_determined').map(([id,value])=>({source:id,question:compact(questions.get(id)||id,180),statement:compact(value,340),status:context.answerStates?.[id]||'confirmed'}));
+ }
+ return {language:context?.language==='en'?'en':'pl',currency:context?.currency||context?.__dlProjectMemory?.financeBaseline?.currency||null,confirmedStartupBudget:context?.confirmedStartupBudget||null,businessCountry:context?.businessCountry||null,
   confirmedFacts:facts.filter(f=>f.kind==='client_fact'),approvedPlans:facts.filter(f=>f.kind==='accepted_plan'),estimates:facts.filter(f=>f.kind==='calculated_estimate'),founderAnswers:answers,
   hardConstraints:context?.__dlHardConstraints||{},financeBaseline:context?.__dlProjectMemory?.financeBaseline||context?.finance?.base||null,
   sourceExcerpts:(evidence.sources||[]).slice(0,8),claimChecks:checkSourceClaims(evidence).slice(0,14),

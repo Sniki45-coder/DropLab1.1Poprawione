@@ -23,6 +23,7 @@ import {withFactLedger,enforceStageIntegrity,auditCompletedProject} from './inte
 import {DropLabPlatform} from './platform_api.mjs';
 import {withProjectMemory} from './project_memory.mjs';
 import {buildServiceContract} from './service_contract.mjs';
+import {shouldRecheckDiscoveryCurrency,recheckDiscoveryCurrencyVerdict} from './idea_currency_guard.mjs';
 
 const root=path.dirname(fileURLToPath(import.meta.url));
 function loadEnv(){
@@ -118,7 +119,9 @@ async function earlyJudge({stage,context,A,B}){
   const response=await geminiGeneric({apiKey:key,model:judgeModel,system,prompt,temperature:.1,fetchFn:resilientGeminiFetch});
   return {...response,_judgeProvider:'gemini'};
  };
- return chooseWinner({stage,context,A,B,judge,judgeModel,modelName:model,judgeProvider});
+ const verdict=await chooseWinner({stage,context,A,B,judge,judgeModel,modelName:model,judgeProvider});
+ if(shouldRecheckDiscoveryCurrency(context,verdict,A))console.warn('[DROP LAB discovery judge] Independently rechecking unsupported currency allegation; no automatic approval.');
+ return recheckDiscoveryCurrencyVerdict(context,A,verdict,revisedContext=>chooseWinner({stage,context:revisedContext,A,B,judge,judgeModel,modelName:model,judgeProvider}));
 }
 async function earlyStage(stage,context,producer){
  return superviseStructuredStage({stage,context,maxCorrections:maxJudgeCorrections,review:earlyJudge,produce:async repair=>{
