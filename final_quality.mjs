@@ -16,11 +16,20 @@ function total(items){if(!Array.isArray(items))return null;let s=0;for(const row
 export function auditScenarioCapacity(project){
  const plan=project?.financialPlanning?.plan||project?.finance?.plan||{};
  const scenarios=plan?.scenarios||{},base=plan.base||{};
- const declared=project?.operationalCapacity||project?.businessModel?.capacity||base.confirmedCapacity||{};
- const confirmed=declared?.confirmed===true||['customer_confirmed','confirmed_by_user'].includes(declared?.status||declared?.source);
- const unitsLimit=Number(declared.unitsPerMonth)>0?Number(declared.unitsPerMonth):null;
- const minutesLimit=Number(declared.minutesPerMonth)>0?Number(declared.minutesPerMonth):Number(declared.staffHoursPerMonth)>0?Number(declared.staffHoursPerMonth)*60:null;
- const streams=Array.isArray(base.streams)&&base.streams.length>1?base.streams:[{name:base.unit,serviceMinutes:base.serviceMinutes}];
+ const declaredSources=[base.confirmedCapacity,project?.operationalCapacity,project?.businessModel?.capacity]
+  .filter(x=>x&&(x.confirmed===true||['customer_confirmed','confirmed_by_user'].includes(x?.status||x?.source)));
+ const confirmed=declaredSources.length>0;
+ const minimum=values=>values.length?Math.min(...values):null;
+ const limit=key=>minimum(declaredSources.map(x=>Number(x[key])).filter(x=>Number.isFinite(x)&&x>0));
+ const unitsLimit=limit('unitsPerMonth');
+ const weeklyLimit=minimum(declaredSources.map(x=>Number(x.minutesPerWeek)>0?Number(x.minutesPerWeek):Number(x.staffHoursPerWeek)>0?Number(x.staffHoursPerWeek)*60:null).filter(x=>x!==null));
+ const monthlyLimit=minimum(declaredSources.map(x=>Number(x.minutesPerMonth)>0?Number(x.minutesPerMonth):Number(x.staffHoursPerMonth)>0?Number(x.staffHoursPerMonth)*60:null).filter(x=>x!==null));
+ const minutesLimit=minimum([monthlyLimit,weeklyLimit===null?null:weeklyLimit*4].filter(x=>x!==null));
+ const streamLimits={};for(const source of declaredSources){
+  for(const [key,value] of Object.entries(source.streamLimits||{})){const x=Number(value);if(x>0)streamLimits[key]=Math.min(streamLimits[key]??Infinity,x);}
+  for(const [key,value] of Object.entries(source.weeklyServiceLimits||{})){const x=Number(value);if(x>0)streamLimits[key]=Math.min(streamLimits[key]??Infinity,x*4);}
+ }
+ const streams=Array.isArray(base.streams)&&base.streams.length?base.streams:[{name:base.unit,serviceMinutes:base.serviceMinutes}];
  const timeByName=new Map(streams.map(s=>[String(s.name),Number(s.serviceMinutes)>0?Number(s.serviceMinutes):null]));
  const issues=[];
  for(const name of ['pessimistic','realistic','optimistic']){
@@ -37,7 +46,7 @@ export function auditScenarioCapacity(project){
     const mixTotal=lines.reduce((s,x)=>s+Number(x.units||0),0);
     if(mixTotal!==row.units)issues.push(issue('B_capacity_mix_mismatch','blocking',path,`Monthly stream mix ${mixTotal} does not match ${row.units} transactions.`));
     for(const line of lines){
-     const cap=Number(declared.streamLimits?.[line.name]);
+     const cap=Number(streamLimits[line.name]);
      if(cap>0&&Number(line.units)>cap)issues.push(issue('B_capacity_stream_exceeded','blocking',path,`Stream ${line.name} exceeds its confirmed monthly limit ${cap}.`));
     }
    }
@@ -51,6 +60,18 @@ export function auditScenarioCapacity(project){
     }
     if(!allKnown){missingTime=true;continue;}
     if(used>minutesLimit+1e-8)issues.push(issue('B_capacity_hours_exceeded','blocking',path,`Monthly stream mix needs ${used} minutes, but only ${minutesLimit} were confirmed.`));
+    if(weeklyLimit!==null){
+     // A monthly arithmetic sum is not enough: a 300-minute individual job
+     // cannot be packed twice into the same 480-minute week.
+     const bins=[0,0,0,0];let packed=true;
+     const jobs=lines.flatMap((line,index)=>Array.from({length:Math.max(0,Math.floor(Number(line.units)||0))},()=>timeByName.get(String(line.name))??(streams.length===1?Number(base.serviceMinutes)||null:Number(streams[index]?.serviceMinutes)||null))).sort((a,b)=>b-a);
+     for(const minutes of jobs){
+      const available=bins.map((spent,k)=>({k,spent})).filter(x=>x.spent+minutes<=weeklyLimit+1e-8).sort((a,b)=>a.spent-b.spent||a.k-b.k);
+      if(!available.length){packed=false;break;}
+      bins[available[0].k]+=minutes;
+     }
+     if(!packed)issues.push(issue('B_capacity_weekly_schedule','blocking',path,`Monthly service mix cannot be allocated across four weeks at the confirmed ${weeklyLimit}-minute weekly limit.`));
+    }
    }
   }
   if(minutesLimit!==null&&missingTime)issues.push(issue('B_capacity_service_time_unknown','warning',`scenarios.${name}.monthly`,'Customer confirmed monthly working hours, but not every service duration is known; hourly throughput is not validated.'));

@@ -3,13 +3,20 @@
  */
 (function(root){
  'use strict';
- const positive=v=>typeof v==='number'&&Number.isFinite(v)&&v>0?v:null;
+ const positive=v=>{const n=typeof v==='number'?v:Number(v);return Number.isFinite(n)&&n>0?n:null;};
  const money=n=>Math.round((n+Number.EPSILON)*100)/100;
  const confirmed=x=>x?.confirmed===true||['customer_confirmed','confirmed_by_user'].includes(x?.status||x?.source);
  function confirmedCapacity(x){
   if(!x||typeof x!=='object'||!confirmed(x))return null;
-  const unitsPerMonth=positive(x.unitsPerMonth),staffHoursPerMonth=positive(x.staffHoursPerMonth),minutesPerMonth=positive(x.minutesPerMonth);
-  return {unitsPerMonth,minutesPerMonth:minutesPerMonth||(staffHoursPerMonth?staffHoursPerMonth*60:null),streamLimits:x.streamLimits&&typeof x.streamLimits==='object'?x.streamLimits:{}};
+  const unitsPerMonth=positive(x.unitsPerMonth),staffHoursPerMonth=positive(x.staffHoursPerMonth),
+   weeklyMinutes=positive(x.minutesPerWeek)||(positive(x.staffHoursPerWeek)?positive(x.staffHoursPerWeek)*60:null);
+  // Four real weeks are always present in a calendar month. Do not silently
+  // assume 4.33 weeks for a hard limit: shorter months must also be feasible.
+  const monthlyMinutes=positive(x.minutesPerMonth)||(staffHoursPerMonth?staffHoursPerMonth*60:null);
+  const minutesPerMonth=weeklyMinutes===null?monthlyMinutes:Math.min(monthlyMinutes??Infinity,4*weeklyMinutes);
+  const weeklyServiceLimits=x.weeklyServiceLimits&&typeof x.weeklyServiceLimits==='object'?x.weeklyServiceLimits:{};
+  return {unitsPerMonth,minutesPerMonth:minutesPerMonth??null,minutesPerWeek:weeklyMinutes,weeksPerMonth:weeklyMinutes?4:null,
+   streamLimits:x.streamLimits&&typeof x.streamLimits==='object'?x.streamLimits:{},weeklyServiceLimits};
  }
  function apportion(requested,max,weights){
   let counts=requested.map(n=>Math.max(0,Math.floor(n)));
@@ -21,32 +28,84 @@
   // Largest fractional remainder, then largest unserved demand, all measured
   // in the actual per-stream time budget (not in arbitrary transaction totals).
   while(true){
-   const eligible=out.map((n,i)=>({i,score:exact[i]-n,shortage:counts[i]-n,weight:weights[i]}))
-    .filter(x=>x.shortage>0&&x.weight<=remaining+1e-8)
+   const requestedTotal=counts.reduce((sum,n)=>sum+n,0),currentTotal=out.reduce((sum,n)=>sum+n,0);
+   // Keep the demand mix: do not fill spare minutes exclusively with the
+   // shortest service and silently change the business model. Rounding can
+   // shift shares by up to 3 percentage points.
+   const mixDrift=i=>counts.length<2||requestedTotal===0||currentTotal===0?0:Math.max(...counts.map((n,k)=>Math.abs((out[k]+(i===k?1:0))/(currentTotal+1)-n/requestedTotal)));
+   const eligible=out.map((n,i)=>({i,score:exact[i]-n,shortage:counts[i]-n,weight:weights[i],drift:mixDrift(i)}))
+    .filter(x=>x.shortage>0&&x.weight<=remaining+1e-8&&x.drift<=0.03+1e-9)
     .sort((a,b)=>b.score-a.score||b.shortage-a.shortage||a.i-b.i);
    if(!eligible.length)break;
    const k=eligible[0].i;out[k]++;remaining-=weights[k];
   }
   return out;
  }
- function capacityFromAnswers(answers){
-  const rows=Array.isArray(answers)?answers.filter(v=>!v?.status||/^(?:confirmed|confirmed_by_user)$/i.test(v.status)).map(v=>v?.value||v?.answer):Object.values(answers||{}).filter(v=>!v||typeof v!=='object'||!/^(?:preliminary|to_be_determined|unknown)$/i.test(v.informationStatus||v.status||'')).map(v=>typeof v==='object'?v?.value:v);
+ function capacityFromAnswers(answers,questionTexts={}){
+  // Accept only customer-confirmed answers. A model-authored recommendation
+  // about someone else's schedule is not evidence of founder availability.
+  const rows=Array.isArray(answers)?answers.map(v=>({id:v?.id,value:v?.value??v?.answer,status:v?.informationStatus??v?.status}))
+   :Object.entries(answers||{}).map(([id,v])=>({id,value:typeof v==='object'&&v!==null?v.value:v,status:typeof v==='object'&&v!==null?v.informationStatus??v.status:null}));
+  let monthlyUnits=null,unitsEvidence=null;
   for(const entry of rows){
-   const txt=String(entry||'').trim();
+   if(entry.status && !/^(?:confirmed|confirmed_by_user|customer_confirmed)$/i.test(String(entry.status)))continue;
+   const txt=String(entry.value||'').trim();
    const direct=txt.match(/(?:maksymalnie|najwyzej|najwyżej|limit(?:em)?|nie więcej niż|can (?:handle|complete|process)|at most|no more than|capacity (?:of|is))\s*[:–-]?\s*(\d{1,5})\s*(?:[\p{L}\s]{0,40}?)\s*(?:miesiecznie|miesięcznie|na miesiąc|per month|monthly)\b/iu);
-   if(direct){const n=Number(direct[1]);if(n>0&&n<=100000)return {confirmed:true,status:'customer_confirmed',unitsPerMonth:n,evidence:txt.slice(0,200)};}
+   if(direct){const n=Number(direct[1]);if(n>0&&n<=100000){monthlyUnits=n;unitsEvidence=txt.slice(0,200);break;}}
   }
-  return null;
+  for(const entry of rows){
+   if(entry.status && !/^(?:confirmed|confirmed_by_user|customer_confirmed)$/i.test(String(entry.status)))continue;
+   const txt=String(entry.value||'').trim();
+   const question=String(questionTexts?.[entry.id]||'');
+   // A definite availability statement or an answer to a capacity question;
+   // never reinterpret a marketing target or AI estimate as working hours.
+   const availability=/\b(?:i can|i have|i will work|i'm available|available|dedicate|devote|work on|only have|maximum|at most|no more than|weekly limit|hours available|mogę|moge|mam|dostępn|dostepn|poświęc|poswiec|pracować|pracowac|limit|maksymalnie|tylko)\b/i.test(txt);
+   const capacityQuestion=/(?:\b(?:availability|available|dedicate|devote|commit|working\s+(?:hours|time)|time\s+for\s+(?:the\s+)?business|time\s+(?:can|will|could|do)\s+you|can\s+you\s+spend|weekly\s+time|hours\s+(?:can|will|could|do)\s+you|hours\s+available)\b|ile\s+godzin\s+(?:masz|możesz|mozesz|poświęcisz|poswiecisz)|czas\s+(?:na\s+(?:biznes|firmę|firme)|pracy)|dostępność|dostepnosc)/i.test(question);
+   if(!availability&&!capacityQuestion)continue;
+   const weekly=txt.match(/(?:^|\b)(\d{1,3}(?:[.,]\d{1,2})?)\s*(hours?|hrs?|h|godzin(?:y|a|ę)?|minut(?:y|a)?|minutes?|mins?)\s*(?:(?:per|a|each|every|\/)\s*)?(?:week|weekly|tydzień|tydzien|tygodniowo|tyg\.?)(?![a-z])/iu)
+    ||txt.match(/(?:per\s+week|weekly|tygodniowo|tydzień|tydzien|tyg\.?)[^0-9]{0,15}(\d{1,3}(?:[.,]\d{1,2})?)\s*(hours?|hrs?|h|godzin(?:y|a|ę)?|minut(?:y|a)?|minutes?|mins?)/iu);
+   if(!weekly)continue;
+   const amount=Number(weekly[1].replace(',','.'));
+   const inMinutes=/^(?:min|minute|minut)/i.test(weekly[2]);
+   const minutes=amount*(inMinutes?1:60);
+   if(minutes>0&&minutes<=7*24*60)return {confirmed:true,status:'customer_confirmed',unitsPerMonth:monthlyUnits,minutesPerWeek:minutes,evidence:txt.slice(0,200),sourceQuestion:entry.id};
+  }
+  return monthlyUnits?{confirmed:true,status:'customer_confirmed',unitsPerMonth:monthlyUnits,evidence:unitsEvidence}:null;
+ }
+ function resolveConfirmedCapacity(sources,answers,questionTexts={}){
+  const all=[...(Array.isArray(sources)?sources:[sources]),capacityFromAnswers(answers,questionTexts)].map(confirmedCapacity).filter(Boolean);
+  if(!all.length)return null;
+  const minKey=key=>{const values=all.map(x=>positive(x[key])).filter(Boolean);return values.length?Math.min(...values):null;};
+  const streamLimits={},weeklyServiceLimits={};
+  for(const cap of all){for(const [k,v] of Object.entries(cap.streamLimits)){const n=positive(v);if(n!==null)streamLimits[k]=Math.min(streamLimits[k]??Infinity,n);}
+   for(const [k,v] of Object.entries(cap.weeklyServiceLimits)){const n=positive(v);if(n!==null)weeklyServiceLimits[k]=Math.min(weeklyServiceLimits[k]??Infinity,n);}}
+  const minutesPerWeek=minKey('minutesPerWeek'),minutesPerMonth=minKey('minutesPerMonth');
+  return {confirmed:true,status:'customer_confirmed',unitsPerMonth:minKey('unitsPerMonth'),minutesPerWeek,minutesPerMonth:minutesPerMonth===null?null:minutesPerMonth,streamLimits,weeklyServiceLimits};
+ }
+ function scheduleWeeks(counts,weights,minutesPerWeek){
+  if(minutesPerWeek===null)return {counts,weekly:null};
+  const bins=[0,0,0,0],weekly=Array.from({length:4},()=>counts.map(()=>0));
+  // Scheduling is explicit: a month's available time does not guarantee that
+  // long individual jobs fit into a weekly limit. Highest-duration jobs first.
+  const order=counts.flatMap((n,i)=>Array.from({length:n},()=>i)).sort((a,b)=>weights[b]-weights[a]||a-b);
+  for(const i of order){
+   const eligible=bins.map((used,k)=>({k,used})).filter(x=>x.used+weights[i]<=minutesPerWeek+1e-8).sort((a,b)=>a.used-b.used||a.k-b.k);
+   if(!eligible.length)continue;
+   const k=eligible[0].k;bins[k]+=weights[i];weekly[k][i]++;
+  }
+  return {counts:counts.map((_,i)=>weekly.reduce((sum,w)=>sum+w[i],0)),weekly:weekly.map((w,k)=>({week:k+1,usedMinutes:bins[k],streamUnits:w}))};
  }
  function capFinanceLines(lines,source,serviceTimes=[]){
   const cap=confirmedCapacity(source);
   const requested=lines.map(l=>Math.max(0,Math.floor(Number(l.units)||0)));
   const times=lines.map((l,i)=>positive(Number(serviceTimes[i]))||positive(Number(l.serviceMinutes)));
   if(!cap)return {lines,limited:false,confirmed:false,requestedUnits:requested.reduce((a,b)=>a+b,0),deliveredUnits:requested.reduce((a,b)=>a+b,0),timeValidated:false,unknownServiceTimes:times.some(t=>t===null)};
-  let counts=requested.map((n,i)=>{const lim=positive(cap.streamLimits[lines[i].name]);return lim===null?n:Math.min(n,Math.floor(lim));});
+  let counts=requested.map((n,i)=>{const lim=positive(cap.streamLimits[lines[i].name]);const weeklyLim=positive(cap.weeklyServiceLimits[lines[i].name]);return Math.min(n,lim===null?Infinity:Math.floor(lim),weeklyLim===null?Infinity:4*Math.floor(weeklyLim));});
   if(cap.unitsPerMonth!==null)counts=apportion(counts,Math.floor(cap.unitsPerMonth),counts.map(()=>1));
   const unknownServiceTimes=cap.minutesPerMonth!==null&&times.some(x=>x===null);
   if(cap.minutesPerMonth!==null&&!unknownServiceTimes)counts=apportion(counts,cap.minutesPerMonth,times);
+  const scheduled=!unknownServiceTimes&&cap.minutesPerWeek!==null?scheduleWeeks(counts,times,cap.minutesPerWeek):{counts,weekly:null};
+  counts=scheduled.counts;
   // Important: an unknown duration does NOT authorise optimistic working-hour throughput.
   // We retain any separate confirmed unit limit, and expose an explicit audit gap.
   const recalculated=lines.map((line,i)=>{
@@ -54,7 +113,7 @@
    return {...line,units,revenue:money((Number(line.revenue)||0)*factor),variable:money((Number(line.variable)||0)*factor),direct:money((Number(line.direct)||0)*factor),warranty:money((Number(line.warranty)||0)*factor)};
   });
   const usedMinutes=times.every(t=>t!==null)?counts.reduce((sum,n,i)=>sum+n*times[i],0):null;
-  return {lines:recalculated,limited:counts.some((n,i)=>n<requested[i]),confirmed:true,requestedUnits:requested.reduce((a,b)=>a+b,0),deliveredUnits:counts.reduce((a,b)=>a+b,0),timeValidated:cap.minutesPerMonth!==null&&!unknownServiceTimes,unknownServiceTimes,usedMinutes,availableMinutes:cap.minutesPerMonth,streamMix:recalculated.map((r,i)=>({name:r.name,units:r.units,serviceMinutes:times[i]}))};
+  return {lines:recalculated,limited:counts.some((n,i)=>n<requested[i]),confirmed:true,requestedUnits:requested.reduce((a,b)=>a+b,0),deliveredUnits:counts.reduce((a,b)=>a+b,0),timeValidated:cap.minutesPerMonth!==null&&!unknownServiceTimes,unknownServiceTimes,usedMinutes,availableMinutes:cap.minutesPerMonth,availableMinutesPerWeek:cap.minutesPerWeek,weeklySchedule:scheduled.weekly,streamMix:recalculated.map((r,i)=>({name:r.name,units:r.units,serviceMinutes:times[i]}))};
  }
- root.DLCapacity={confirmedCapacity,capacityFromAnswers,capFinanceLines};
+ root.DLCapacity={confirmedCapacity,capacityFromAnswers,resolveConfirmedCapacity,capFinanceLines};
 })(globalThis);
