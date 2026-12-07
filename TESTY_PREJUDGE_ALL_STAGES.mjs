@@ -62,8 +62,8 @@ await check('Early-stage workflow fixes unsafe claims before the independent jud
 });
 await check('Early-stage workflow fails closed after two unsuccessful pre-judge repairs',async()=>{
  let reviews=0;
- await assert.rejects(superviseStructuredStage({stage:'brand',context:source,validate:()=>{},produce:async()=>({report:{summary:'We are now open and serving customers.'}}),review:async()=>{reviews++;return{judgeVerified:true,decision:'accept'};}}),/failed deterministic validation/);
- assert.equal(reviews,0);
+ await assert.rejects(superviseStructuredStage({stage:'brand',context:source,validate:()=>{},produce:async()=>({report:{summary:'We are now open and serving customers.'}}),review:async()=>{reviews++;return{judgeVerified:true,decision:'accept'};}}),/AI_LOOP_NO_PROGRESS/);
+ assert.equal(reviews,0); // repeated invalid payload is not sent to judge or generated for a third time
 });
 await check('Finance candidate with merged services is repaired before first independent review',async()=>{
  let generatorCalls=0, judgeCalls=0;

@@ -102,6 +102,22 @@ export class DropLabPlatform{
    return send(res,200,{received:true});
   }
   const user=await this.ownerForApi(req,res);if(!user)return;
+  if(url.pathname==='/api/platform/admin/ai-jobs'&&req.method==='GET'){
+   if(!this.isAdmin(user))return send(res,403,{error:'Brak uprawnień administratora.'});
+   try{
+    const jobs=await this.select('dl_ai_jobs','select=project_id,route,fingerprint,status,attempts,repeated,last_http_status,updated_at,reset_count,last_reset_at,last_reset_reason&status=eq.diagnostics&order=updated_at.desc&limit=100');
+    return send(res,200,{jobs:jobs||[]});
+   }catch(error){return send(res,503,{error:'Nie można odczytać diagnostyki z Supabase.'});}
+  }
+  if(url.pathname==='/api/platform/admin/ai-jobs/reset'&&req.method==='POST'){
+   if(!this.isAdmin(user))return send(res,403,{error:'Brak uprawnień administratora.'});
+   let body;try{body=JSON.parse((await reqBody(req,5000)).toString('utf8'));}
+   catch{return send(res,400,{error:'Nieprawidłowy JSON.'});}
+   if(!/^[a-f0-9-]{36}$/i.test(String(body?.projectId||''))||!/^\/api\/(?:idea\/next|market\/analyze|model\/generate|product\/generate|brand\/generate|marketing\/generate|finance\/generate|launch\/generate|deep\/(?:reality|optimization|guide))$/.test(String(body?.route||''))||String(body?.reason||'').trim().length<10)
+    return send(res,400,{error:'Podaj poprawny projectId, route i uzasadnienie (min. 10 znaków).'});
+   try{return send(res,200,{job:await this.rpc('dl_ai_job_admin_reset',{p_project:body.projectId,p_route:body.route,p_reason:String(body.reason).slice(0,500)})});}
+   catch(error){return send(res,409,{error:'Nie można zresetować aktywnego zadania lub projekt jest nieaktywny. Najpierw zbadaj przyczynę.'});}
+  }
   if(url.pathname==='/api/platform/admin/grant-credits'&&req.method==='POST'){
    if(!this.isAdmin(user))return send(res,403,{error:'Brak uprawnień administratora.'});
    let body;

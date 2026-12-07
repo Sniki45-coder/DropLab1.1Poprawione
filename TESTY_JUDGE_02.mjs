@@ -18,10 +18,10 @@ await check('Unreachable judge is never interpreted as approval',async()=>{
  await assert.rejects(superviseStructuredStage({stage:'product',context:{},produce:async()=>({report:{name:'Good'}}),validate:()=>{},review:async()=>({judgeVerified:false,decision:'accept',reason:'HTTP 402'})}),/unavailable/);
  assert.throws(()=>assertedApproval({judgeVerified:false,decision:'accept'},'market'),/not available/);
 });
-await check('Unresolved noncritical errors are also rejected after bounded correction',async()=>{
+await check('Unresolved noncritical errors stop early on identical correction output',async()=>{
  let calls=0;
- await assert.rejects(superviseStructuredStage({stage:'brand',context:{},produce:async()=>{calls++;return{report:{name:'Bad promise'}};},validate:()=>{},review:async()=>({judgeVerified:true,decision:'revise',critical:false,reason:'Unverified',corrections:[{path:'name',issue:'Unsupported fact'}]})}),/did not approve/);
- assert.equal(calls,3);
+ await assert.rejects(superviseStructuredStage({stage:'brand',context:{},produce:async()=>{calls++;return{report:{name:'Bad promise'}};},validate:()=>{},review:async()=>({judgeVerified:true,decision:'revise',critical:false,reason:'Unverified',corrections:[{path:'name',issue:'Unsupported fact'}]})}),/AI_LOOP_NO_PROGRESS/);
+ assert.equal(calls,2); // no third identical producer call and no redundant judge review
 });
 await check('Deterministic stage gate triggers internal regeneration',async()=>{
  let calls=0;

@@ -1,4 +1,5 @@
 import {traceJudge,changedFieldPaths} from './audit_trace.mjs';
+import {stableResultHash,normalizedFailure} from './ai_loop_guard.mjs';
 /** DROP LAB v5.26.7 — independent stage oversight from discovery to delivery.
  * No AI verdict can overwrite customer facts, change finance numbers, or bypass
  * the deterministic stage validator. Every review round consumes an API call.
@@ -18,17 +19,26 @@ export function assertedApproval(verdict,stage){
 }
 export async function superviseStructuredStage({stage,context,produce,review,validate=(value)=>enforceStageIntegrity(stage,value,context),maxCorrections=2}){
  if(typeof produce!=='function'||typeof review!=='function')throw Error('Missing producer or independent judge.');
- const actions=[];let output=null,feedback='',previousReport=null;
+ const actions=[];let output=null,feedback='',previousReport=null,lastHash='',lastErrorFingerprint='',repeatErrorCount=0;
  for(let iteration=0;iteration<=Math.min(2,Math.max(0,Number(maxCorrections)||0));iteration++){
   try{output=await produce(feedback);}catch(error){
+   const issue=normalizedFailure(error);
+   repeatErrorCount=issue===lastErrorFingerprint?repeatErrorCount+1:1;
+   lastErrorFingerprint=issue;
+   if(repeatErrorCount>=2){const e=Error(`${stage} AI_LOOP_NO_PROGRESS: repeated producer failure; diagnostics required.`);e.code='AI_LOOP_NO_PROGRESS';throw e;}
    if(billing(error)||iteration>=maxCorrections)throw Error(`${stage} producer failed after internal recovery attempts: ${short(error)}`);
    feedback=`INTERNAL PRODUCER REPAIR: Previous answer failed parsing or validation: ${short(error)}. Regenerate the complete required JSON using confirmed client facts and the same schema.`;
    actions.push({iteration:iteration+1,type:'producer_retry',reason:short(error)});
    continue;
   }
   if(!output||!output.report||typeof output.report!=='object')throw Error(`Producer omitted ${stage} report.`);
-  if(previousReport)traceJudge({stage,attempt:iteration+1,phase:'producer_revision',provider:output.provider||'producer',changedPaths:changedFieldPaths(previousReport,output.report),revalidated:null});
-  previousReport=structuredClone(output.report);
+  const reportHash=stableResultHash(output.report);
+  if(previousReport){
+   const changed=changedFieldPaths(previousReport,output.report);
+   traceJudge({stage,attempt:iteration+1,phase:'producer_revision',provider:output.provider||'producer',changedPaths:changed,revalidated:null});
+   if(reportHash===lastHash){const e=Error(`${stage} AI_LOOP_NO_PROGRESS: identical output after correction; diagnostics required.`);e.code='AI_LOOP_NO_PROGRESS';throw e;}
+  }
+  lastHash=reportHash;previousReport=structuredClone(output.report);
   try{validate(output.report);assertStagePrejudgeClear(stage,output.report,context);}catch(error){
    // A bad draft can receive an internal producer repair request. It cannot be
    // sent forward to downstream stages, nor labelled independently reviewed.

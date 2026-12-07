@@ -1,3 +1,4 @@
+import {stableResultHash} from './ai_loop_guard.mjs';
 import {localizedSystem,normalizeProjectLanguage} from './project_language.mjs';
 import {traceJudge,changedFieldPaths} from './audit_trace.mjs';
 import {buildJudgeEvidence,normaliseJudgeVerdict,applyJudgeTextPatches,conditionaliseMarketingClaims} from './independent_review.mjs';
@@ -662,6 +663,7 @@ export async function compareStage({stage,context,apiKey,primaryModel,secondaryM
   try{
    const prior=selected;
    const revised=await correctCandidate(selected,latest.corrections.length?latest.corrections:[{path:'summary',issue:latest.reason,evidence:'judge'}]);
+   if(stableResultHash(revised)===stableResultHash(prior)){const error=Error('AI_LOOP_NO_PROGRESS: judge revision produced identical candidate.');error.code='AI_LOOP_NO_PROGRESS';throw error;}
    // Never silently promote a new numeric financial scenario without validation.
    selected=await preJudgeUniversal(revised,stage==='finance'?selectedProducer:'post-judge-'+(attempt+1));
    traceJudge({stage,attempt:attempt+1,provider:stage==='finance'?selectedProducer:'correction-editor',phase:'revision_applied',verdict:latest,changedPaths:changedFieldPaths(prior,selected),revalidated:true});
@@ -674,7 +676,7 @@ export async function compareStage({stage,context,apiKey,primaryModel,secondaryM
    traceJudge({stage,attempt:attempt+1,provider:selectedProducer,phase:'revision_failed',error});
    // Retry only once more if the failure is an invalid patch. Billing/quotas
    // are not retried. Never return an unchecked critical contradiction.
-   if(/HTTP\s*(?:401|402|403|429)|quota|brak środków|limit zapytań/i.test(String(error?.message||error)))break;
+   if(error?.code==='AI_LOOP_NO_PROGRESS'||/HTTP\s*(?:401|402|403|429)|quota|brak środków|limit zapytań/i.test(String(error?.message||error)))break;
   }
  }
  assertStagePrejudgeClear(stage,selected,context);

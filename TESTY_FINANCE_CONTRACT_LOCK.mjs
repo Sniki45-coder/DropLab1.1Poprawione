@@ -57,13 +57,14 @@ await check('Judge revisions of promoted B candidate stay on OpenRouter, not Gem
  let gemini=0,router=0,judge=0;
  const merged={...fixture(),streams:[{name:'Brass polishing and wood refinishing',unit:'service',price:195,serviceMinutes:195,unitCost:51,unitCostBreakdown:{purchase:51,shipping:0,platformFees:0,packaging:0,other:0},initialUnits:5,growth:.02}]};
  const full={...fixture(),streams:est};
+ const revisedFull={...full,checks:[...full.checks.slice(0,1),'Validate demand independently for brass and wood services.',...full.checks.slice(2)]};
  const fakeGemini=async()=>{gemini++;return {ok:true,status:200,json:async()=>({candidates:[{finishReason:'STOP',content:{parts:[{text:'{"streams":['}]}}]})};};
  const fakeRouter=async(_url,opts)=>{
   router++;
   const request=JSON.parse(opts.body).messages[1].content;
   const serviceMatch=request.match(/Exact approved service: (\{[^\n]+\})/);
   const serviceId=serviceMatch?JSON.parse(serviceMatch[1]).id:null;
-  const answer=serviceId?{estimate:est.find(x=>x.serviceId===serviceId)}:router===1?merged:full;
+  const answer=serviceId?{estimate:est.find(x=>x.serviceId===serviceId)}:router===1?merged:router>=4?revisedFull:full;
   return{ok:true,status:200,headers:{get:()=>null},json:async()=>({choices:[{message:{content:JSON.stringify(answer)}}]})};
  };
  const final=await compareStage({stage:'finance',context:ctx,apiKey:'fixture',primaryModel:'gemini-3-flash-preview',openRouterKey:'fixture',openRouterModel:'fake-openrouter',reserve:()=>true,fetchFn:fakeGemini,openRouterFetchFn:fakeRouter,judgeOverride:async()=>{
