@@ -1,3 +1,4 @@
+import {runTargetedRepair,REPAIR_SYSTEM,runQualityRequests,QUALITY_SYSTEM} from './targeted_repair.mjs';
 import {reportSourceFromSnapshot,deterministicFinalGate,readRenderedPDF,finalAuditPacket,FINAL_SYSTEM,normalizeFinalVerdict} from './final_pdf_judge.mjs';
 import {normalizeProjectLanguage,localizedSystem} from './project_language.mjs';
 import {makeResilientGeminiFetch} from './gemini_transport.mjs';
@@ -306,7 +307,8 @@ async function handleRequest(req,res){
          const gate=deterministicFinalGate(snapshot);
          if(gate.blocked)return json(res,409,{error:'Final report requires internal correction. Saved work and credit are preserved.',code:'FINAL_DETERMINISTIC_BLOCK',issues:gate.issues.filter(i=>i.severity==='blocking')});
          project=reportSourceFromSnapshot(snapshot);
-         const pdf=await generateDirectPDF(project,{imageCacheRoot});
+         let pdf=await generateDirectPDF(project,{imageCacheRoot});
+         let expectedRevision=paidOwner.project.revision;
          const packet=finalAuditPacket(snapshot,gate,await readRenderedPDF(pdf));
          const job=await aiLoopGuard.acquire({userId:paidOwner.user.id,projectId:paidOwner.project.id,route:'/api/report/final-judge',revision:paidOwner.project.revision,body:packet.hash});
          let verdict;
@@ -315,17 +317,41 @@ async function handleRequest(req,res){
          else{
           const stop=aiLoopGuard.heartbeat(job.lease);
           try{
-           if(!reserveAiCall())throw Error('FINAL_JUDGE_QUOTA');
-           const raw=await routeJudge({provider:judgeProvider,mistralApiKey,mistralModel:mistralJudgeModel,system:FINAL_SYSTEM,prompt:packet.prompt,reserveRetry:reserveAiCall,phase:'final-pdf-judge',geminiFallback:judgeGeminiFallback,allowFallbackCall:reserveAiCall,geminiCall:()=>geminiGeneric({apiKey:key,model:judgeModel,system:FINAL_SYSTEM,prompt:packet.prompt,temperature:.1,fetchFn:resilientGeminiFetch,judgeMode:true})});
-           verdict=normalizeFinalVerdict(raw,packet.hash);
+           const askJudge=async(packet,system=FINAL_SYSTEM,phase='final-pdf-judge')=>{
+            if(job.lease.lost||!reserveAiCall())throw Error('FINAL_JUDGE_QUOTA_OR_LEASE');
+            return routeJudge({provider:judgeProvider,mistralApiKey,mistralModel:mistralJudgeModel,system,prompt:packet.prompt,reserveRetry:reserveAiCall,phase,geminiFallback:judgeGeminiFallback,allowFallbackCall:reserveAiCall,geminiCall:()=>geminiGeneric({apiKey:key,model:judgeModel,system,prompt:packet.prompt,temperature:.1,fetchFn:resilientGeminiFetch,judgeMode:true})});
+           };
+           const produce=async(prompt)=>{
+            if(job.lease.lost||!reserveAiCall())throw Error('FINAL_REPAIR_QUOTA_OR_LEASE');
+            return geminiGeneric({apiKey:key,model,system:REPAIR_SYSTEM,prompt,temperature:.1,fetchFn:resilientGeminiFetch});
+           };
+           const review=async(candidate,gate)=>{
+            if(job.lease.lost)throw Error('FINAL_REPAIR_LEASE_LOST');
+            const pdf=await generateDirectPDF(reportSourceFromSnapshot(candidate),{imageCacheRoot});
+            const p=finalAuditPacket(candidate,gate,await readRenderedPDF(pdf));
+            return {pdf,verdict:normalizeFinalVerdict(await askJudge(p),p.hash)};
+           };
+           verdict=normalizeFinalVerdict(await askJudge(packet),packet.hash);
+           let best={approved:verdict.approved,snapshot,pdf,verdict};
+           if(!best.approved&&key)best=await runTargetedRepair({snapshot,verdict,produce,review});
+           if(best.approved&&key&&process.env.DROP_LAB_FINAL_QUALITY!=='0'){
+            best=await runQualityRequests({initial:best,produce,review,
+             reserve:()=>platform.rpc('dl_reserve_final_quality',{p_user:paidOwner.user.id,p_project:paidOwner.project.id,p_revision:expectedRevision,p_token:job.lease.token}),
+             request:async(candidate,rendered)=>{const p=finalAuditPacket(candidate,deterministicFinalGate(candidate),await readRenderedPDF(rendered));return askJudge(p,QUALITY_SYSTEM,'final-quality');},
+             onError:error=>console.warn('[DROP LAB final quality] optional request stopped code='+String(error.code||error.name||'ERROR').slice(0,60))});
+           }
+           if(best.approved&&best.snapshot!==snapshot){
+            if(job.lease.lost||await platform.rpc('dl_commit_final_repair',{p_user:paidOwner.user.id,p_project:paidOwner.project.id,p_revision:expectedRevision,p_token:job.lease.token,p_snapshot:best.snapshot})!==true)throw Error('FINAL_REPAIR_COMMIT_CONFLICT');
+            expectedRevision++;pdf=best.pdf;verdict=best.verdict;
+           }else verdict={...best.verdict,hash:packet.hash};
            const result=await aiLoopGuard.finish(job.lease,{status:200,payload:verdict});
            if(result?.state!=='complete')throw Error('FINAL_JUDGE_UNCOMMITTED');
           }catch(error){await aiLoopGuard.finish(job.lease,{status:503,payload:{errorCode:error.code||error.message}}).catch(()=>{});throw error;}
           finally{stop();}
          }
-         if(verdict?.version!==1||verdict.hash!==packet.hash||verdict.approved!==true||verdict.decision!=='accept'||verdict.issues?.length!==0)return json(res,409,{error:'Final review requires internal correction. Saved work and credit are preserved.',code:'FINAL_JUDGE_BLOCK',issues:verdict?.issues||[]});
+         if(verdict?.version!==1||(expectedRevision===paidOwner.project.revision&&verdict.hash!==packet.hash)||verdict.approved!==true||verdict.decision!=='accept'||verdict.issues?.length!==0)return json(res,409,{error:'Final review requires internal correction. Saved work and credit are preserved.',code:'FINAL_JUDGE_BLOCK',issues:verdict?.issues||[]});
          const latest=await platform.getProject(paidOwner.user.id,paidOwner.project.id);
-         if(!latest||latest.revision!==paidOwner.project.revision||latest.status!=='finalized')return json(res,409,{error:'Project changed during final review.',code:'FINAL_REVISION_CHANGED'});
+         if(!latest||latest.revision!==expectedRevision||latest.status!=='finalized')return json(res,409,{error:'Project changed during final review.',code:'FINAL_REVISION_CHANGED'});
          return json(res,200,{downloadUrl:rememberPDF(pdf),bytes:pdf.length,expiresInSeconds:300,finalAudit:'approved'});
         }
         const integrity=auditCompletedProject(project);
