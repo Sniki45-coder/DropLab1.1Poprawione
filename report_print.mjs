@@ -110,8 +110,8 @@ const EN_CONTENT_TYPES={
 function reportContentType(value){if(!currentReportLocale.startsWith('en'))return value;return EN_CONTENT_TYPES[String(value||'').trim()]||value;}
 
 const reviewedMode=(mode,review)=>review?.judgeVerified?(
- currentReportLocale.startsWith('en')?'AI analysis · independently reviewed ('+(review.judgeProvider==='gemini-fallback'?'Gemini fallback':review.judgeProvider==='groq'?'Groq':'Gemini')+')':
- 'Analiza AI · oceniona przez niezależnego sędziego ('+(review.judgeProvider==='gemini-fallback'?'Gemini awaryjnie':review.judgeProvider==='groq'?'Groq':'Gemini')+')'
+ currentReportLocale.startsWith('en')?'AI analysis · independently reviewed ('+(review.judgeProvider==='gemini-fallback'?'Gemini fallback':review.judgeProvider==='mistral'?'Mistral':review.judgeProvider==='groq'?'Groq (legacy)':'Gemini')+')':
+ 'Analiza AI · oceniona przez niezależnego sędziego ('+(review.judgeProvider==='gemini-fallback'?'Gemini awaryjnie':review.judgeProvider==='mistral'?'Mistral':review.judgeProvider==='groq'?'Groq (legacy)':'Gemini')+')'
 ):readableMode(mode);
 const readableMode=v=>{
  const s=clean(v).toLowerCase();

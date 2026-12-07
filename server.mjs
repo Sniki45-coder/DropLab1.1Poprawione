@@ -16,7 +16,8 @@ import {launchContext,queryLaunchGemini} from './launch_ai.mjs';
 import crypto from 'node:crypto';
 import {generateDirectPDF} from './report_pdf.mjs';
 import {compareStage,chooseWinner,geminiGeneric} from './comparative_ai.mjs';
-import {queryGroqJudge} from './groq_judge.mjs';
+import {routeJudge} from './judge_router.mjs';
+import {DEFAULT_MISTRAL_JUDGE_MODEL} from './mistral_judge.mjs';
 import {superviseStructuredStage,superviseIdeaBatch} from './supervision_engine.mjs';
 import {filterRelevantResearchSources} from './research_relevance.mjs';
 import {withFactLedger,enforceStageIntegrity,auditCompletedProject} from './integrity_engine.mjs';
@@ -89,17 +90,19 @@ const secondaryModel=process.env.GEMINI_SECONDARY_MODEL||model;
 const judgeModel=process.env.GEMINI_JUDGE_MODEL||model;
 const openRouterKey=process.env.OPENROUTER_API_KEY||'';
 const openRouterModel=process.env.OPENROUTER_MODEL||'';
-const judgeProvider=process.env.DROP_LAB_JUDGE_PROVIDER==='groq'?'groq':'gemini';
-const groqApiKey=process.env.GROQ_API_KEY||'';
-const groqJudgeModel=process.env.GROQ_JUDGE_MODEL||'openai/gpt-oss-120b';
+const judgeProvider=process.env.DROP_LAB_JUDGE_PROVIDER||'mistral';
+if(!['mistral','gemini'].includes(judgeProvider))throw Error('DROP_LAB_JUDGE_PROVIDER must be mistral or gemini.');
+const mistralApiKey=process.env.MISTRAL_API_KEY||'';
+const mistralJudgeModel=process.env.MISTRAL_JUDGE_MODEL||DEFAULT_MISTRAL_JUDGE_MODEL;
 // The judge should still review a single valid candidate when Groq is
 // unavailable; the owner explicitly accepts additional AI costs for review.
 // Setting DROP_LAB_JUDGE_GEMINI_FALLBACK=0 disables this extra provider.
-const judgeGeminiFallback=process.env.DROP_LAB_JUDGE_GEMINI_FALLBACK!=='0';
+const judgeGeminiFallback=process.env.DROP_LAB_JUDGE_GEMINI_FALLBACK==='1';
 const maxJudgeCorrections=Math.min(2,Math.max(0,Number(process.env.DROP_LAB_JUDGE_CORRECTIONS??2)||0));
 const strictJudgeEnabled=true; // every live stage requires an independent judge approval
+const judgeReady=judgeProvider==='mistral'?(!!mistralApiKey||(judgeGeminiFallback&&!!key)):!!key;
 function reserveAiCall(){if(calls>=limit)return false;calls++;return true;}
-const compare=(stage,context)=>compareStage({stage,context,apiKey:key,primaryModel:model,secondaryModel,openRouterKey,openRouterModel,judgeModel,judgeProvider,groqApiKey,groqJudgeModel,judgeGeminiFallback,maxJudgeCorrections,reserve:reserveAiCall,fetchFn:resilientGeminiFetch});
+const compare=(stage,context)=>compareStage({stage,context,apiKey:key,primaryModel:model,secondaryModel,openRouterKey,openRouterModel,judgeModel,judgeProvider,mistralApiKey,mistralJudgeModel,judgeGeminiFallback,maxJudgeCorrections,reserve:reserveAiCall,fetchFn:resilientGeminiFetch});
 
 /** v5.26.7: independent judge for discovery and stages 02–05. Already-supervised
  * stages 06–11 retain their dual-producer correction loop. All live stages
@@ -107,18 +110,12 @@ const compare=(stage,context)=>compareStage({stage,context,apiKey:key,primaryMod
 async function earlyJudge({stage,context,A,B}){
  const judge=async({model:requestedModel,prompt,system})=>{
   if(!reserveAiCall())throw Error('AI quota exhausted before judge verification.');
-  if(judgeProvider==='groq'){
-   try{return await queryGroqJudge({apiKey:groqApiKey,model:groqJudgeModel,system,prompt,fetchFn:fetch,reserveRetry:reserveAiCall,phase:'judge-'+stage});}
-   catch(error){
-    console.warn('[DROP LAB early judge fallback] stage='+stage+' from=groq to=gemini status='+(error?.status||'unknown'));
-    if(!judgeGeminiFallback)throw error;
-    if(!reserveAiCall())throw Error('AI quota exhausted before fallback judge.');
-    const response=await geminiGeneric({apiKey:key,model:judgeModel,system,prompt,temperature:.1,fetchFn:resilientGeminiFetch,judgeMode:true});
-    return {...response,_judgeProvider:'gemini-fallback'};
-   }
-  }
-  const response=await geminiGeneric({apiKey:key,model:judgeModel,system,prompt,temperature:.1,fetchFn:resilientGeminiFetch,judgeMode:true});
-  return {...response,_judgeProvider:'gemini'};
+  return routeJudge({provider:judgeProvider,mistralApiKey,mistralModel:mistralJudgeModel,
+   system,prompt,fetchFn:fetch,reserveRetry:reserveAiCall,phase:'judge-'+stage,
+   geminiFallback:judgeGeminiFallback,allowFallbackCall:reserveAiCall,
+   geminiCall:()=>geminiGeneric({apiKey:key,model:judgeModel,system,prompt,temperature:.1,fetchFn:resilientGeminiFetch,judgeMode:true}),
+   onFallback:({reason,error})=>console.warn('[DROP LAB early judge] stage='+stage+' primary=mistral failure='+reason+' fallback='+(judgeGeminiFallback?'enabled':'disabled'))
+  });
  };
  const verdict=await chooseWinner({stage,context,A,B,judge,judgeModel,modelName:model,judgeProvider});
  if(stage==='idea'&&shouldRecheckDiscoveryCurrency(context,verdict,A))console.warn('[DROP LAB discovery judge] Independently rechecking unsupported currency allegation; no automatic approval.');
@@ -215,7 +212,7 @@ const server=http.createServer(async(req,res)=>{
       return json(res,200,auditCompletedProject(project));
     }
     if(req.method==='GET'&&url.pathname==='/api/status')
-      return json(res,200,{provider,active:provider==='gemini'&&!!key,model:provider==='gemini'?model:null,remainingCalls:Math.max(0,limit-calls),marketSearchEnabled:marketSearch,marketSearchProvider:marketSearch?marketSearchProvider:null,tavilySearchesRemaining:Math.max(0,tavilyLimit-tavilySearches),comparativeAI:true,judgeEveryStage:strictJudgeEnabled,judgeProvider,judgeConfigured:judgeProvider==='groq'?(!!groqApiKey||(judgeGeminiFallback&&!!key)):!!key,judgeModel:judgeProvider==='groq'?groqJudgeModel:judgeModel,judgeGeminiFallback,judgeCorrections:maxJudgeCorrections,secondaryProvider:openRouterKey&&openRouterModel?'openrouter':'gemini',imagesEnabled,imageProvider:null,localOnly:!publicMode,directPdfEnabled,onlineTest:publicMode});
+      return json(res,200,{provider,active:provider==='gemini'&&!!key,model:provider==='gemini'?model:null,remainingCalls:Math.max(0,limit-calls),marketSearchEnabled:marketSearch,marketSearchProvider:marketSearch?marketSearchProvider:null,tavilySearchesRemaining:Math.max(0,tavilyLimit-tavilySearches),comparativeAI:true,judgeEveryStage:strictJudgeEnabled,judgeProvider,judgeConfigured:judgeReady,judgeModel:judgeProvider==='mistral'?mistralJudgeModel:judgeModel,judgeGeminiFallback,judgeCorrections:maxJudgeCorrections,secondaryProvider:openRouterKey&&openRouterModel?'openrouter':'gemini',imagesEnabled,imageProvider:null,localOnly:!publicMode,directPdfEnabled,onlineTest:publicMode});
     if(req.method==='POST'&&url.pathname==='/api/report/pdf'){
       if(!directPdfEnabled)return json(res,503,{error:'Bezpośredni eksport PDF jest wyłączony na tym hostingu. Użyj Podglądu A4 i zapisu PDF w przeglądarce.'});
       const origin=req.headers.origin;
@@ -399,8 +396,8 @@ const server=http.createServer(async(req,res)=>{
     fs.createReadStream(file).pipe(res);
   }catch(err){const id=logStageFailure('server',err);json(res,502,{error:String(err?.message||err).slice(0,300),diagnosticId:id});}
 });
-if(publicMode&&(!platform.enabled&&(!accessCode||(provider==='gemini'&&!key))||platform.enabled&&!platform.ready)&&process.env.DROP_LAB_TEST!=='1'){
-  console.error(platform.enabled?'DROP LAB PLATFORM: ustaw klucze Supabase w panelu hostingu.':'DROP LAB PUBLIC: ustaw DROP_LAB_ACCESS_CODE oraz GEMINI_API_KEY w panelu hostingu.');
+if(publicMode&&(!platform.enabled&&(!accessCode||(provider==='gemini'&&!key))||platform.enabled&&!platform.ready||!judgeReady)&&process.env.DROP_LAB_TEST!=='1'){
+  console.error(!judgeReady?'DROP LAB JUDGE: ustaw MISTRAL_API_KEY w panelu Render przed wdrożeniem; usługa nie może obsługiwać płatnych projektów bez niezależnego sędziego.':platform.enabled?'DROP LAB PLATFORM: ustaw klucze Supabase w panelu hostingu.':'DROP LAB PUBLIC: ustaw DROP_LAB_ACCESS_CODE oraz GEMINI_API_KEY w panelu hostingu.');
   process.exitCode=1;
 }
 else if(process.env.DROP_LAB_TEST!=='1')server.listen(port,host,()=>{
@@ -409,7 +406,7 @@ else if(process.env.DROP_LAB_TEST!=='1')server.listen(port,host,()=>{
   console.log(`Tryb: ${provider==='gemini'?'GEMINI':'DEMO (bez prawdziwego AI)'}. Limit: ${limit} wywołań na uruchomienie serwera.`);
   console.log('Wyszukiwanie dla analizy rynku: '+(marketSearch?(marketSearchProvider==='tavily'?'TAVILY (limit lokalny '+tavilyLimit+' wyszukiwań na uruchomienie)':'GOOGLE — mogą obowiązywać opłaty!'):'WYŁĄCZONE — tylko hipotezy AI.'));
   console.log('Generowanie obrazów: WYŁĄCZONE (wersja testowa).');
-  console.log('Sędzia AI: '+(judgeProvider==='groq'?`Groq (${groqJudgeModel})${groqApiKey?'':' — BRAK GROQ_API_KEY'}`:`Gemini (${judgeModel})`));
+  console.log('Sędzia AI: '+(judgeProvider==='mistral'?`Mistral (${mistralJudgeModel})${mistralApiKey?'':' — BRAK MISTRAL_API_KEY'}; Gemini fallback: ${judgeGeminiFallback?'ON':'OFF'}`:`Gemini (${judgeModel})`));
   console.log('Eksport PDF na serwerze: '+(directPdfEnabled?'WŁĄCZONY':'WYŁĄCZONY — podgląd A4 i drukowanie w przeglądarce.'));
   if(provider==='gemini'&&!key)console.warn('Brak klucza GEMINI_API_KEY.');
 });

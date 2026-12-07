@@ -3354,7 +3354,7 @@ function deepContext(){const f=getFinance().plan||{},base=f.base||{},out=f.scena
 function autoJudgeLabel(i){
  const review=i===0?getMarketing().review:i===1?getFinance().review:i===2?getLaunch().review:getDeepStages()[deepKind[i-3]]?.review;
  if(!review)return tr('Ukończono','Completed');
- if(review.judgeVerified){const who=review.judgeProvider==='groq'?'Groq':review.judgeProvider==='gemini-fallback'?tr('Gemini (awaryjnie)','Gemini (fallback)'):'Gemini';return tr('Ukończono · Sędzia: ','Completed · Judge: ')+who;}
+ if(review.judgeVerified){const who=review.judgeProvider==='mistral'?'Mistral':review.judgeProvider==='groq'?'Groq (legacy)':review.judgeProvider==='gemini-fallback'?tr('Gemini (awaryjnie)','Gemini (fallback)'):'Gemini';return tr('Ukończono · Sędzia: ','Completed · Judge: ')+who;}
  return tr('Ukończono · bez niezależnej oceny','Completed · without independent review');
 }
 function drawAutopilot(){const completed=autoCount();$('#dl-auto-count').textContent=completed+' / 6';$('#dl-auto-progress-fill').style.width=(completed/6*100)+'%';

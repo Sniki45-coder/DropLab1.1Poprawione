@@ -1,7 +1,8 @@
 import {localizedSystem,normalizeProjectLanguage} from './project_language.mjs';
 import {traceJudge,changedFieldPaths} from './audit_trace.mjs';
 import {buildJudgeEvidence,normaliseJudgeVerdict,applyJudgeTextPatches,conditionaliseMarketingClaims} from './independent_review.mjs';
-import {queryGroqJudge,DEFAULT_GROQ_JUDGE_MODEL} from './groq_judge.mjs';
+import {routeJudge} from './judge_router.mjs';
+import {DEFAULT_MISTRAL_JUDGE_MODEL} from './mistral_judge.mjs';
 import {withFactLedger,enforceStageIntegrity,correctRealityClassification} from './integrity_engine.mjs';
 import {enforceRealityFinance} from './finance_semantics.mjs';
 import {marketingSelectionPrompt,marketingAuditPrompts,reconcileMarketingPacketCorrections} from './marketing_judge_packets.mjs';
@@ -343,7 +344,7 @@ export async function chooseWinner({stage,context,A,B,judge,judgeModel,modelName
  }
 }
 /** Permission/usage tracking controlled by reserve() supplied by API server. */
-export async function compareStage({stage,context,apiKey,primaryModel,secondaryModel,openRouterKey,openRouterModel,judgeModel,judgeProvider='gemini',groqApiKey='',groqJudgeModel=DEFAULT_GROQ_JUDGE_MODEL,judgeGeminiFallback=false,groqFetchFn=fetch,openRouterFetchFn=fetch,reserve,fetchFn,queryOverrides={},judgeOverride=null,revisionOverride=null,maxJudgeCorrections=2}){
+export async function compareStage({stage,context,apiKey,primaryModel,secondaryModel,openRouterKey,openRouterModel,judgeModel,judgeProvider='mistral',mistralApiKey='',mistralJudgeModel=DEFAULT_MISTRAL_JUDGE_MODEL,judgeGeminiFallback=false,mistralFetchFn=fetch,openRouterFetchFn=fetch,reserve,fetchFn,queryOverrides={},judgeOverride=null,revisionOverride=null,maxJudgeCorrections=2}){
  const projectLanguage=normalizeProjectLanguage(context?.language);
  context=withFactLedger(scopedDeepContext(stage,context));context.language=projectLanguage;
  const financeEstimateCache=new Map(); // Only within this stage request. Preserve validated per-service assumptions.
@@ -439,19 +440,15 @@ export async function compareStage({stage,context,apiKey,primaryModel,secondaryM
  const judge=judgeOverride|| (async({model,prompt,system})=>{
   if(stage==='marketing')console.info('[DROP LAB judge payload] stage=marketing provider='+judgeProvider+' bytes='+Buffer.byteLength(String(prompt),'utf8')+' systemBytes='+Buffer.byteLength(String(system),'utf8'));
   if(!reserve())throw Error('Limit zapytań — pominięto ocenę AI.');
-  if(judgeProvider==='groq'){
-   try{return await queryGroqJudge({apiKey:groqApiKey,model:groqJudgeModel,system,prompt,fetchFn:groqFetchFn,reserveRetry:reserve,phase:'judge-'+stage});}
-   catch(error){
-    traceJudge({stage,provider:'groq',model:groqJudgeModel,phase:'fallback',fallback:'gemini',error});
-    console.warn('[DROP LAB judge fallback] stage='+stage+' from=groq to=gemini reason='+briefFailure(error));
-    if(!judgeGeminiFallback)throw error;
-    if(!reserve())throw Error('Limit zapytań — brak rezerwy na awaryjnego sędziego.');
-    const result=await geminiGeneric({apiKey,model:judgeModel||primaryModel,system,prompt,temperature:.1,fetchFn:fetchFn||fetch,judgeMode:true});
-    return {...result,_judgeProvider:'gemini-fallback'};
+  return routeJudge({provider:judgeProvider,mistralApiKey,mistralModel:mistralJudgeModel,
+   system,prompt,fetchFn:mistralFetchFn,reserveRetry:reserve,phase:'judge-'+stage,
+   geminiFallback:judgeGeminiFallback,allowFallbackCall:reserve,
+   geminiCall:()=>geminiGeneric({apiKey,model:judgeModel||primaryModel,system,prompt,temperature:.1,fetchFn:fetchFn||fetch,judgeMode:true}),
+   onFallback:({reason,error})=>{
+    traceJudge({stage,provider:'mistral',model:mistralJudgeModel,phase:'fallback',fallback:judgeGeminiFallback?'gemini':'none',error});
+    console.warn('[DROP LAB judge] stage='+stage+' primary=mistral failure='+reason+' fallback='+(judgeGeminiFallback?'enabled':'disabled'));
    }
-  }
-  const result=await geminiGeneric({apiKey,model,system,prompt,temperature:.1,fetchFn:fetchFn||fetch,judgeMode:true});
-  return {...result,_judgeProvider:'gemini'};
+  });
  });
  async function correctCandidate(current,corrections){
   if(revisionOverride&&stage!=='marketing')return revisionOverride({stage,context,report:current,corrections});
