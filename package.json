@@ -1,7 +1,7 @@
 {
   "name": "drop-lab-platform",
   "private": true,
-  "version": "0.5.26.34-cerebras-judge",
+  "version": "0.5.26.35-resilient-generation",
   "type": "module",
   "engines": {
     "node": ">=22"
@@ -21,7 +21,7 @@
     "test:minneapolis": "node TESTY_MARKETING_CAPTION_REPAIR.mjs",
     "test:judge02": "node TESTY_JUDGE_02.mjs",
     "test:provenance": "node TESTY_PROVENANCE_30.mjs",
-    "test:current": "node TESTY_JUDGE_01.mjs && node TESTY_JUDGE_02.mjs && node TESTY_MARKETING_CAPTION_REPAIR.mjs && node TESTY_BROWSER_MODULES.mjs && node TESTY_PROVIDENCE_413.mjs && node TESTY_PROVIDENCE_BATCHED_REVISIONS.mjs && node TESTY_PROVIDENCE_429.mjs && node TESTY_PROVIDENCE_SLOT8.mjs && node TESTY_PREJUDGE_MARKETING.mjs && node TESTY_PREJUDGE_ALL_STAGES.mjs && node TESTY_PROVIDENCE_FINANCE_7.mjs && node TESTY_FINANCE_CONTRACT_LOCK.mjs && node TESTY_FINANCE_SERVICE_INCREMENTAL.mjs && node TESTY_PROVIDENCE_DURATION_PARSER.mjs && node TESTY_PROVIDENCE_CAPACITY_9.mjs && node TESTY_JUDGE_04.mjs && node TESTY_MADISON_CURRENCY.mjs && node TESTY_MADISON_MARKET_02.mjs && node TESTY_STABILIZACJA_11.mjs && node TESTY_STABILIZACJA_HTTP_03.mjs && node TESTY_MADISON_PDF_11.mjs && node TESTY_MADISON_EN_UI.mjs && node TESTY_BURLINGTON_JUDGE_JSON.mjs && node TESTY_BURLINGTON_PIPELINE.mjs && node TESTY_SPOKANE_REGRESSION.mjs && node TESTY_MISTRAL_JUDGE_28.mjs && node TESTY_AI_LOOP_GUARD_29.mjs && node TESTY_AI_LOOP_HTTP_29.mjs && node TESTY_PROVENANCE_30.mjs && node TESTY_FINAL_PDF_JUDGE_31.mjs && node TESTY_TARGETED_REPAIR_32.mjs && node TESTY_IMMUTABLE_PDF_33.mjs && node TESTY_CEREBRAS_JUDGE_34.mjs",
+    "test:current": "node TESTY_JUDGE_01.mjs && node TESTY_JUDGE_02.mjs && node TESTY_MARKETING_CAPTION_REPAIR.mjs && node TESTY_BROWSER_MODULES.mjs && node TESTY_PROVIDENCE_413.mjs && node TESTY_PROVIDENCE_BATCHED_REVISIONS.mjs && node TESTY_PROVIDENCE_429.mjs && node TESTY_PROVIDENCE_SLOT8.mjs && node TESTY_PREJUDGE_MARKETING.mjs && node TESTY_PREJUDGE_ALL_STAGES.mjs && node TESTY_PROVIDENCE_FINANCE_7.mjs && node TESTY_FINANCE_CONTRACT_LOCK.mjs && node TESTY_FINANCE_SERVICE_INCREMENTAL.mjs && node TESTY_PROVIDENCE_DURATION_PARSER.mjs && node TESTY_PROVIDENCE_CAPACITY_9.mjs && node TESTY_JUDGE_04.mjs && node TESTY_MADISON_CURRENCY.mjs && node TESTY_MADISON_MARKET_02.mjs && node TESTY_STABILIZACJA_11.mjs && node TESTY_STABILIZACJA_HTTP_03.mjs && node TESTY_MADISON_PDF_11.mjs && node TESTY_MADISON_EN_UI.mjs && node TESTY_BURLINGTON_JUDGE_JSON.mjs && node TESTY_BURLINGTON_PIPELINE.mjs && node TESTY_SPOKANE_REGRESSION.mjs && node TESTY_MISTRAL_JUDGE_28.mjs && node TESTY_AI_LOOP_GUARD_29.mjs && node TESTY_AI_LOOP_HTTP_29.mjs && node TESTY_PROVENANCE_30.mjs && node TESTY_FINAL_PDF_JUDGE_31.mjs && node TESTY_TARGETED_REPAIR_32.mjs && node TESTY_IMMUTABLE_PDF_33.mjs && node TESTY_CEREBRAS_JUDGE_34.mjs && node TESTY_RESILIENT_GENERATION_35.mjs",
     "test:providence": "node TESTY_PROVIDENCE_413.mjs",
     "test:providence-revisions": "node TESTY_PROVIDENCE_BATCHED_REVISIONS.mjs",
     "test:providence-rate-limit": "node TESTY_PROVIDENCE_429.mjs",
@@ -46,6 +46,7 @@
     "test:final-pdf-judge": "node TESTY_FINAL_PDF_JUDGE_31.mjs --pdf",
     "test:targeted-repair": "node TESTY_TARGETED_REPAIR_32.mjs",
     "test:immutable-pdf": "node TESTY_IMMUTABLE_PDF_33.mjs",
-    "test:final-issue-http": "node TESTY_FINAL_ISSUE_HTTP_33.mjs"
+    "test:final-issue-http": "node TESTY_FINAL_ISSUE_HTTP_33.mjs",
+    "test:resilient-generation": "node TESTY_RESILIENT_GENERATION_35.mjs"
   }
 }

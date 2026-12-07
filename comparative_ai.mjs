@@ -241,6 +241,7 @@ export async function chooseWinner({stage,context,A,B,judge,judgeModel,modelName
  const rules=[
   'Assess factual correctness before writing quality. Confirmed CUSTOMER facts and hard exclusions override all AI suggestions.',
   'Currency and business country are independent of language. Never silently change figures, client cash reserve, working hours, owned assets, service scope, or unit of sale.',
+  'For IDEA DISCOVERY: accept done=true with an empty questions array when saved facts are sufficient for realistic planning; do not require a fixed question count or invent missing facts. Request revision only if an essential client decision or constraint still needs clarification.',
   'For IDEA DISCOVERY: a confirmed startup budget and a protected reserve may have different monetary AMOUNTS in the same currency. For example, 1500 USD budget and 500 USD reserve is NOT a currency conflict. Verify actual currency codes before flagging a mismatch; do not manufacture a contradiction.',
   'Only supplied research excerpts can be checked; they are NOT verified entire websites. Classify unsupported claims as unverified, not proven. Do not invent sources or citations.',
   'For FINANCE: check that revenue streams preserve every approved service, variable vs fixed costs and initial inventory are not double counted, reserve is not spent, and scenario values derive from the financial calculator.',

@@ -1475,7 +1475,7 @@ function notify(msg){
   toastTimeout=setTimeout(()=>el.classList.remove('show'),isError?12000:3400);
 }
 function persist(){if(window.DLProjectMemory){try{data.projectMemory=window.DLProjectMemory(data,{previous:{projectMemory:data.projectMemory}}).projectMemory;}catch{/* Existing save must remain available. */}}if(window.DLCloud){return window.DLCloud.queueSave(data);}try{localStorage.setItem(storageKey,JSON.stringify(data));return true;}catch{notify('Nie udało się zapisać projektu w przeglądarce. Sprawdź dostępną pamięć.');return false;}}
-function load(){try{const raw=localStorage.getItem(storageKey);if(!raw)return;const o=JSON.parse(raw);if(o?.version==='2.2'&&Array.isArray(o.questions)&&o.answers&&typeof o.answers==='object'){data=o;const existingActive=data.questions.filter(q=>q.status!=='archived').length;data.aiTargetCount=Math.min(80,Math.max(20,Number(data.aiTargetCount)||20,20+5*Math.ceil(Math.max(0,existingActive-20)/5)));data.aiQuestionFinished=false;reconcile(false);}}catch{notify('Nie udało się odczytać wcześniejszego zapisu.');}}
+function load(){try{const raw=localStorage.getItem(storageKey);if(!raw)return;const o=JSON.parse(raw);if(o?.version==='2.2'&&Array.isArray(o.questions)&&o.answers&&typeof o.answers==='object'){data=o;const existingActive=data.questions.filter(q=>q.status!=='archived').length;data.aiTargetCount=Math.min(80,Math.max(5,Number(data.aiTargetCount)||20,existingActive));data.aiQuestionFinished=data.aiQuestionFinished===true;reconcile(false);}}catch{notify('Nie udało się odczytać wcześniejszego zapisu.');}}
 const getAnswer=id=>data.answers[id]?.value??'';
 function category(){
  const industry=getAnswer('idea_industry').toLowerCase();
@@ -1527,16 +1527,17 @@ function scored(){
  const score=Math.round(100*(done*.55+defined*.45)/target.length);
  return{score,covered:done,total:target.length,defined,threshold:85,kind:'Testowa ocena kompletności, nie ocena AI ani szansa na sukces biznesu.'};
 }
+function ideaQuestionTargetReached(){return data.aiQuestionFinished===true||activeQuestions().length>=(data.aiTargetCount||20);}
 function canGenerate(){
  if(data.stageApproved || ideaAiPending)return false;
  if(initial.some(q=>data.questions.find(x=>x.id===q.id)?.status!=='answered'))return false;
  if(getVisibleQuestions().length)return false;
  if(ideaBackendAvailable){
-  return activeQuestions().length<(data.aiTargetCount||20);
+  return !ideaQuestionTargetReached();
  }
  return activeQuestions().length<(data.aiTargetCount||20) && [...blueprint(),...extraBank].some(q=>!data.questions.some(y=>y.id===q.id));
 }
-function canExtra(){const unusedOffline=[...blueprint(),...extraBank].filter(q=>!data.questions.some(y=>y.id===q.id)).length;return !ideaAiPending&&!data.stageApproved&&!ideaAiError&&!getVisibleQuestions().length&&!canGenerate()&&initial.every(q=>data.questions.find(x=>x.id===q.id)?.status==='answered')&&activeQuestions().length>=(data.aiTargetCount||20)&&(data.aiTargetCount||20)<80&&(ideaBackendAvailable||unusedOffline>=5);}
+function canExtra(){const unusedOffline=[...blueprint(),...extraBank].filter(q=>!data.questions.some(y=>y.id===q.id)).length;return !ideaAiPending&&!data.stageApproved&&!ideaAiError&&!getVisibleQuestions().length&&!canGenerate()&&initial.every(q=>data.questions.find(x=>x.id===q.id)?.status==='answered')&&ideaQuestionTargetReached()&&activeQuestions().length<80&&(ideaBackendAvailable||unusedOffline>=5);}
 async function generateAIQuestions(){
  ideaAiPending=true;ideaAiError='';render();
  try{
@@ -1555,7 +1556,7 @@ async function generateAIQuestions(){
   if(response.review?.judgeVerified){data.ideaJudgeReviews=data.ideaJudgeReviews||[];data.ideaJudgeReviews.push({at:new Date().toISOString(),...response.review});data.ideaJudgeReviews=data.ideaJudgeReviews.slice(-40);}
   data.aiQuestionMode=response.mode;
   data.aiUnderstanding=typeof response.understandingScore==='number'?response.understandingScore:null;
-  data.aiQuestionFinished=!response.questions.length && activeQuestions().length>=(data.aiTargetCount||20);
+  data.aiQuestionFinished=response.done===true&&!response.questions.length;
   data.aiLastExplanation=String(response.explanation||'');
   data.generationCount=(data.generationCount||0)+1;
   data.aiUsage=data.aiUsage||{inputTokens:0,outputTokens:0,calls:0};
@@ -1584,11 +1585,11 @@ function generateNext(){
 }
 function generateExtra(){
  if(!canExtra())return false;
- data.aiTargetCount=Math.min(80,(data.aiTargetCount||20)+5);
+ data.aiTargetCount=Math.min(80,activeQuestions().length+5);
  data.aiQuestionFinished=false;
  trace('extra_questions_requested',{newTarget:data.aiTargetCount});
  persist();
- notify('AI przygotowuje 5 dodatkowych pytań. Zostaną pokazane po maksymalnie 3 naraz.');
+ notify('AI przygotuje do 5 dodatkowych pytań, jeśli są potrzebne.');
  return advanceIdeaFlow();
 }
 // KROK 01: bez zatwierdzania partii pytań. Po ostatniej dostępnej
@@ -1599,13 +1600,13 @@ function advanceIdeaFlow(){
  if(data.stageApproved)return 'approved';
  if(canGenerate())return generateNext()?'new_questions':'pending';
  const firstFourReady=initial.every(q=>data.questions.find(x=>x.id===q.id)?.status==='answered');
- if(firstFourReady && !getVisibleQuestions().length && activeQuestions().length>=(data.aiTargetCount||20))return 'ready_for_summary';
+ if(firstFourReady && !getVisibleQuestions().length && ideaQuestionTargetReached())return 'ready_for_summary';
  return 'pending';
 }
 function finishIdeaAnswer(){
  const action=advanceIdeaFlow();
  selected=null;lastStageId='';helpOpen=false;syncSelection();
- // Podsumowanie jest opcją w panelu INPUT po uzyskaniu minimum 20 odpowiedzi.
+ // Podsumowanie po wystarczających informacjach albo osiągnięciu limitu partii.
  return action;
 }
 function saveAnswer(id,value,infoStatus){const wasApproved=data.stageApproved;
@@ -1621,7 +1622,7 @@ function saveAnswer(id,value,infoStatus){const wasApproved=data.stageApproved;
    for(const question of data.questions){if(question.kind==='ai'&&question.status!=='archived'){question.previousStatus=question.status;question.status='archived';}}
    data.aiQuestionFinished=false;
  }
- if(changed||changeStatus)markMarketStale();
+ if(changed||changeStatus){data.aiQuestionFinished=false;markMarketStale();}
  trace(old?'answer_revised':'answer_saved',{id,changed,changeStatus,...result});persist();
  if(changed&&(result.archived||result.review||result.restored))notify(`Zaktualizowano mapę: ${result.review} do sprawdzenia, ${result.archived} nieaktualnych gałęzi ukryto.`);
  else notify(wasApproved?'Wprowadzono zmianę — etap wymaga ponownego zatwierdzenia.':old?'Zapisano aktualizację.':'Zapisano odpowiedź.');
@@ -1864,7 +1865,7 @@ function reportInclusionCard(stageNumber, description){
  };
  return `<section class="report-inclusion" role="note" aria-label="${english?'Contents of the final DROP LAB report':'Zawartość końcowego raportu DROP LAB'}"><div class="report-inclusion-icon" aria-hidden="true">▤</div><div><div class="report-inclusion-kicker">${english?'✦ SAVED TO PREMIUM REPORT · STAGE':'✦ ZAPISANE DO RAPORTU PREMIUM · ETAP'} ${stageIndex}</div><h3>${tr('Wszystko z tego etapu znajdzie się w Twoim pełnym biznesplanie.','Everything from this stage will be included in your complete business plan.')}</h3><p><strong>${escapeHtml(stageName)}:</strong> ${escapeHtml(english?(englishDescription[stageNumber]||description):description)} ${tr('Po ukończeniu jedenastu etapów otrzymasz jeden dokument:','Once all eleven stages are complete, you will receive one document:')} <strong>Complete Business Blueprint — Premium Edition</strong>.</p><p class="report-inclusion-note">${tr('Po ukończeniu etapu 11 raport można otworzyć i zapisać jako PDF. W trybie demo dane pozostają przykładowe.','After stage 11, you can open and save the report as a PDF. Demo data remains illustrative.')}</p></div><div class="report-inclusion-side"><b>${stageIndex} / 11</b><span>COMPLETE BUSINESS BLUEPRINT<br>PREMIUM EDITION</span></div></section>`;
 }
-function showSummary(){if(!isProjectFinalized()&&!validBudgetAnswer(getAnswer('starting_budget'))){notify(tr('Najpierw podaj budżet lub wybierz jego oszacowanie oraz walutę.','Enter your budget or choose an estimate and currency.'));return;}if(ideaAiPending||ideaAiError){notify('Poczekaj na odpowiedź AI lub spróbuj ponownie.');return;}if(!initial.every(q=>data.questions.find(x=>x.id===q.id)?.status==='answered') || (!data.stageApproved&&(getVisibleQuestions().length||canGenerate()||activeQuestions().length<(data.aiTargetCount||20)))){notify('Najpierw zapisz dostępne odpowiedzi — nowe pytania pojawią się automatycznie.');return;}summaryOpen=true;data.summaryOpened=true;persist();
+function showSummary(){if(!isProjectFinalized()&&!validBudgetAnswer(getAnswer('starting_budget'))){notify(tr('Najpierw podaj budżet lub wybierz jego oszacowanie oraz walutę.','Enter your budget or choose an estimate and currency.'));return;}if(ideaAiPending||ideaAiError){notify('Poczekaj na odpowiedź AI lub spróbuj ponownie.');return;}if(!initial.every(q=>data.questions.find(x=>x.id===q.id)?.status==='answered') || (!data.stageApproved&&(getVisibleQuestions().length||canGenerate()||!ideaQuestionTargetReached()))){notify('Najpierw zapisz dostępne odpowiedzi — nowe pytania pojawią się automatycznie.');return;}summaryOpen=true;data.summaryOpened=true;persist();
  const s=scored(),unresolved=activeQuestions().filter(q=>q.status!=='answered').length,unknown=activeQuestions().filter(q=>data.answers[q.id]?.informationStatus==='to_be_determined').length;
  const allFields=[[tr('TYP BIZNESU','BUSINESS TYPE'),'idea_business_type'],[tr('BRANŻA','INDUSTRY'),'idea_industry'],[tr('ODBIORCA','CUSTOMER'),'target_customer'],[tr('RYNEK','MARKET'),'target_market'],[tr('WYRÓŻNIK','DIFFERENTIATOR'),'unique_value'],[tr('PIERWSZA OFERTA','FIRST OFFER'),'first_offer'],[tr('BUDŻET STARTOWY','STARTING BUDGET'),'starting_budget'],[tr('ZASOBY','RESOURCES'),'existing_resources']];
  const fields=allFields.filter(([,id])=>String(getAnswer(id)).trim());
@@ -1876,7 +1877,7 @@ function showSummary(){if(!isProjectFinalized()&&!validBudgetAnswer(getAnswer('s
  const tools=document.createElement('div');tools.className='summary-tools';const back=addButton(tr('Wróć do mapy','Back to project map'),closeSummary,false);tools.append(back);
  if(!data.stageApproved){
   tools.append(addButton(tr('Przejdź do MARKET INTELLIGENCE ↗','Continue to MARKET INTELLIGENCE ↗'),()=>{
-   if(getVisibleQuestions().length||canGenerate()||activeQuestions().length<(data.aiTargetCount||20)){
+   if(getVisibleQuestions().length||canGenerate()||!ideaQuestionTargetReached()){
      notify('Odpowiedz na dostępne pytania. Kolejne pojawią się automatycznie.');
      closeSummary();render();return;
    }

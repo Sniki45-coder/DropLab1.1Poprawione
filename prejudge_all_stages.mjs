@@ -99,7 +99,7 @@ export function auditStagePrejudge(stage,report,context){
   }
  }
  if(stage==='idea'&&Array.isArray(report.questions)){
-  if(!report.questions.length)issues.push({code:'IDEA_QUESTIONS_EMPTY',path:'questions',issue:'Provide validated discovery questions.'});
+  if(!report.questions.length&&report.done!==true)issues.push({code:'IDEA_QUESTIONS_EMPTY',path:'questions',issue:'Provide validated discovery questions.'});
  }
  return issues.slice(0,32);
 }

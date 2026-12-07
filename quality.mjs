@@ -1,9 +1,9 @@
 import {normalizeProjectLanguage} from './project_language.mjs';
 import {isValidStartupBudget,parseBudgetEstimate,parseBudgetSelection} from './budget_policy.mjs';
 // DROP LAB — kontrakt i kontrola pytań IDEA DISCOVERY.
-// Minimum 20 pytań ŁĄCZNIE z pięcioma początkowymi w nowych projektach, potem opcjonalne serie po 5.
+// Domyślny limit partii 20; wywiad może zakończyć się wcześniej po niezależnej akceptacji.
 export const INITIAL_IDS = ['idea_business_type','idea_industry','idea_maturity','idea_description'];
-export const MIN_QUESTIONS = 20;
+export const DEFAULT_QUESTION_LIMIT = 20;
 export const EXTRA_BATCH = 5;
 export const MAX_QUESTIONS = 80; // zabezpieczenie przed niekontrolowanym kosztem
 const norm=v=>String(v ?? '').trim().toLowerCase().replace(/\s+/g,' ');
@@ -101,7 +101,7 @@ export function getContext(project){
   if(project.budgetRequired===true && (!isValidStartupBudget(answers.starting_budget)||answerStates.starting_budget==='to_be_determined'))throw Error('B004: Podaj kwotę i walutę lub wybierz szacowanie potrzebnego kapitału. / Enter an amount and currency or request an estimate of required startup capital.');
   const asked=questions.filter(q=>q.status!=='archived').length;
   const requested=Number(project.aiTargetCount);
-  const target=Number.isFinite(requested)?Math.min(MAX_QUESTIONS,Math.max(MIN_QUESTIONS,MIN_QUESTIONS+EXTRA_BATCH*Math.floor((requested-MIN_QUESTIONS)/EXTRA_BATCH))):MIN_QUESTIONS;
+  const target=Number.isFinite(requested)?Math.min(MAX_QUESTIONS,Math.max(INITIAL_IDS.length+1,Math.floor(requested))):DEFAULT_QUESTION_LIMIT;
   const remaining=Math.max(0,target-asked);
   // IDEA's independent judge must see the explicit budget currency as a typed fact.
   // The starting budget and a protected reserve are different amounts, NOT different currencies.
@@ -120,13 +120,18 @@ function normalizeQuestion(value){
 }
 export function validateResult(result,context){
   if(!result||typeof result!=='object'||Array.isArray(result))throw Error('Odpowiedź AI nie jest obiektem JSON.');
-  const raw=Array.isArray(result.questions)?result.questions:[];
-  if(raw.length>3||raw.length>context.remaining)throw Error('AI przekroczyło limit jednorazowej porcji pytań.');
-  if(context.remaining>0&&!raw.length)throw Error(`Potrzebujemy jeszcze ${context.remaining} pytań. AI nie może zakończyć etapu przed osiągnięciem wybranego limitu.`);
-  if(result.done===true&&context.remaining>0)throw Error('Model zakończył etap przed wymaganym limitem pytań.');
+  if(!Array.isArray(result.questions))throw Object.assign(Error('Missing questions array.'),{code:'IDEA_INVALID_JSON_SCHEMA'});
+  const raw=result.questions;
+  if(raw.length>3||raw.length>context.remaining)throw Object.assign(Error('AI przekroczyło limit jednorazowej porcji pytań.'),{code:'IDEA_BATCH_LIMIT'});
+  const earlyDone=result.done===true&&raw.length===0;
+  if(earlyDone&&(!INITIAL_IDS.every(id=>context.answers[id]?.length)||!isValidStartupBudget(context.answers.starting_budget)||context.answerStates?.starting_budget==='to_be_determined'||context.questions.some(q=>q.status!=='archived'&&(q.status!=='answered'||!context.answers[q.id]?.length))))throw Object.assign(Error('Complete required answers and budget before ending discovery.'),{code:'IDEA_REQUIRED_ANSWERS_MISSING'});
+  if(context.remaining>0&&!raw.length&&!earlyDone)throw Object.assign(Error('Return useful questions or explicitly mark discovery complete.'),{code:'IDEA_EMPTY_BATCH'});
+  if(result.done===true&&raw.length)throw Object.assign(Error('Return done=true only with an empty questions array.'),{code:'IDEA_INCONSISTENT_DONE'});
   const previous=context.questions.filter(q=>q.status!=='archived').map(q=>q.prompt);
   const used=new Set(context.questions.map(q=>q.id));
-  const questions=raw.map((q,i)=>{
+  const questions=[];let lastInvalid=null;
+  for(const [i,q] of raw.entries()){
+   try{
     if(!q||typeof q!=='object'||Array.isArray(q))throw Error('Niewłaściwy format pytania.');
     const hint=String(q.id||`question_${context.asked+i+1}`).replace(/[^a-z0-9_-]/gi,'_').slice(0,35);
     let id=`ai_g${context.questions.length}_${i}_${hint}`;
@@ -137,21 +142,22 @@ export function validateResult(result,context){
       throw Error(`Pytanie ${i+1} jest niepoprawnie sformułowane. Krótkie, konkretne pytanie po polsku musi kończyć się znakiem zapytania.`);
     const intent=questionIntent(prompt);
     if(previous.some(p=>norm(p)===norm(prompt)||similar(p,prompt)||(intent&&intent===questionIntent(p)&&!context.internalBrief?.possibleConflicts?.some(c=>c.topic==='budżet na start'&&intent==='startup_budget_amount'))))
-      throw Error(`Pytanie ${i+1} jest zbyt podobne do już zadanego.`);
-    previous.push(prompt);
+      throw Object.assign(Error(`Pytanie ${i+1} jest zbyt podobne do już zadanego.`),{code:'IDEA_DUPLICATE_QUESTION'});
     const type=['single_choice','open','long_text'].includes(q.type)?q.type:'open';
     const options=type==='single_choice'?[...new Set((Array.isArray(q.options)?q.options:[]).filter(x=>typeof x==='string').map(x=>x.trim()).filter(x=>x.length>=2&&x.length<=100))].slice(0,5):[];
     if(type==='single_choice'&&options.length<2)throw Error(`Pytanie ${i+1} wyboru wymaga 2–5 sensownych odpowiedzi.`);
     const dependsOn=Array.isArray(q.dependsOn)?q.dependsOn.filter(x=>typeof x==='string'&&(context.questions.some(y=>y.id===x)||Object.hasOwn(context.answers,x))).slice(0,4):[];
-    return{id,prompt,type,options,dependsOn,kind:'ai',status:'open'};
-  });
+    previous.push(prompt);questions.push({id,prompt,type,options,dependsOn,kind:'ai',status:'open'});
+   }catch(error){lastInvalid=error;}
+  }
+  if(raw.length&&!questions.length){const e=lastInvalid||Error('No valid discovery questions.');e.code=e.code||'IDEA_INVALID_QUESTION';throw e;}
   const suggested=Math.round(Number(result.understandingScore));
   const understandingScore=Number.isFinite(suggested)?Math.max(0,Math.min(100,suggested)):null;
-  return{questions,done:context.remaining===0,understandingScore,explanation:String(result.explanation||'').slice(0,400)};
+  return{questions,done:earlyDone||context.remaining===0,understandingScore,explanation:String(result.explanation||'').slice(0,400)};
 }
 export const SYSTEM_PROMPT=`Jesteś modułem IDEA DISCOVERY systemu DROP LAB. Odpowiadasz WYŁĄCZNIE poprawnym obiektem JSON, bez markdownu i dopisków.
 CEL: pomóc osobie bez wiedzy biznesowej zamienić własny pomysł w wyraźną koncepcję firmy. Nie pytaj o rzeczy, które AI może zaplanować za użytkownika.
-PROTOKÓŁ: początkowe pięć pytań (w tym budżet) jest już zapisane w nowych projektach. Starsze projekty zachowują zgodność wsteczną. ŁĄCZNIE musi być co najmniej 20 różnych pytań przed ekranem podsumowania. Po 20 klient MOŻE wybrać kolejną serię 5. Dopóki remaining_questions jest dodatnie, ustaw done=false i zwracaj 1–3 nowe pytania; nigdy nie przerywaj przed osiągnięciem celu. Gdy w porcji pozostały 1–2, wygeneruj dokładnie tyle. Nie wolno powtarzać tematów wcześniej wyjaśnionych.
+PROTOKÓŁ: początkowe pięć pytań (w tym budżet) jest już zapisane w nowych projektach. Starsze projekty zachowują zgodność wsteczną. Nie ma obowiązkowego minimum 20 pytań; remaining_questions jest wyłącznie limitem dostępnych pytań. Jeśli potwierdzone odpowiedzi pozwalają przygotować realistyczny plan, ustaw done=true i questions=[]; brakujące decyzje, które AI może zaplanować, pozostaw jako niewiadome. W przeciwnym razie ustaw done=false i zadaj 1–3 naprawdę potrzebne nowe pytania, nie więcej niż remaining_questions. Klient może poprosić o dodatkowe pytania. Nie wolno powtarzać tematów wcześniej wyjaśnionych.
 SYNTEZA (wewnętrzna, bez dodatkowych pól): przed ułożeniem pytań wykorzystaj internal_brief. Jego known zawiera WYŁĄCZNIE potwierdzone deklaracje klienta, unknown to rzeczy do ustalenia, a needsReview to odpowiedzi zmienione i wymagające ponownego potwierdzenia. Nie zamieniaj przypuszczeń w fakty. PossibleConflicts to tylko sygnały możliwych sprzeczności: w pierwszej kolejności wyjaśnij je JEDNYM neutralnym pytaniem, bez sugerowania odpowiedzi. Jeśli odpowiedź została już udzielona, nie pytaj o nią ponownie innymi słowami. Zamiast tego wybieraj pytania, których odpowiedzi rzeczywiście pomogą w późniejszych analizach rynku, finansów i wykonania. Nie zakładaj kraju, budżetu, personelu ani posiadanych zasobów. ESTIMATE_MINIMUM, ESTIMATE_OPTIMAL oraz historyczne ESTIMATE_REQUIRED oznaczają JAWNĄ prośbę o oszacowanie kapitału, a nie brak środków (0). MINIMUM oznacza możliwie oszczędny wykonalny start, OPTIMAL szacunek z rozsądnym buforem. Kraj działalności jest niezależny od języka i waluty. Jeśli budżet to 1500 USD, a rezerwa 500 USD, są to DWIE KWOTY W TEJ SAMEJ WALUCIE, a nie konflikt. Tylko rzeczywisty zapis innej waluty przy kwocie może wskazywać niezgodność. Jeśli klient kilka razy odpowiada „nie wiem”, NIE zadawaj dalszych specjalistycznych pytań o te same obszary; zaproponuj możliwe kierunki w opracowaniu etapów, a pytaj wyłącznie o ograniczenia potrzebne do realistycznego planu.
 DOPASOWANIE: pytania muszą wynikać z konkretnej branży, wizji i wcześniejszych odpowiedzi. Gdy klient chce otworzyć piekarnię, pytaj np. o produkcję na miejscu, asortyment, sprzedaż na wynos, lokal lub sposób dostawy; nie zaczynaj od ogólników „kto będzie zainteresowany pieczywem”, jeśli to niczego nie wnosi.
 JAKOŚĆ: każde pytanie ma być SAMODZIELNYM, krótkim (najlepiej 45–150 znaków), jasnym pytaniem kończącym się ?. Jedno pytanie = jedna decyzja / jedna informacja. Nie pisz wstępów, opinii ani wielozdaniowych pytań. Nie narzucaj pomysłu, nie wymyślaj cen, popytu, konkurentów i faktów. Jeśli klient nie zna odpowiedzi, nie zmuszaj do zgadywania. Pytaj o ważne ograniczenia tylko jeśli potrzebne.
@@ -163,7 +169,7 @@ export function makePrompt(context,{repairFeedback=''}={}){
     target_questions:context.target,total_questions_asked:context.asked,
     already_asked:context.questions.map(q=>({id:q.id,prompt:q.prompt,status:q.status})),
     customer_answers:context.answers,customer_answer_states:context.answerStates,confirmed_startup_budget:context.confirmedStartupBudget,project_currency:context.currency,internal_brief:context.internalBrief,project_memory:context.__dlProjectMemory,repair_feedback:repairFeedback,
-    language:context.language,business_country:context.businessCountry,budget_estimate_requested:context.budgetEstimateRequested,novice_mode:Object.values(context.answers).filter(v=>unknownValue(v)).length>=3,required:context.language==='en'?'Return JSON only. Generate 1–3 concise, natural British English questions, ask exactly as many as remaining if fewer than 3. No premature done.':'Return JSON only. Generate 1–3 high-value, new, concise Polish questions; ask exactly as many as remaining if remaining<3. No premature done.'});
+    language:context.language,business_country:context.businessCountry,budget_estimate_requested:context.budgetEstimateRequested,novice_mode:Object.values(context.answers).filter(v=>unknownValue(v)).length>=3,required:context.language==='en'?'Return JSON only. Ask up to 3 necessary new British English questions within remaining_questions, or return done=true and questions=[] when the saved information is sufficient. Do not invent missing facts.':'Return JSON only. Ask up to 3 necessary new Polish questions within remaining_questions, or return done=true and questions=[] when the saved information is sufficient. Do not invent missing facts.'});
 }
 const mockPool=[
   'Jaką ofertę chcesz przygotować na pierwszy dzień działalności?',

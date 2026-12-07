@@ -210,7 +210,7 @@ function json(res,status,payload){
  if(status===429){const reason=/ostatniej godzinie|zbyt wiele zapytań/i.test(String(payload?.error||''))?'app-hourly-limit':'app-ai-call-budget';console.warn('[DROP LAB local 429] provider=drop-lab source='+reason+' action=blocked-before-upstream');}const data=JSON.stringify(payload);res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});res.end(data);}
 function parseJsonResponse(text){
   const clean=String(text||'').trim().replace(/^```(?:json)?\s*/i,'').replace(/\s*```$/,'');
-  try{return JSON.parse(clean);}catch{const start=clean.indexOf('{'),end=clean.lastIndexOf('}');if(start>=0&&end>start)return JSON.parse(clean.slice(start,end+1));throw Error('Model nie zwrócił prawidłowego JSON.');}
+  try{return JSON.parse(clean);}catch{const start=clean.indexOf('{'),end=clean.lastIndexOf('}');if(start>=0&&end>start){try{return JSON.parse(clean.slice(start,end+1));}catch{}}throw Object.assign(Error('Model nie zwrócił prawidłowego JSON.'),{code:'GEMINI_INVALID_JSON'});}
 }
 export async function queryGemini(context,{apiKey=key,modelName=model,fetchFn=fetch,repairFeedback=''}={}){
   if(!apiKey)throw Error('Brak GEMINI_API_KEY. Sprawdź plik .env.');
@@ -223,9 +223,9 @@ export async function queryGemini(context,{apiKey=key,modelName=model,fetchFn=fe
         generationConfig:{temperature:0.2,responseMimeType:'application/json',maxOutputTokens:3200}})
     });
     const body=await r.json().catch(()=>({}));
-    if(!r.ok){const reason=String(body.error?.message||`HTTP ${r.status}`).slice(0,200);throw Error(`Dostawca AI: ${reason}`);}
+    if(!r.ok){const reason=String(body.error?.message||`HTTP ${r.status}`).slice(0,200);throw Object.assign(Error(`Dostawca AI: HTTP ${r.status} (${reason})`),{code:`GEMINI_HTTP_${r.status}`});}
     const text=body.candidates?.[0]?.content?.parts?.map(p=>p.text||'').join('')||'';
-    if(!text)throw Error(`Usługa AI nie zwróciła treści (finishReason=${body.candidates?.[0]?.finishReason||'nieznany'}).`);
+    if(!text)throw Object.assign(Error(`Usługa AI nie zwróciła treści (finishReason=${body.candidates?.[0]?.finishReason||'nieznany'}).`),{code:'GEMINI_EMPTY_RESPONSE'});
     return {raw:parseJsonResponse(text),usage:{inputTokens:body.usageMetadata?.promptTokenCount||0,outputTokens:body.usageMetadata?.candidatesTokenCount||0}};
   }finally{clearTimeout(timer);}
 }
@@ -505,7 +505,7 @@ async function handleRequest(req,res){
             return validateResult(response.raw,context);
           }});
           return json(res,200,{...audited,mode:provider,model,attempts:1});
-        }catch(error){const id=logStageFailure('idea',error);return json(res,502,{error:'Discovery Judge Engine: '+String(error?.message||error).slice(0,320),diagnosticId:id});}
+        }catch(error){const id=logStageFailure('idea',error);return json(res,502,{error:'Discovery Judge Engine: '+String(error?.message||error).slice(0,320),errorCode:error?.code||'DISCOVERY_FAILURE',diagnosticId:id});}
       }
       // Jeśli model nie dotrzyma formatu JSON lub pytanie nie przejdzie kontroli,
       // maksymalnie jedno ponowienie ze wskazówką naprawczą. Każda próba liczy się do lokalnego limitu.
