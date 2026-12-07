@@ -82,8 +82,15 @@ await check('Finance retries secondary producer for malformed JSON plus combined
  const routerResponse=(status,data)=>({ok:status===200,status,headers:{get:()=>null},json:async()=>data});
  const result=await compareStage({stage:'finance',context:source,apiKey:'fixture',primaryModel:'gemini',secondaryModel:'secondary',openRouterKey:'fixture',openRouterModel:'secondary',reserve:()=>true,
   queryOverrides:{finance:{system:'test',prompt:()=>'',normalize:v=>{if(v.streams)return {base:{streams:v.streams}};if(auditDistinctServices(v,source).length)throw Error('Financial model merges approved distinct services into one sales unit.');return v;},query:async()=>{primary++;throw Error('Niepoprawny JSON.');}}},
-  openRouterFetchFn:async()=>{secondary++;return routerResponse(200,{choices:[{message:{content:JSON.stringify(secondary===1?bad:{estimates:good.base.streams})}}]});},
+  openRouterFetchFn:async(_url,options)=>{
+   secondary++;
+   const prompt=JSON.parse(options.body).messages[1].content;
+   const match=prompt.match(/Exact approved service: (\{[^\n]+\})/);
+   const service=match?JSON.parse(match[1]):null;
+   const estimate=service?{serviceId:service.id,unit:'service',price:200,serviceMinutes:90,unitCost:40,unitCostBreakdown:{purchase:20,shipping:10,platformFees:5,packaging:3,other:2},initialUnits:5,growth:.05}:null;
+   return routerResponse(200,{choices:[{message:{content:JSON.stringify(service?{estimate}:bad)}}]});
+  },
   judgeOverride:async()=>({winner:'A',decision:'accept',critical:false,reason:'Two independently preserved service types',corrections:[]})});
- assert.ok(primary>=1);assert.equal(secondary,2);assert.ok(result.review.judgeVerified);assert.equal(result.report.base.streams.length,2);
+ assert.ok(primary>=1);assert.equal(secondary,3);assert.ok(result.review.judgeVerified);assert.equal(result.report.base.streams.length,2);
 });
 console.log(`PASS all ${tests} universal Pre-Judge stage tests.`);

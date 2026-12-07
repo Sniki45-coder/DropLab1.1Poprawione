@@ -58,11 +58,18 @@ await check('Judge revisions of promoted B candidate stay on OpenRouter, not Gem
  const merged={...fixture(),streams:[{name:'Brass polishing and wood refinishing',unit:'service',price:195,serviceMinutes:195,unitCost:51,unitCostBreakdown:{purchase:51,shipping:0,platformFees:0,packaging:0,other:0},initialUnits:5,growth:.02}]};
  const full={...fixture(),streams:est};
  const fakeGemini=async()=>{gemini++;return {ok:true,status:200,json:async()=>({candidates:[{finishReason:'STOP',content:{parts:[{text:'{"streams":['}]}}]})};};
- const fakeRouter=async()=>{router++;const answer=router===1?merged:router===2?{estimates:est}:full;return{ok:true,status:200,headers:{get:()=>null},json:async()=>({choices:[{message:{content:JSON.stringify(answer)}}]})};};
+ const fakeRouter=async(_url,opts)=>{
+  router++;
+  const request=JSON.parse(opts.body).messages[1].content;
+  const serviceMatch=request.match(/Exact approved service: (\{[^\n]+\})/);
+  const serviceId=serviceMatch?JSON.parse(serviceMatch[1]).id:null;
+  const answer=serviceId?{estimate:est.find(x=>x.serviceId===serviceId)}:router===1?merged:full;
+  return{ok:true,status:200,headers:{get:()=>null},json:async()=>({choices:[{message:{content:JSON.stringify(answer)}}]})};
+ };
  const final=await compareStage({stage:'finance',context:ctx,apiKey:'fixture',primaryModel:'gemini-3-flash-preview',openRouterKey:'fixture',openRouterModel:'fake-openrouter',reserve:()=>true,fetchFn:fakeGemini,openRouterFetchFn:fakeRouter,judgeOverride:async()=>{
-  judge++;return judge===1?{winner:'A',decision:'revise',critical:false,reason:'Improve the cost validation check.',corrections:[{path:'checks.0',issue:'Make unit costs explicit.',evidence:'Fixture'}]}:{winner:'A',decision:'accept',critical:false,reason:'Correctly separated per-service finances.',corrections:[]};
+  judge++;return judge===1?{winner:'A',decision:'revise',critical:false,reason:'Improve the language of the verification check.',corrections:[{path:'checks.0',issue:'Make verification steps explicit.',evidence:'Fixture'}]}:{winner:'A',decision:'accept',critical:false,reason:'Correctly separated per-service finances.',corrections:[]};
  }});
- assert.equal(router,3,'B should generate, patch, and revise using OpenRouter');
+ assert.equal(router,4,'B should generate, separately repair two services, and revise using OpenRouter while preserving valid estimates');
  assert.equal(gemini,2,'Only initial invalid Gemini output and its bounded formatting retry are allowed');
  assert.equal(judge,2);
  assert.equal(final.report.base.streams.length,2);

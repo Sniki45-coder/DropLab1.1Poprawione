@@ -8,6 +8,7 @@ import {marketingCorrectionBatches,marketingCorrectionPrompt,assertCompleteMarke
 import {auditMarketingPrejudge,assertMarketingPrejudgeClear} from './marketing_prejudge.mjs';
 import {auditStagePrejudge,assertStagePrejudgeClear,stagePrejudgeDirective,approvedServiceTypes} from './prejudge_all_stages.mjs';
 import {approvedFinanceServices,financeEstimatesRepairPrompt,applyLockedFinanceEstimates} from './finance_stream_lock.mjs';
+import {collectSeparateFinanceEstimates,invalidateJudgedServiceEstimates,rawFinanceInputsFromReport} from './finance_service_estimates.mjs';
 import {logRateEvent,responseRetryAfterMs} from './provider_rate_control.mjs';
 /** DROP LAB TEST 2.0. Independent candidate generation, validation, judge. No hidden model downgrade. */
 import {MARKETING_SYSTEM,marketingPrompt,normalizeMarketingOutput,queryMarketingGemini,repairMarketingScripts} from './marketing_ai.mjs';
@@ -296,6 +297,15 @@ export async function chooseWinner({stage,context,A,B,judge,judgeModel,modelName
 export async function compareStage({stage,context,apiKey,primaryModel,secondaryModel,openRouterKey,openRouterModel,judgeModel,judgeProvider='gemini',groqApiKey='',groqJudgeModel=DEFAULT_GROQ_JUDGE_MODEL,judgeGeminiFallback=false,groqFetchFn=fetch,openRouterFetchFn=fetch,reserve,fetchFn,queryOverrides={},judgeOverride=null,revisionOverride=null,maxJudgeCorrections=2}){
  const projectLanguage=normalizeProjectLanguage(context?.language);
  context=withFactLedger(scopedDeepContext(stage,context));context.language=projectLanguage;
+ const financeEstimateCache=new Map(); // Only within this stage request. Preserve validated per-service assumptions.
+ async function queryOneService({service,attempt,prompt:servicePrompt}){
+  if(!openRouterKey||!openRouterModel)throw Error('FINANCE_SERVICE_ESTIMATE_PROVIDER_UNAVAILABLE');
+  if(!reserve())throw Error('Limit dostępnych wywołań AI podczas wyceny usługi '+service.id);
+  console.info('[DROP LAB finance service] requesting='+service.id+' provider=openrouter attempt='+(attempt+1));
+  return openRouterGenerate({apiKey:openRouterKey,model:openRouterModel,
+   system:'You produce JSON for ONE approved service, with unverified individual economic assumptions. No merged services, no fictitious confirmed facts.',
+   prompt:servicePrompt,temperature:.1,reserveRetry:reserve,parser:parseFinanceAIJson,fetchFn:openRouterFetchFn});
+ }
  const spec=queryOverrides[stage]||specs[stage]||null;const originalPrompt=spec?spec.prompt(context):deepPrompts(stage,context).prompt;const prompt=originalPrompt+'\n'+stagePrejudgeDirective(stage,context),system=localizedSystem(spec?(typeof spec.system==='function'?spec.system(context):spec.system):deepPrompts(stage,context).system,context);
  async function generate(label,duplicate=false,validationFeedback=''){
   if(!reserve())throw Error('Limit dostępnych wywołań AI — poprzednie wyniki są zapisane.');
@@ -307,21 +317,21 @@ export async function compareStage({stage,context,apiKey,primaryModel,secondaryM
   else{raw=await geminiGeneric({apiKey,model:second?(secondaryModel||primaryModel):primaryModel,system,prompt:repairedPrompt,temperature:duplicate?.42:.28,fetchFn:fetchFn||fetch});}
   if(stage==='marketing')raw=await repairMarketingScripts(raw,context,{apiKey,modelName:primaryModel,fetchFn:fetchFn||fetch,reserveExtra:reserve});
   if(spec){
+   // Build stage-07 revenue economics incrementally. An incomplete/merged
+   // secondary proposal cannot destroy a valid estimate for another service.
+   // Each missing row is requested separately; the approved prices/durations
+   // are reinserted deterministically before the original normaliser runs.
+   if(stage==='finance'&&second&&approvedFinanceServices(context).length>=2){
+    raw=await collectSeparateFinanceEstimates({draft:raw,context,cache:financeEstimateCache,ask:queryOneService});
+   }
    let normalised;
    try{normalised=spec.normalize(raw,context);}
    catch(error){
-    // Stage 07 contract-first repair: only independently estimated economics
-    // are requested. Software recreates immutable approved identities, prices
-    // and fulfilment times. No model can merge or rename those services.
+    // Existing bounded repairs remain for non-service schema errors. Multi-
+    // service economics are NEVER re-requested as one all-or-nothing batch.
     const targets=stage==='finance'&&second?financePatchTargets(raw,context,error.message):[];
-    const types=approvedServiceTypes(context);
-    if(!targets.includes('streams')||types.length<2||!openRouterKey||!openRouterModel||!reserve())throw error;
-    console.info('[DROP LAB finance contract repair] provider=openrouter services='+types.length+' stage=7');
-    const patch=await openRouterGenerate({apiKey:openRouterKey,model:openRouterModel,
-     system:'You estimate per-service economic inputs only. The client-approved service contract is immutable. Return JSON only.',
-     prompt:financeEstimatesRepairPrompt(raw,context,error.message),temperature:.1,reserveRetry:reserve,parser:parseFinanceAIJson,fetchFn:openRouterFetchFn});
-    raw=applyLockedFinanceEstimates(raw,patch,context);
-    normalised=spec.normalize(raw,context);
+    if(!targets.includes('streams'))throw error;
+    throw Error('FINANCE_SERVICE_ESTIMATE_NORMALIZE: '+error.message);
    }
    return enforceStageIntegrity(stage,stage==='marketing'?conditionaliseMarketingClaims(normalised,context):normalised,context);
   }
@@ -478,6 +488,18 @@ export async function compareStage({stage,context,apiKey,primaryModel,secondaryM
    // normalisers; no AI editor may patch final finance arithmetic.
    const hint='INDEPENDENT JUDGE REQUESTED CORRECTIONS:\n'+feedback+'\nPreserve the exact confirmed service IDs/names, currency, prices and durations. Re-estimate only unverified economic assumptions.';
    const preferred=selectedProducer==='B'?'B':'A';
+   const invalidated=invalidateJudgedServiceEstimates(financeEstimateCache,context,corrections);
+   if(invalidated.length){
+    console.info('[DROP LAB finance service] judge invalidated='+invalidated.join(','));
+    // Targeted revision: preserve all validated unrelated rows and the entire
+    // startup/fixed/scenario model; do not generate a fresh full financial JSON.
+    if(current?.base?.streams&&current?.scenarioFactors&&approvedFinanceServices(context).length>=2&&openRouterKey&&openRouterModel){
+     const draft=rawFinanceInputsFromReport(current,context);
+     const corrected=await collectSeparateFinanceEstimates({draft,context,cache:financeEstimateCache,forceIds:invalidated,ask:queryOneService});
+     const normalised=spec.normalize(corrected,context);
+     return enforceStageIntegrity(stage,normalised,context);
+    }
+   }
    try{return await generate(preferred,true,hint);}
    catch(error){
     const fallback=preferred==='B'?'A':'B';

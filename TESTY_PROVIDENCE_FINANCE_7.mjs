@@ -92,12 +92,20 @@ await test('A merged single stream is repairable even when optional legacy aggre
 await test('OpenRouter merged stream: focused repair only and independent judge gets corrected plan',async()=>{
  let gemini=0,router=0,judge=0;
  const badGemini=async()=>{gemini++;return {ok:true,status:200,json:async()=>({candidates:[{content:{parts:[{text:'{"streams":['}]}}]})};};
- const routerFn=async()=>{router++;const reply=router===1?merged:{updates:[{path:'streams',value:ok.streams}]};return{ok:true,status:200,headers:{get:()=>null},json:async()=>({choices:[{message:{content:JSON.stringify(reply)}}]})};};
+ const routerFn=async(_url,options)=>{
+  router++;
+  const prompt=JSON.parse(options.body).messages[1].content;
+  const match=prompt.match(/Exact approved service: (\{[^\n]+\})/);
+  const service=match?JSON.parse(match[1]):null;
+  const row=service?ok.streams.find(x=>x.name===service.name):null;
+  const reply=service?{estimate:{...row,serviceId:service.id}}:merged;
+  return{ok:true,status:200,headers:{get:()=>null},json:async()=>({choices:[{message:{content:JSON.stringify(reply)}}]})};
+ };
  const result=await compareStage({stage:'finance',context:source,apiKey:'fixture',primaryModel:'gemini',secondaryModel:'openrouter',openRouterKey:'fixture',openRouterModel:'fake',reserve:()=>true,fetchFn:badGemini,openRouterFetchFn:routerFn,judgeOverride:async({prompt})=>{
   judge++;assert.match(prompt,/Brass polishing/);assert.match(prompt,/Wood refinishing/);
   return{winner:'A',decision:'accept',critical:false,reason:'Separate streams verified.',corrections:[]};
  }});
- assert.equal(router,2);assert.ok(gemini>=1);assert.equal(judge,1);
+ assert.equal(router,3);assert.ok(gemini>=1);assert.equal(judge,1);
  assert.equal(result.report.base.streams.length,2);
 });
 console.log(`PASS all ${total} targeted stage-7 Providence tests.`);
