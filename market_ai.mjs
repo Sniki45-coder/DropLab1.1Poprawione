@@ -1,4 +1,5 @@
 import {localizedSystem} from './project_language.mjs';
+import {parseBudgetSelection} from './budget_policy.mjs';
 /**
  * DROP LAB — Market Intelligence AI bridge, v6.4.
  * No npm packages; Google Search grounding or Tavily Search is opt-in.
@@ -11,7 +12,7 @@ const cleanString=(v)=>typeof v==='string'?clip(v,1400):'';
 export function marketContext(project, scope, region){
   if(!project || typeof project!=='object' || !project.answers || typeof project.answers!=='object')throw Error('Brak odpowiedzi z IDEA DISCOVERY.');
   const answers=Object.entries(project.answers).slice(0,95).map(([id,row])=>({
-    id:clip(id,100),value:clip(row?.value,650),status:clip(row?.informationStatus,40)
+    id:clip(id,100),question:clip(project.questionTexts?.[id]||id,180),value:clip(row?.value,650),status:clip(row?.informationStatus,40)
   })).filter(r=>r.value);
   if(!answers.length)throw Error('Najpierw zapisz odpowiedzi w IDEA DISCOVERY.');
   const resolvedScope=['local','national','international','unknown'].includes(scope)?scope:'unknown';
@@ -20,7 +21,13 @@ export function marketContext(project, scope, region){
   const place=clip(region,150);
   if((resolvedScope==='local'||physical)&&(!place||/^(nieustalony|nie wiem|do ustalenia|lokalnie|polska)$/i.test(place)))
     throw Error('Aby zbadać lokalną konkurencję, podaj miejscowość lub konkretny region działalności w etapie MARKET INTELLIGENCE.');
-  return {scope:resolvedScope,region:place||'nieustalony',businessCountry:clip(project.businessCountry,100)||null,answers};
+  // The client-selected startup budget is the authoritative currency source.
+  // Stage 02 must not lose the typed currency that passed IDEA DISCOVERY.
+  const rawBudget=project.answers.starting_budget;
+  const budget=parseBudgetSelection(rawBudget&&typeof rawBudget==='object'?(rawBudget.value??rawBudget.answer):rawBudget);
+  const currency=budget?.currency||null;
+  return {scope:resolvedScope,region:place||'nieustalony',businessCountry:clip(project.businessCountry,100)||null,answers,currency,
+    confirmedStartupBudget:budget?.mode==='known'?{amount:budget.amount,currency:budget.currency,source:'answers.starting_budget'}:null};
 }
 
 export const MARKET_SYSTEM=`Jesteś analitykiem rynku DROP LAB. Odpowiadasz WYŁĄCZNIE poprawnym JSON-em, po polsku, według istniejącego schematu. Nie dodawaj nowych pól, rozdziałów ani podsumowań.

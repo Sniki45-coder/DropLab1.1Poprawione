@@ -45,7 +45,7 @@
   const priorConfirmed=prior?.confirmed===true&&String(prior?.source||'').startsWith('customer.answers.')&&prior?.currency===currency&&Number.isFinite(prior?.amount);
   const matches=[];const seen=new Set();
   for(const row of rows(context)){
-   const question=norm(row.question+' '+row.key),value=norm(row.value);
+   const question=norm((row.question+' '+row.key).replace(/[_-]/g,' ')),value=norm(row.value);
    const dedicated=reserveWord.test(question);
    if(!dedicated&&!reserveWord.test(value))continue;
    const money=parseMoney(row.value,currency,dedicated);
@@ -59,6 +59,7 @@
    }
   }
   if(!matches.length)return priorConfirmed?Object.freeze({...prior}):null;
+  if(!currency&&matches.length)throw Error('PROTECTED_RESERVE_PROJECT_CURRENCY_MISSING: cannot validate a protected reserve without a confirmed project currency.');
   if(matches.some(x=>x.currency!==currency))throw Error('PROTECTED_RESERVE_CURRENCY_CONFLICT: confirmed reserve currency does not equal project currency.');
   if(priorConfirmed&&matches.some(x=>x.amount!==prior.amount))throw Error('PROTECTED_RESERVE_SNAPSHOT_CONFLICT: saved user-confirmed reserve conflicts with current customer answer.');
   const unique=[...new Set(matches.map(x=>x.amount))];
@@ -86,7 +87,10 @@
  // Detect actionable recommendations to violate the customer's hard reserve,
  // not quoted evidence or warnings describing why dipping into it is unsafe.
  function auditReserveActions(report,context,stage){
-  const reserve=confirmedReserve(context);if(!reserve||!['reality','optimization','guide','launch'].includes(stage))return [];
+  // Currency/reserve reconciliation is only relevant for stages that can act on
+  // that reserve. Earlier stages (e.g. MARKET) may not yet have a finance context.
+  if(!['reality','optimization','guide','launch'].includes(stage))return [];
+  const reserve=confirmedReserve(context);if(!reserve)return [];
   const lines=[];
   function walk(x,path='',depth=0){if(depth>6||lines.length>200)return;
    if(typeof x==='string'){
