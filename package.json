@@ -1,7 +1,7 @@
 {
   "name": "drop-lab-platform",
   "private": true,
-  "version": "0.5.26.25-burlington-judge-json",
+  "version": "0.5.26.25a-deploy-integrity",
   "type": "module",
   "engines": {
     "node": ">=22"
