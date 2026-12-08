@@ -830,7 +830,10 @@ body{font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",Arial,sa
 
 /* v4.6 — centralne zakończenie oraz blokada edycji */
 .dl-finish-overlay{position:fixed;inset:0;z-index:2500;display:grid;place-items:center;padding:18px;overflow-y:auto;background:rgba(5,6,7,.78);backdrop-filter:none}
-.dl-finish-overlay[hidden]{display:none!important}
+.dl-finish-overlay[hidden],.dl-finish-buttons [hidden]{display:none!important}
+.dl-final-v2-running .dl-finish-symbol{font-size:0;border:2px solid #665030;border-top-color:#dfbb7e;animation:dl-final-spin 1.15s linear infinite}
+@keyframes dl-final-spin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.dl-final-v2-running .dl-finish-symbol{animation:none}}
 .dl-finish-card{width:min(100%,660px);border:1px solid #a38455;border-radius:18px;padding:clamp(26px,5vw,52px);background:radial-gradient(circle at 50% 0%,#51402646,transparent 60%),linear-gradient(140deg,#25221d,#111313 78%);color:#faf4e9;box-shadow:0 35px 115px #000b,0 0 60px #b78d4225;text-align:center}
 .dl-finish-symbol{width:58px;height:58px;margin:0 auto 24px;display:grid;place-items:center;border:1px solid #a9824a;border-radius:50%;font-size:28px;color:#dfbb7e;background:#66503032}
 .dl-finish-kicker{font-size:10px;font-weight:750;letter-spacing:.19em;color:#d8b476;margin:0 0 13px}
@@ -1175,6 +1178,7 @@ body{font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",Arial,sa
     <p class="dl-finish-later" id="dl-finish-later">Ukończony biznesplan pozostaje zapisany w Moich projektach, nawet jeśli nie pobierzesz PDF. Nowy projekt wykorzystuje 1 kredyt.</p>
     <div class="dl-finish-buttons">
       <button id="dl-finish-download" class="button-primary" type="button">↧ Pobierz PDF</button>
+      <button id="dl-finish-retry" class="button-secondary" type="button" hidden>Ponów przygotowanie</button>
       <button id="dl-finish-new" class="button-secondary" type="button">+ Nowy projekt · 1 kredyt</button>
       <button id="dl-finish-projects" class="button-secondary" type="button" hidden>← Moje projekty</button>
     </div>
@@ -1349,8 +1353,10 @@ function blank(){return{version:'2.2',language:'pl',businessCountry:'',financial
 const storageKey='drop_lab_dev_v60_ai_isolated';
 let data=blank(),busy=false,selected=null,stagedValue='',stagedStatus='confirmed',helpOpen=false,toastTimeout=null,summaryOpen=false;
 // Finalization is persisted with the active project, including cloud storage in platform mode.
+let finalJudgeV2Enabled=false,finalV2Ready=false,finalV2Busy=false;
 function isProjectFinalized(){return !!data.finalizedAt;}
 function showFinishDialog(){
+  if(finalV2Busy&&!finalV2Ready)return;
   const overlay=$('#dl-finish-overlay');overlay.hidden=false;
   const cloudMode=!!window.DLCloud;
   $('#mode-status').textContent=tr('Projekt ukończony · tylko odczyt','Project completed · read-only');
@@ -1377,6 +1383,7 @@ function showFinishDialog(){
    ?tr('Uwaga: w aktualnym zapisie brakuje potwierdzonych wyników etapów '+missing.join(', ')+'. Nie uruchamiaj ponownie generowania — sprawdź odzyskiwanie danych.',
        'Warning: the saved project is missing confirmed results for stages '+missing.join(', ')+'. Do not regenerate them; check data recovery.')
    :'';
+  if(cloudMode&&finalJudgeV2Enabled&&!finalV2Ready){$('#dl-finish-download').hidden=true;if(!missing.length)void prepareFinalJudgeDialog();return;}
   $('#dl-finish-download').focus();
 }
 function finalizeReport(){
@@ -1401,7 +1408,7 @@ document.addEventListener('keydown',event=>{
  if(!isProjectFinalized()||$('#dl-finish-overlay').hidden)return;
  if(event.key==='Escape'){event.preventDefault();event.stopImmediatePropagation();}
  if(event.key==='Tab'){
-   const buttons=[...$('#dl-finish-overlay').querySelectorAll('button:not([disabled])')];
+   const buttons=[...$('#dl-finish-overlay').querySelectorAll('button:not([disabled]):not([hidden])')];
    if(!buttons.length)return;
    const i=buttons.indexOf(document.activeElement),next=i<0?0:(i+(event.shiftKey?-1:1)+buttons.length)%buttons.length;
    event.preventDefault();buttons[next].focus();
@@ -1415,8 +1422,8 @@ async function checkIdeaBackend(){
     const r=await fetch('/api/status',{cache:'no-store',signal:AbortSignal.timeout(3500)});
     if(!r.ok)throw Error('Brak serwera');
     const st=await r.json();ideaBackendAvailable=true;ideaBackendMode=st.provider==='gemini'&&st.active?'gemini':'mock';marketSearchActive=!!st.marketSearchEnabled;
-    directPdfEnabled=st.directPdfEnabled!==false;
-    $('#bl-final-pdf').hidden=!directPdfEnabled;
+    directPdfEnabled=st.directPdfEnabled!==false;finalJudgeV2Enabled=st.finalJudgeV2===true;
+    $('#bl-final-pdf').hidden=!directPdfEnabled||!!window.DLCloud&&finalJudgeV2Enabled;
     $('#bl-final-pdf-status').textContent=directPdfEnabled?'Gotowy PDF dostępny do pobrania.':'Hosting testowy: PDF zapiszesz przez „Podgląd A4 / drukowanie”.';
     if(ideaBackendMode==='gemini'){
       if(data.aiQuestionMode==='mock' && !data.stageApproved){
@@ -3168,8 +3175,37 @@ function blueprintReportSource(){
   marketing:getMarketing(),finance:getFinance(),launch:getLaunch(),deepStages:data.deepStages||{}
  };
 }
+async function prepareFinalJudgeDialog(explicitRetry=false){
+ if(finalV2Busy||finalV2Ready||!window.DLCloud||!finalJudgeV2Enabled)return;
+ finalV2Busy=true;
+ const overlay=$('#dl-finish-overlay'),download=$('#dl-finish-download'),retry=$('#dl-finish-retry'),status=$('#dl-finish-status'),newProject=$('#dl-finish-new');
+ download.hidden=true;retry.hidden=true;newProject.hidden=true;overlay.classList.add('dl-final-v2-running');
+ $('#dl-finish-title').textContent=tr('Dopracowujemy Twój biznesplan.','Refining your Business Blueprint.');
+ $('.dl-finish-intro').textContent=tr('Twój indywidualny plan przechodzi końcową kontrolę jakości.','Your personalized business plan is undergoing its final quality review.');
+ $('.dl-finish-warning').textContent=tr('Możesz wrócić do Moich projektów. Zapisane etapy pozostaną bezpieczne.','You can return to My Projects. Your saved stages will remain safe.');
+ status.textContent=tr('Sprawdzanie stanu przygotowania…','Checking preparation status…');
+ const post=q=>fetch('/api/report/pdf?'+q,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({project:{}})});
+ try{
+  if(!(await window.DLCloud.flush()))throw Error('FINAL_V2_SAVE_PENDING');
+  let response=await post('status=1'),payload=await response.json().catch(()=>({}));
+  if(payload.code==='FINAL_V2_IDLE'||explicitRetry&&response.status!==200&&response.status!==202){response=await post('prepare=1&async=1&review=1');payload=await response.json().catch(()=>({}));}
+  const start=Date.now();let transient=0;
+  while(response.status===202&&Date.now()-start<15*60*1000){
+   status.textContent=payload.phase==='critical'?tr('Kontrola poprawności i spójności…','Reviewing accuracy and consistency…'):payload.phase==='quality'?tr('Dopracowywanie jakości biznesplanu…','Refining the strategic quality of your plan…'):payload.phase==='render'?tr('Przygotowywanie dokumentu końcowego…','Preparing the final document…'):tr('Kompleksowa analiza raportu…','Comprehensive report analysis…');
+   await new Promise(r=>setTimeout(r,Math.max(8,Math.min(30,Number(payload.retryAfterSeconds)||8))*1000));
+   try{const r=await post('status=1'),p=await r.json().catch(()=>({}));if([502,503,504].includes(r.status)&&!p.code&&!p.failureCode&&transient++<2)continue;response=r;payload=p;transient=0;}catch(e){if(++transient>=3)throw e;}
+  }
+  if(response.status!==200||!/^\/api\/report\/download\/[A-Za-z0-9_-]{43}$/.test(payload.downloadUrl||''))throw Error(payload.code||'FINAL_V2_NOT_READY');
+  finalV2Ready=true;overlay.classList.remove('dl-final-v2-running');download.hidden=false;newProject.hidden=false;showFinishDialog();
+ }catch(error){
+  console.warn('[DROP LAB FINAL V2 UI]',String(error.message||error).slice(0,120));overlay.classList.remove('dl-final-v2-running');
+  $('#dl-finish-title').textContent=tr('Raport oczekuje na ukończenie.','Your report is awaiting completion.');
+  status.textContent=tr('Nie udało się teraz zakończyć kontroli. Wszystkie etapy i kredyt są zapisane.','The final review could not be completed. All stages and your credit are saved.');
+  retry.hidden=false;retry.textContent=tr('Sprawdź / ponów przygotowanie','Check / retry preparation');
+ }finally{finalV2Busy=false;}
+}
 async function downloadBlueprintPDF(button=$('#bl-final-pdf'),status=$('#bl-final-pdf-status')){
- if(reportPrintBusy)return false;
+ if(reportPrintBusy||window.DLCloud&&finalJudgeV2Enabled&&!finalV2Ready)return false;
  if(!canExportBlueprint()){const message=blueprintExportBlockMessage();status.classList.add('is-error');status.textContent=message;notify(message);return false;}
  reportPrintBusy=true;button.disabled=true;button.textContent=tr('Przygotowywanie PDF…','Preparing PDF…');
  status.classList.remove('is-error');
@@ -3242,6 +3278,7 @@ async function openBlueprintReport(){
 }
 $('#bl-final-pdf').addEventListener('click',()=>void downloadBlueprintPDF());
 $('#dl-finish-download').addEventListener('click',()=>void downloadBlueprintPDF($('#dl-finish-download'),$('#dl-finish-status')));
+$('#dl-finish-retry').addEventListener('click',()=>void prepareFinalJudgeDialog(true));
 // Leaving a finished project never depends on downloading PDF.
 // First confirm the FINALIZED snapshot reached Supabase, then navigate or spend a credit.
 async function confirmFinishedProjectSaved(status){

@@ -45,12 +45,15 @@ export function expandStageRepairResponse(rows,proposal){
 }
 function repairFormatError(e){return e instanceof SyntaxError||['FINAL_REPAIR_INVALID_JSON','FINAL_REPAIR_RESPONSE_SHAPE','FINAL_REPAIR_MAX_TOKENS'].includes(e?.code||e?.message)||/^(?:Nieprawidłowy JSON\.?|Invalid JSON\.?)$/i.test(String(e?.message||''));}
 
-function makeBatches(snapshot,stage,issues,flexible=false){
+function makeBatches(snapshot,stage,issues,flexible=false,targetEvidence=false){
  const r=PROVENANCE_STAGES[stage-1],root=get(snapshot,r.path);if(!root)throw Error('FINAL_REPAIR_STAGE_MISSING');
  const allRows=editableRows(root,flexible&&stage>=6).filter(r=>stage!==7||S07_PROSE.some(p=>p.every((k,i)=>r.keys[i]===k))),hints=issues.map(i=>checkedSection(stage,i)),targeted=allRows.filter(r=>hints.includes(r.keys.join('.')));
  // Once deterministic checks identify exact failing leaves, retry just those
  // leaves. For broader semantic feedback, keep the full stage context.
- const rows=hints.every(Boolean)&&hints.every(h=>targeted.some(r=>r.keys.join('.')===h))?targeted:allRows;
+ const norm=v=>String(v||'').normalize('NFKC').replace(/\s+/gu,' ').trim().toLowerCase();
+ const exact=targetEvidence?issues.map(i=>norm(i.evidence)).filter(v=>v.length>=12).map(v=>allRows.filter(r=>norm(r.text).includes(v))):[];
+ const exactRows=exact.length===issues.length&&exact.every(a=>a.length===1)?[...new Set(exact.flat())]:[];
+ const rows=hints.every(Boolean)&&hints.every(h=>targeted.some(r=>r.keys.join('.')===h))?targeted:exactRows.length?exactRows:allRows;
  const f=snapshot.financialPlanning?.plan||{},b=f.base||{};
  const facts={language:snapshot.language,businessCountry:snapshot.businessCountry,brand:snapshot.brandDevelopment?.name,answers:snapshot.answers,finance:{currency:f.currency,budget:f.financialGuard?.budget,protectedReserve:f.financialGuard?.protectedReserve??b.cashReserveFloor,price:b.price,unitCost:b.unitCost,streams:b.streams?.map(x=>({name:x.name,price:x.price,unitCost:x.unitCost,serviceMinutes:x.serviceMinutes})),initialUnits:b.initialUnits,serviceMinutes:b.serviceMinutes,confirmedCapacity:b.confirmedCapacity,startupCost:f.scenarios?.realistic?.start,fixedMonthly:f.scenarios?.realistic?.fixed,scenarios:Object.fromEntries(Object.entries(f.scenarios||{}).map(([k,v])=>[k,{peakUnits:Math.max(0,...(v.monthly||[]).map(m=>m.units||0)),revenue:v.revenue,operating:v.operating,cashFlow:v.cashFlow,cumulative:v.cumulative,minimumCapital:v.minimumCapital}])),firstSaleWeek:snapshot.businessLaunch?.plan?.firstSaleWeek}};
  facts.finance.maxNewSpendingAfterStartup=newSpendingLimit(f);
@@ -155,4 +158,25 @@ export async function runFinalStageQuality({initial,reserve,request,produce,revi
   const next=await runFinalStageRepair({snapshot:best.snapshot,verdict:{approved:false,issues:[issue]},produce,review,maxAttempts:1,allowRemoveNumbers:false,onDiagnostic});if(!next.approved)break;best=next;
  }catch(error){onDiagnostic({code:'FINAL_QUALITY_STOP',failure:String(error.code||error.message).slice(0,200)});break;}
  return best;
+}
+
+/** Single bounded producer pass for the new orchestration. No judge or repair loop here. */
+export async function reviseOneFinalStage(snapshot,stage,issues,produce,{quality=false}={}){
+ if(!Number.isInteger(stage)||stage<6||stage>11)throw Error('FINAL_V2_PROTECTED_STAGE');
+ const next=structuredClone(snapshot),root=get(next,PROVENANCE_STAGES[stage-1].path);
+ const batches=makeBatches(next,stage,issues,true,!quality);let changes=0,unsafe=0;
+ if(batches.length>MAX_CALLS)throw Error('FINAL_V2_STAGE_INPUT_LIMIT');
+ for(const batch of batches){
+  const known=new Set(markers(JSON.stringify(batch.facts.finance))),symbol={USD:'$',GBP:'£',EUR:'€'}[batch.facts.finance.currency];if(symbol)known.add(symbol);
+  let response;
+  for(let attempt=0;attempt<2;attempt++)try{
+   response=expandStageRepairResponse(batch.rows,await produce(attempt?JSON.stringify({...JSON.parse(batch.prompt),formatRetry:'Return only valid JSON changes.'}):batch.prompt,FINAL_STAGE_REPAIR_SYSTEM+(quality?' Improve the practical specificity and clarity of this stage without changing financial assumptions, confirmed decisions or operational dependencies.':''),FINAL_STAGE_REPAIR_RESPONSE_SCHEMA));break;
+  }catch(e){if(attempt||!repairFormatError(e))throw e;}
+  for(const [i,row] of batch.rows.entries()){
+   const after=response.texts[i];if(after===row.text)continue;
+   if(!safeChange(row.text,after,true,known)){unsafe++;continue;}
+   const parent=row.keys.slice(0,-1).reduce((x,k)=>x[k],root);if(parent[row.keys.at(-1)]!==row.text)throw Error('FINAL_V2_STALE');parent[row.keys.at(-1)]=after;changes++;
+  }
+ }
+ return {snapshot:changes?snapshotWithProjectMemory(next,{previous:snapshot}):snapshot,changes,unsafe};
 }

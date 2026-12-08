@@ -69,7 +69,7 @@ function validateVerdict(value){
  */
 export async function queryCerebrasJudge({apiKey,model=DEFAULT_CEREBRAS_JUDGE_MODEL,system,prompt,fetchFn=fetch,
  reserveRetry=()=>false,delay=wait,timeoutMs=80_000,rateRetryCount=2,rateMaxWaitMs=16_000,
- rateMinGapMs=1400,phase='judge',now=()=>Date.now()}={}){
+ rateMinGapMs=1400,phase='judge',now=()=>Date.now(),responseSchema=cerebrasVerdictSchema,responseValidator=validateVerdict}={}){
  if(!apiKey){const e=Error('CEREBRAS_API_KEY missing; independent judge is not configured.');e.code='JUDGE_MISSING_API_KEY';e.provider='cerebras';throw e;}
  if(!model){const e=Error('CEREBRAS_JUDGE_MODEL missing.');e.code='JUDGE_MISSING_MODEL';e.provider='cerebras';throw e;}
  const state=cerebrasCircuitState(model,now());
@@ -78,7 +78,7 @@ export async function queryCerebrasJudge({apiKey,model=DEFAULT_CEREBRAS_JUDGE_MO
   model,messages:[{role:'system',content:String(system||'')},{role:'user',content:String(prompt||'')}],
   temperature:0.2,max_completion_tokens:phase==='final-quality'?2048:4096,
   reasoning_effort:'medium',
-  response_format:{type:'json_schema',json_schema:{name:'drop_lab_judge',strict:true,schema:cerebrasVerdictSchema}}
+  response_format:{type:'json_schema',json_schema:{name:'drop_lab_judge',strict:true,schema:responseSchema}}
  });
  let attempts=0;
  while(attempts<Math.max(1,rateRetryCount+1)){
@@ -121,7 +121,7 @@ export async function queryCerebrasJudge({apiKey,model=DEFAULT_CEREBRAS_JUDGE_MO
     console.warn('[DROP LAB judge response] provider=cerebras code=JUDGE_INVALID_JSON finishReason='+String(raw?.choices?.[0]?.finish_reason||'unknown').slice(0,40)+' responseChars='+content.length);
     recordFailure(model,'invalid-json',now());throw e;
    }
-   if(!validateVerdict(parsed)){
+   if(!responseValidator(parsed)){
     const e=Error('Cerebras Judge returned an invalid or contradictory verdict.');e.code='JUDGE_INVALID_VERDICT';e.provider='cerebras';
     recordFailure(model,'invalid-verdict',now());throw e;
    }
@@ -130,7 +130,7 @@ export async function queryCerebrasJudge({apiKey,model=DEFAULT_CEREBRAS_JUDGE_MO
    const inputTokens=typeof usage.prompt_tokens==='number'?usage.prompt_tokens:NaN,outputTokens=typeof usage.completion_tokens==='number'?usage.completion_tokens:NaN;
    console.info('[DROP LAB JUDGE USAGE]',JSON.stringify({provider:'cerebras',phase,model,
     inputTokens:Number.isFinite(inputTokens)?inputTokens:null,outputTokens:Number.isFinite(outputTokens)?outputTokens:null,estimatedUsd:Number.isFinite(inputTokens)&&Number.isFinite(outputTokens)&&model==='gpt-oss-120b'?Number(((inputTokens*.35+outputTokens*.75)/1e6).toFixed(8)):null,attempts}));
-   return {...parsed,reason:parsed.reason.slice(0,300),_judgeProvider:'cerebras',_judgeModel:model,
+   return {...parsed,...(typeof parsed.reason==='string'?{reason:parsed.reason.slice(0,300)}:{}),_judgeProvider:'cerebras',_judgeModel:model,
     _judgeUsage:{inputTokens:Number.isFinite(inputTokens)?inputTokens:null,outputTokens:Number.isFinite(outputTokens)?outputTokens:null}};
   }catch(error){
    if(error?.name==='AbortError'||error?.name==='TimeoutError'){
