@@ -29,7 +29,7 @@ import {filterRelevantResearchSources} from './research_relevance.mjs';
 import {withFactLedger,enforceStageIntegrity,auditCompletedProject} from './integrity_engine.mjs';
 import {DropLabPlatform} from './platform_api.mjs';
 import {withProjectMemory} from './project_memory.mjs';
-import {logStageFailure} from './stage_diagnostics.mjs';
+import {logStageFailure,stageFailureCode} from './stage_diagnostics.mjs';
 import {buildServiceContract} from './service_contract.mjs';
 import {shouldRecheckDiscoveryCurrency,reviewStageCurrencyVerdict} from './idea_currency_guard.mjs';
 
@@ -200,14 +200,20 @@ function json(res,status,payload){
    if(status>=200&&status<300&&result?.state!=='complete')
     return json(res,503,{error:'Nie udało się potwierdzić trwałego zapisu etapu. Projekt pozostaje zapisany.',code:'AI_GUARD_STALE_COMPLETION'});
    if(result?.state==='diagnostics')
-    return json(res,423,{error:'Wykryto powtarzającą się awarię tego etapu. Postęp jest zachowany; wymagane sprawdzenie przez administratora.',code:'AI_REQUIRES_DIAGNOSTICS'});
+    return json(res,423,{error:'Wykryto powtarzającą się awarię tego etapu. Postęp jest zachowany; wymagane sprawdzenie przez administratora.',code:'AI_REQUIRES_DIAGNOSTICS',diagnosticId:payload?.diagnosticId, failureCode:payload?.failureCode||payload?.errorCode});
+   // The existing finish RPC returns the repetition count, not the timestamp.
+   // Mirror its 5s/25s backoff as a lower-bound hint; acquire remains authoritative.
+   if(result?.state==='retry' && (status===502||status===503)){
+    const retryAfterSeconds=Math.max(Number(payload?.retryAfterSeconds)||0, Number(result.repeated)===1?5:25);
+    return json(res,status,{...payload,retryAfterSeconds});
+   }
    return json(res,status,payload);
   }).catch(error=>{
    console.error('[DROP LAB AI GUARD] failed to persist stage response route='+res._dropLabAiLease.route+' errorCode='+String(error?.status||error?.code||'DB_ERROR'));
    return json(res,503,{error:'Nie można potwierdzić zapisu etapu. Projekt pozostaje zapisany; spróbuj po przywróceniu usługi.',code:'AI_GUARD_DB_UNAVAILABLE'});
   });
  }
- if(status===429){const reason=/ostatniej godzinie|zbyt wiele zapytań/i.test(String(payload?.error||''))?'app-hourly-limit':'app-ai-call-budget';console.warn('[DROP LAB local 429] provider=drop-lab source='+reason+' action=blocked-before-upstream');}const data=JSON.stringify(payload);res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});res.end(data);}
+ if(status===429){const reason=/ostatniej godzinie|zbyt wiele zapytań/i.test(String(payload?.error||''))?'app-hourly-limit':'app-ai-call-budget';console.warn('[DROP LAB local 429] provider=drop-lab source='+reason+' action=blocked-before-upstream');}const data=JSON.stringify(payload);res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff',...(Number(payload?.retryAfterSeconds)>0?{'Retry-After':String(Math.ceil(Number(payload.retryAfterSeconds)))}:{})});res.end(data);}
 function parseJsonResponse(text){
   const clean=String(text||'').trim().replace(/^```(?:json)?\s*/i,'').replace(/\s*```$/,'');
   try{return JSON.parse(clean);}catch{const start=clean.indexOf('{'),end=clean.lastIndexOf('}');if(start>=0&&end>start){try{return JSON.parse(clean.slice(start,end+1));}catch{}}throw Object.assign(Error('Model nie zwrócił prawidłowego JSON.'),{code:'GEMINI_INVALID_JSON'});}
@@ -391,7 +397,7 @@ async function handleRequest(req,res){
       let body='';for await(const chunk of requestChunks(req)){body+=chunk.toString('utf8');if(body.length>400000)return json(res,413,{error:'Projekt zbyt duży.'});}
       let context;try{context=JSON.parse(body)?.project;if(!context||typeof context!=='object'||Array.isArray(context))throw Error('Nieprawidłowy projekt.');}catch(e){return json(res,400,{error:String(e.message||e)});}
       try{return json(res,200,{...await compare(stage,withProjectMemory(context,savedProjectSnapshot,stage)),model});}
-      catch(e){const id=logStageFailure(stage,e);return json(res,502,{error:'Błąd analizy: '+String(e.message||e).slice(0,450),diagnosticId:id});}
+      catch(e){const id=logStageFailure(stage,e);return json(res,502,{error:'Błąd analizy: '+String(e.message||e).slice(0,450),failureCode:stageFailureCode(e),diagnosticId:id});}
     }
     if(req.method==='POST'&&url.pathname==='/api/launch/generate'){
       if(provider!=='gemini'||!key)return json(res,503,{error:'Brak aktywnego Gemini. W trybie demo plan uruchomienia jest przykładowy.'});
@@ -401,7 +407,7 @@ async function handleRequest(req,res){
       let body='';for await(const chunk of requestChunks(req)){body+=chunk.toString('utf8');if(body.length>150000)return json(res,413,{error:'Projekt jest za duży.'});}
       let context;try{context=withProjectMemory(withFactLedger((input=>({...launchContext(input),language:normalizeProjectLanguage(input.language)}))(JSON.parse(body))),savedProjectSnapshot,'launch');}catch(e){return json(res,400,{error:String(e.message||e).slice(0,230)});}
       try{return json(res,200,{...await compare('launch',context),model});}
-      catch(e){const id=logStageFailure('launch',e);return json(res,502,{error:'Nie udało się przygotować planu uruchomienia: '+String(e.message||e).slice(0,260),diagnosticId:id});}
+      catch(e){const id=logStageFailure('launch',e);return json(res,502,{error:'Nie udało się przygotować planu uruchomienia: '+String(e.message||e).slice(0,260),failureCode:stageFailureCode(e),diagnosticId:id});}
     }
     if(req.method==='POST'&&url.pathname==='/api/finance/generate'){
       if(provider!=='gemini'||!key)return json(res,503,{error:'Brak aktywnego Gemini. W trybie demo finanse są tylko przykładową symulacją.'});
@@ -411,7 +417,7 @@ async function handleRequest(req,res){
       let body='';for await(const chunk of requestChunks(req)){body+=chunk.toString('utf8');if(body.length>120000)return json(res,413,{error:'Projekt jest za duży.'});}
       let context;try{context=withProjectMemory(withFactLedger((input=>({...financeContext(input),language:normalizeProjectLanguage(input.language)}))(JSON.parse(body))),savedProjectSnapshot,'finance');}catch(e){return json(res,400,{error:String(e.message||e).slice(0,230)});}
       try{return json(res,200,{...await compare('finance',context),model});}
-      catch(e){const id=logStageFailure('finance',e);return json(res,502,{error:'Nie udało się przygotować założeń finansowych: '+String(e.message||e).slice(0,280),diagnosticId:id});}
+      catch(e){const id=logStageFailure('finance',e);return json(res,502,{error:'Nie udało się przygotować założeń finansowych: '+String(e.message||e).slice(0,280),failureCode:stageFailureCode(e),diagnosticId:id});}
     }
     if(req.method==='POST'&&url.pathname==='/api/marketing/generate'){
       if(provider!=='gemini'||!key)return json(res,503,{error:'Brak aktywnego Gemini. W trybie demo dostępny jest przykładowy marketing.'});
@@ -422,7 +428,7 @@ async function handleRequest(req,res){
       let context;
       try{context=withProjectMemory(withFactLedger((input=>({...marketingContext(input),language:normalizeProjectLanguage(input.language)}))(JSON.parse(body))),savedProjectSnapshot,'marketing');}catch(e){return json(res,400,{error:String(e.message||e).slice(0,240)});}
       try{return json(res,200,{...await compare('marketing',context),model});}
-      catch(e){const id=logStageFailure('marketing',e);return json(res,502,{error:'Nie udało się przygotować strategii marketingowej: '+String(e.message||e).slice(0,260),diagnosticId:id});}
+      catch(e){const id=logStageFailure('marketing',e);return json(res,502,{error:'Nie udało się przygotować strategii marketingowej: '+String(e.message||e).slice(0,260),failureCode:stageFailureCode(e),diagnosticId:id});}
     }
     if(req.method==='POST'&&url.pathname==='/api/brand/generate'){
       if(provider!=='gemini'||!key)return json(res,503,{error:'DROP LAB działa w trybie demonstracyjnym. Włącz AI w pliku .env.'});
@@ -432,7 +438,7 @@ async function handleRequest(req,res){
       try{context=withProjectMemory(withFactLedger((input=>({...brandContext(input),language:normalizeProjectLanguage(input.language)}))(JSON.parse(body))),savedProjectSnapshot,'brand');}catch(e){return json(res,400,{error:String(e.message||e).slice(0,240)});}
       try{const result=await earlyStage('brand',context,ctx=>queryBrandGemini(ctx,{apiKey:key,modelName:model,fetchFn:resilientGeminiFetch}));
       return json(res,200,{...result,model});}
-      catch(e){const id=logStageFailure('brand',e);return json(res,502,{error:'Nie udało się opracować marki: '+String(e?.message||e).slice(0,250),diagnosticId:id});}
+      catch(e){const id=logStageFailure('brand',e);return json(res,502,{error:'Nie udało się opracować marki: '+String(e?.message||e).slice(0,250),failureCode:stageFailureCode(e),diagnosticId:id});}
     }
     if(req.method==='POST'&&url.pathname==='/api/product/generate'){
       if(provider!=='gemini'||!key)return json(res,503,{error:'DROP LAB działa w trybie demonstracyjnym. Włącz Gemini w pliku .env, żeby opracować ofertę.'});
@@ -444,7 +450,7 @@ async function handleRequest(req,res){
       try{
         const response=await earlyStage('product',context,ctx=>queryProductGemini(ctx,{apiKey:key,modelName:model,fetchFn:resilientGeminiFetch}));
         return json(res,200,{...response,model,approvedServiceCatalog:buildServiceContract({project:input.project}).services});
-      }catch(e){const id=logStageFailure('product',e);return json(res,502,{error:'Nie udało się opracować oferty: '+String(e?.message||e).slice(0,240),diagnosticId:id});}
+      }catch(e){const id=logStageFailure('product',e);return json(res,502,{error:'Nie udało się opracować oferty: '+String(e?.message||e).slice(0,240),failureCode:stageFailureCode(e),diagnosticId:id});}
     }
     if(req.method==='POST'&&url.pathname==='/api/model/generate'){
       if(provider!=='gemini'||!key)return json(res,503,{error:'Tryb prawdziwego AI nie jest włączony. W wersji DEMO dostępne są tylko przykładowe modele.'});
@@ -456,7 +462,7 @@ async function handleRequest(req,res){
       try{
         const response=await earlyStage('model',context,ctx=>queryModelGemini(ctx,{apiKey:key,modelName:model,fetchFn:resilientGeminiFetch}));
         return json(res,200,{...response,model});
-      }catch(e){const id=logStageFailure('model',e);return json(res,502,{error:'DROP LAB nie mógł przygotować modelu biznesowego: '+String(e.message||e).slice(0,240),diagnosticId:id});}
+      }catch(e){const id=logStageFailure('model',e);return json(res,502,{error:'DROP LAB nie mógł przygotować modelu biznesowego: '+String(e.message||e).slice(0,240),failureCode:stageFailureCode(e),diagnosticId:id});}
     }
     if(req.method==='POST'&&url.pathname==='/api/market/analyze'){
       if(provider!=='gemini'||!key)return json(res,503,{error:'Brak aktywnej integracji AI. Sprawdź konfigurację w pliku .env. Bez klucza dostępne jest tylko demo.'});
@@ -484,7 +490,7 @@ async function handleRequest(req,res){
         });
         return json(res,200,{...result,model});
       }catch(e){
-        const id=logStageFailure('market',e);return json(res,502,{error:'Analiza rynku AI nie powiodła się: '+String(e?.message||e).slice(0,250),diagnosticId:id});
+        const id=logStageFailure('market',e);return json(res,502,{error:'Analiza rynku AI nie powiodła się: '+String(e?.message||e).slice(0,250),failureCode:stageFailureCode(e),diagnosticId:id});
       }
     }
     if(req.method==='POST'&&url.pathname==='/api/idea/next'){
@@ -505,7 +511,7 @@ async function handleRequest(req,res){
             return validateResult(response.raw,context);
           }});
           return json(res,200,{...audited,mode:provider,model,attempts:1});
-        }catch(error){const id=logStageFailure('idea',error);return json(res,502,{error:'Discovery Judge Engine: '+String(error?.message||error).slice(0,320),errorCode:error?.code||'DISCOVERY_FAILURE',diagnosticId:id});}
+        }catch(error){const id=logStageFailure('idea',error);return json(res,502,{error:'Discovery Judge Engine: '+String(error?.message||error).slice(0,320),errorCode:error?.code||'DISCOVERY_FAILURE',failureCode:stageFailureCode(error),diagnosticId:id});}
       }
       // Jeśli model nie dotrzyma formatu JSON lub pytanie nie przejdzie kontroli,
       // maksymalnie jedno ponowienie ze wskazówką naprawczą. Każda próba liczy się do lokalnego limitu.
@@ -529,7 +535,7 @@ async function handleRequest(req,res){
       const reason=String(error?.message||error);
       if(/high demand|overloaded|HTTP 503|503 UNAVAILABLE|temporarily unavailable/i.test(reason))
         return json(res,503,{error:'Gemini jest chwilowo przeciążone. DROP LAB próbował automatycznie ponownie. Odpowiedzi są zapisane — spróbuj później.'});
-      const id=logStageFailure('idea',error);return json(res,502,{error:'Nie udało się przygotować pytania AI: '+reason.slice(0,230),diagnosticId:id});
+      const id=logStageFailure('idea',error);return json(res,502,{error:'Nie udało się przygotować pytania AI: '+reason.slice(0,230),failureCode:stageFailureCode(error),diagnosticId:id});
     }
     if(req.method!=='GET')return json(res,405,{error:'Metoda niedozwolona.'});
     const requested=platform.enabled?(url.pathname==='/'?'/portal.html':url.pathname==='/studio'?'/index.html':url.pathname):(url.pathname==='/'?'/index.html':url.pathname);
@@ -538,7 +544,7 @@ async function handleRequest(req,res){
     if(!fs.existsSync(file))return json(res,404,{error:'Plik nie istnieje.'});
     res.writeHead(200,{'Content-Type':requested.endsWith('.html')?'text/html; charset=utf-8':(/\.(?:mjs|js)$/.test(requested))?'text/javascript; charset=utf-8':requested.endsWith('.css')?'text/css; charset=utf-8':requested.endsWith('.png')?'image/png':'image/x-icon','X-Content-Type-Options':'nosniff','Cache-Control':'no-store','Referrer-Policy':'no-referrer'});
     fs.createReadStream(file).pipe(res);
-  }catch(err){const id=logStageFailure('server',err);return await json(res,502,{error:String(err?.message||err).slice(0,300),diagnosticId:id});}
+  }catch(err){const id=logStageFailure('server',err);return await json(res,502,{error:String(err?.message||err).slice(0,300),failureCode:stageFailureCode(err),diagnosticId:id});}
   finally{
     stopHeartbeat?.();
     if(aiLease&&!res._dropLabAiFinished){

@@ -3382,33 +3382,54 @@ function enterAutopilot(start=false,focus=null){if(isProjectFinalized()){showFin
  if(start&&!autoBusy)void runAutopilot();
 }
 async function autoPost(url,context){
- // A transient malformed stage-08 response must not require the customer to
- // resume the whole blueprint. Retry only this stage, at most once, and never
- // retry known billing/authentication or quota failures (HTTP 402/401/403/429).
+ // One retry policy for all Autopilot stages (06–11). The durable backend
+ // lease remains authoritative; never launch a parallel request or reset it.
  const launch=url==='/api/launch/generate',finance=url==='/api/finance/generate';
- const mayRetry=launch||finance;
- for(let attempt=0;attempt<(mayRetry?2:1);attempt++){
-  let status=0;
-  try{
-   const response=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(context),signal:AbortSignal.timeout(420000)});
-   status=response.status;
-   const result=await response.json().catch(()=>({}));
-   if(!response.ok)throw Error(result.error||'Serwer nie zwrócił poprawnego wyniku.');
+ const body=JSON.stringify(context),maxWaitMs=12*60*1000;
+ let retries=0,pendingChecks=0,waited=0,lastFailure=null;
+ const wait=async(seconds)=>{
+  const ms=Math.ceil(seconds*1000)+250; // slight margin past DB cooldown
+  if(!Number.isFinite(ms)||ms<0||waited+ms>maxWaitMs)return false;
+  waited+=ms;
+  await new Promise(resolve=>setTimeout(resolve,ms));
+  return true;
+ };
+ for(;;){
+  // No automatic retry of network/timeout failures: the server may still
+  // be generating. A manual resume uses the existing durable job/cache.
+  const response=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body,signal:AbortSignal.timeout(420000)});
+  const result=await response.json().catch(()=>({}));
+  if(response.ok){
    if(launch&&!validLaunchReport(result.report))throw Error('Niekompletny wynik etapu 08.');
    if(finance&&(!result.report||result.report.version<2||!result.report.base||!result.report.scenarioFactors))throw Error('Niekompletne założenia etapu 07.');
    return result;
-  }catch(error){
-   const detail=String(error?.message||error);
-   // Retry only once and only after a normal server response signalling a
-   // repairable failure. Never retry timed-out requests: the server could still
-   // be processing and charging for the original operation.
-   const retryAllowed=mayRetry&&attempt===0&&(status===502||status===503||status===200)
-    &&!/\b(?:HTTP\s*)?(?:401|402|403|429)\b|\b(?:billing|credit|quota|limit|brak środków|limit zapytań|brak aktywnego gemini|missing api key|gemini_api_key)\b/i.test(detail);
-   if(!retryAllowed)throw error;
-   console.warn('[DROP LAB] Retrying only stage',finance?'07 · Financial Planning':'08 · Business Launch','after a repairable failure.');
   }
+  const status=response.status,code=result.code||result.failureCode||result.errorCode||'';
+  const detail=String(result.error||`HTTP ${status}`);
+  const error=Object.assign(Error(detail),{status,code,failureCode:result.failureCode||result.errorCode||null,diagnosticId:result.diagnosticId||null});
+  const pending=status===409&&result.code==='AI_JOB_PENDING';
+  if(!pending)lastFailure=error;
+  const rawHeader=response.headers?.get('Retry-After');
+  const headerSeconds=rawHeader&&/^\d+$/.test(rawHeader)?Number(rawHeader):0;
+  const bodySeconds=Number(result.retryAfterSeconds)||0;
+  const requested=Math.max(0,headerSeconds,bodySeconds);
+  // Do not lose the original 502 when the following request is pending.
+  // No raw response bodies, prompts or customer snapshots in retry logs.
+  console.warn('[DROP LAB] Stage request failed', {route:url,status,code,failureCode:error.failureCode,diagnosticId:error.diagnosticId,retryAfterSeconds:requested,originalFailure:lastFailure?{status:lastFailure.status,code:lastFailure.code,failureCode:lastFailure.failureCode,diagnosticId:lastFailure.diagnosticId}:null});
+  const permanent=/\bHTTP\s*(?:401|402|403|429)\b|\b(?:billing|quota|insufficient credits?|credit exhausted|rate limit|brak środków|limit zapytań|brak aktywnego gemini|missing api key|gemini_api_key|cerebras_api_key)\b/i.test(detail)||/MISSING|AUTH|QUOTA|BILLING|RATE_LIMIT|REQUIRES_DIAGNOSTICS|NO_PROGRESS|HTTP_(?:401|402|403|429)$/.test(code);
+  if(pending){
+   // Pending checks do not consume the producer retry budget.
+   if(++pendingChecks>6||!(await wait(requested||5)))throw lastFailure||error;
+   continue;
+  }
+  // Retry only confirmed repairable server failures, never 429, 423,
+  // authentication failures, unknown 503, or invalid cached successes.
+  const retryable=(status===502&&(!!result.diagnosticId||!!result.failureCode||requested>0))||(status===503&&result.code==='JUDGE_TEMPORARILY_UNAVAILABLE');
+  if(permanent||!retryable||retries>=2)throw error;
+  const delay=Math.max(requested,retries===0?5:25);
+  retries++;
+  if(!(await wait(delay)))throw error;
  }
- throw Error(finance?tr('Nie udało się uzyskać poprawnej analizy finansowej.','Could not obtain a valid financial analysis.'):tr('Nie udało się uzyskać kompletnego planu Business Launch.','Could not obtain a complete business launch plan.'));
 }
 async function runAutopilot(){if(isProjectFinalized())return;
  if(autoBusy||!getBrand().approved)return;
