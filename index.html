@@ -3200,7 +3200,7 @@ async function prepareFinalJudgeDialog(explicitRetry=false){
    await new Promise(r=>setTimeout(r,Math.max(8,Math.min(30,Number(payload.retryAfterSeconds)||8))*1000));
    try{const r=await post('status=1'),p=await r.json().catch(()=>({}));if([502,503,504].includes(r.status)&&!p.code&&!p.failureCode&&transient++<2)continue;response=r;payload=p;transient=0;}catch(e){if(++transient>=3)throw e;}
   }
-  if(response.status!==200||!/^\/api\/report\/download\/[A-Za-z0-9_-]{43}$/.test(payload.downloadUrl||''))throw Error(payload.code||'FINAL_V2_NOT_READY');
+  if(response.status!==200||!/^\/api\/report\/download\/[A-Za-z0-9_-]{43}$/.test(payload.downloadUrl||''))throw Error(payload.failureCode||payload.code||'FINAL_V2_NOT_READY');
   assertPreparedProject(payload);
   finalV2Ready=true;overlay.classList.remove('dl-final-v2-running');download.hidden=false;newProject.hidden=false;showFinishDialog();
  }catch(error){

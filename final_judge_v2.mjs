@@ -1,6 +1,6 @@
 /** Final Judge 2.0 pilot: independent initial scoring, critical-only repair,
  * then three quality attempts. No invocation of the legacy audit/repair loop. */
-import {stableResultHash} from './ai_loop_guard.mjs';
+import {stableResultHash,normalizedFailure} from './ai_loop_guard.mjs';
 import {PROVENANCE_STAGES,dependentStageNumbers,provenanceFingerprint} from './provenance_map.mjs';
 import {readRenderedPDF,tagAuditPages} from './final_pdf_judge.mjs';
 import {prepareStableFinal} from './stable_final_export.mjs';
@@ -29,6 +29,13 @@ export const V2_SYSTEM={initial:common+' First and only global scored review: gi
 const safeJSON=v=>JSON.stringify(v,(k,val)=>/^(?:logoData|imageData|base64|password|token|apiKey|secret)$/i.test(k)||typeof val==='string'&&val.startsWith('data:image/')?undefined:val);
 const compact=v=>String(v??'').replace(/\s+/gu,' ').trim();
 function facts(s){const p=s.financialPlanning.plan,g=p.financialGuard,b=p.base;return {language:s.language,answers:s.answers,questions:(s.questions||[]).map(q=>({id:q.id,prompt:q.prompt||q.question||q.text})),currency:p.currency,finance:{budget:g.budget,reserve:g.protectedReserve,spendableBeforeStartup:g.availableAfterReserve,maxNewSpendingAfterStartup:newSpendingLimit(p),price:b.price,serviceMinutes:b.serviceMinutes,confirmedCapacity:b.confirmedCapacity,streams:b.streams?.map(x=>({name:x.name,price:x.price,unitCost:x.unitCost,serviceMinutes:x.serviceMinutes})),costLedger:costLedger(p),firstSaleWeek:s.businessLaunch?.plan?.firstSaleWeek,scenarios:Object.fromEntries(Object.entries(p.scenarios).map(([k,v])=>[k,{revenue:v.revenue,operating:v.operating,cashFlow:v.cashFlow,cumulative:v.cumulative,netAfterStartup:v.netAfterStartup,minimumCapital:v.minimumCapital,monthEndMinimumCapital:v.monthEndMinimumCapital,preSaleCapital:v.preSaleCapital,requiredCapitalIncludingReserve:g.scenarios?.[k]?.requiredCapital,preSaleFundingShortfall:g.scenarios?.[k]?.preSaleFundingShortfall,minimumSpendableBalance:g.availableAfterReserve==null?null:g.availableAfterReserve-v.minimumCapital,fundingGap:g.scenarios?.[k]?.fundingGap,monthly:v.monthly.map(m=>[m.month,m.units,m.revenue,m.operating,m.cumulative])}]))},chapters:PROVENANCE_STAGES.map(r=>[r.number,r.label]),dependencyEdges:PROVENANCE_STAGES.map(r=>[r.number,r.dependsOn]),pendingDependencyChecks:(s.projectProvenance?.pendingImpacts||[]).map(r=>[r.originStage,r.targetStage])};}
+// Byte limits are application safety budgets, not provider token limits. The
+// configured Gemini 3 model has a larger context; retain the conservative
+// historical limit for Cerebras/unknown models. Never truncate report pages.
+export function finalV2InputBudget(provider,model){return provider==='gemini'&&/^gemini-3(?:\.|-|$)/i.test(String(model||''))?512000:78000;}
+const failureCodes=['FINAL_V2_INPUT_LIMIT','FINAL_V2_INVALID_REVIEW','FINAL_V2_EMPTY_CHAPTER','FINAL_V2_EXECUTION_BUDGET','FINAL_V2_PROTECTED_DATA_CHANGED','FINAL_V2_PROVIDER_NOT_CONFIGURED','FINAL_V2_CRITICAL_BUDGET','FINAL_V2_CRITICAL_NO_PROGRESS','FINAL_V2_CRITICAL_CYCLE','FINAL_V2_DETERMINISTIC_BLOCK','FINAL_REVISION_CHANGED','FINAL_EXPORT_LEASE_LOST','JUDGE_MAX_TOKENS','JUDGE_INVALID_JSON','JUDGE_INCOMPLETE_RESPONSE','JUDGE_INVALID_VERDICT','JUDGE_CIRCUIT_OPEN','JUDGE_MISSING_API_KEY','JUDGE_NETWORK_ERROR','AI_GUARD_LEASE_LOST','UPSTREAM_TIMEOUT','STAGE_FAILURE',...[400,401,402,403,408,413,422,429,500,502,503,504].flatMap(n=>['UPSTREAM_HTTP_'+n,'JUDGE_PROVIDER_HTTP_'+n])];
+const failureByHash=new Map(failureCodes.map(code=>[normalizedFailure(code),code]));
+export const finalV2FailureCodeFromFingerprint=hash=>failureByHash.get(hash)||null;
 // All rendered pages appear once in the initial request. No partial score masquerading as a complete audit.
 export function makeV2Packet(snapshot,rendered,{phase='initial',stage=null,previousIssues=[],maxBytes=78000}={}){
  const rawPages=tagAuditPages(rendered);const all=rawPages.map(p=>({...p,text:compact(p.text)}));
@@ -46,8 +53,8 @@ export function makeV2Packet(snapshot,rendered,{phase='initial',stage=null,previ
   context.dependencyCheckRule='Inspect affected downstream pages for contradictions with the revised chapter. Score only the requested chapter.';
  }
  const prompt=safeJSON({phase,requestedStage:stage,previousIssues,reference:context,pages});
- const bytes=Buffer.byteLength(prompt)+Buffer.byteLength(V2_SYSTEM[phase]);
- if(bytes>maxBytes)throw Object.assign(Error('FINAL_V2_INPUT_LIMIT'),{code:'FINAL_V2_INPUT_LIMIT',bytes});
+ const bytes=Buffer.byteLength(prompt)+Buffer.byteLength(V2_SYSTEM[phase])+Buffer.byteLength(safeJSON(V2_SCHEMAS[phase]));
+ if(bytes>maxBytes)throw Object.assign(Error('FINAL_V2_INPUT_LIMIT'),{code:'FINAL_V2_INPUT_LIMIT',bytes,maxBytes,pages:pages.length,phase});
  return {prompt,bytes,pages,context,rawPages};
 }
 // Evidence is used for classification, not a producer edit path. Require a real

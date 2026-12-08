@@ -5,10 +5,10 @@ import {computeFinanceScenario} from './finance_calculator.mjs';
 import {prepareStableFinal} from './stable_final_export.mjs';
 import {readRenderedPDF} from './final_pdf_judge.mjs';
 import {generateDirectPDF} from './report_pdf.mjs';
-import {runFinalJudgeV2,makeV2Packet,validV2Response,repairV2Stage,V2_SCHEMAS} from './final_judge_v2.mjs';
+import {runFinalJudgeV2,makeV2Packet,validV2Response,repairV2Stage,V2_SCHEMAS,finalV2InputBudget,finalV2FailureCodeFromFingerprint} from './final_judge_v2.mjs';
 import {queryCerebrasJudge,resetCerebrasJudgeForTests} from './cerebras_judge.mjs';
 import {PROVENANCE_STAGES} from './provenance_map.mjs';
-import {stableResultHash} from './ai_loop_guard.mjs';
+import {stableResultHash,normalizedFailure} from './ai_loop_guard.mjs';
 import {readFileSync} from 'node:fs';
 function fixture(lang){
  const en=lang==='en',currency=en?'USD':'PLN',x=syntheticCompletedProject();
@@ -60,3 +60,20 @@ for(const lang of ['en','pl']){
  assert.equal(rejected.audit.qualityCreditsUsed,3);assert.equal(rejected.audit.qualityAccepted,0);assert.equal(rejected.audit.chapters.find(c=>c.stage===11).score,5);assert.equal(rejected.snapshot.deepStages.guide.report.summary,prepared.snapshot.deepStages.guide.report.summary);assert.equal(trace.filter(x=>x==='initial').length,1);
  console.log('PASS',lang,'same weakest chapter can be chosen again; unsafe quality candidate is discarded without new global audit');
 }
+
+// Regression: full report exceeded the old 78 KB limit before the first model call.
+for(const lang of ['en','pl']){
+ const prepared=prepareStableFinal(fixture(lang));const rendered=testRendered(prepared.snapshot);
+ for(const page of rendered.pages)page.text+=' '+Array.from({length:110},(_,i)=>`${lang==='pl'?'Szczegółowe czynności przygotowawcze i potwierdzanie warunków':'Detailed implementation steps and verification of prerequisites'} ${page.page}-${i}.`).join(' ');
+ const cap=finalV2InputBudget('gemini','gemini-3-flash-preview');
+ assert.equal(cap,512000);assert.equal(finalV2InputBudget('cerebras','gpt-oss-120b'),78000);assert.equal(finalV2InputBudget('gemini','unknown'),78000);
+ assert.throws(()=>makeV2Packet(prepared.snapshot,rendered),e=>e.code==='FINAL_V2_INPUT_LIMIT'&&e.bytes>78000&&e.maxBytes===78000&&e.pages===rendered.pages.length);
+ let calls=0;
+ const result=await runFinalJudgeV2({initial:prepared,render:async()=>rendered,read:async x=>x,maxBytes:cap,ask:async({phase,prompt})=>{calls++;assert.equal(phase,'initial');const p=JSON.parse(prompt);assert.equal(p.pages.length,rendered.pages.length);for(const page of rendered.pages)assert.equal(p.pages.find(q=>q.page===page.page).text,page.text.replace(/\s+/gu,' ').trim());return initialReview([]);},repair:async s=>s});
+ assert.equal(calls,1);assert.equal(result.audit.chapters.length,11);assert.equal(result.verdict.approved,true);
+ assert.throws(()=>makeV2Packet(prepared.snapshot,rendered,{maxBytes:cap,previousIssues:[{reason:'x'.repeat(cap)}]}),e=>e.code==='FINAL_V2_INPUT_LIMIT'&&e.maxBytes===cap);
+ console.log('PASS',lang,'large report >78 KB reviewed in one call, all pages retained; over-budget report still fails explicitly');
+}
+assert.equal(finalV2FailureCodeFromFingerprint(normalizedFailure('FINAL_V2_INPUT_LIMIT')),'FINAL_V2_INPUT_LIMIT');
+assert.equal(finalV2FailureCodeFromFingerprint(normalizedFailure('UPSTREAM_HTTP_429')),'UPSTREAM_HTTP_429');
+assert.equal(finalV2FailureCodeFromFingerprint('unknown'),null);

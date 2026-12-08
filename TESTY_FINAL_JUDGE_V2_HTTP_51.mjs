@@ -15,13 +15,15 @@ function fixture(lang){
  return snapshotWithProjectMemory({language:lang,stageApproved:true,questions:[{id:'idea_description',prompt:en?'Business idea':'Pomysł'},{id:'starting_budget',prompt:en?'Budget':'Budżet'}],answers:a,businessCountry:en?'United States':'Polska',finalizedAt:x.meta.generatedAt,marketIntelligence:{...x.market,approved:true},businessModel:{...x.model,approved:true,budget:`600 ${currency}`,team:'Solo'},productDevelopment:{approved:true,draft:{name:'Wool sweater repair',description:'Single hole repair'}},brandDevelopment:{...x.brand,name:'Eugene fixture',approved:true},marketingStrategy:{...x.marketing,completed:true},financialPlanning:{completed:true,plan:{currency,base,scenarioFactors:factors,scenarios,financialGuard:{budget:600,budgetMode:'known',protectedReserve:150},assumptions:[],checks:[],rationale:en?`Annual operating result: ${oldProfit} ${currency}. Verify demand.`:`Roczny wynik operacyjny: ${oldProfit} ${currency}. Sprawdź popyt.`}},businessLaunch:{...x.launch,completed:true,plan:{...x.launch.plan,firstSaleWeek:1}},deepStages:{...x.deepStages,optimization:{report:{...x.deepStages.optimization.report,profitability:en?`Estimated annual operating result is ${oldProfit} ${currency}.`:`Szacowany roczny wynik operacyjny to ${oldProfit} ${currency}.`,constraints:[],levers:[{change:'Test an add-on',tradeoff:en?`Requires upfront capital from the 450 ${currency} available budget and adds a small inventory management task.`:`Wymaga kapitału z dostępnego budżetu 450 ${currency} i dodatkowej obsługi zapasów.`}]}},guide:{report:{...x.deepStages.guide.report}}}});
 }
 const USER='11111111-2222-4333-8444-555555555555',PROJECT='66666666-7777-4888-8999-aaaaaaaaaaaa';
+const gemini=process.argv.includes('--gemini');
+let forceFailure=false,lastErrorFingerprint=null;
 let snapshot=fixture('en'),revision=7,issued=null,token=null,fingerprint=null,beginCalls=0,commits=0,finishCalls=0,lastStatus=null,judgeTrace=[],producerTrace=[];
 const mock=http.createServer(async(req,res)=>{
  let raw='';for await(const c of req)raw+=c;const b=raw?JSON.parse(raw):{};
  const send=(status,value)=>{res.writeHead(status,{'content-type':'application/json'});res.end(JSON.stringify(value));};
  if(req.url.startsWith('/auth/v1/user'))return send(200,{id:USER});
  if(req.url.startsWith('/rest/v1/dl_projects'))return send(200,[{id:PROJECT,user_id:USER,revision,status:'finalized',snapshot}]);
- if(req.url.startsWith('/rest/v1/dl_ai_jobs'))return send(200,token?[{status:'running',fingerprint,lease_until:new Date(Date.now()+600000).toISOString()}]:issued?[{status:'complete',fingerprint,last_http_status:200}]:lastStatus?[{status:'retry',fingerprint,last_http_status:lastStatus}]:[]);
+ if(req.url.startsWith('/rest/v1/dl_ai_jobs'))return send(200,token?[{status:'running',fingerprint,lease_until:new Date(Date.now()+600000).toISOString()}]:issued?[{status:'complete',fingerprint,last_http_status:200}]:lastStatus?[{status:'retry',fingerprint,last_http_status:lastStatus,last_error_fingerprint:lastErrorFingerprint}]:[]);
  if(req.url.includes('/rpc/dl_get_final_pdf'))return send(200,issued);
  if(req.url.includes('/rpc/dl_ai_job_begin')){beginCalls++;assert.equal(b.p_route,'/api/report/final-judge');if(token)return send(200,{state:'busy'});token=b.p_token;fingerprint=b.p_fingerprint;return send(200,{state:'acquired'});}
  if(req.url.includes('/rpc/dl_ai_job_heartbeat'))return send(200,b.p_token===token);
@@ -30,14 +32,15 @@ const mock=http.createServer(async(req,res)=>{
   const pdf=Buffer.from(b.p_pdf,'base64');assert.equal(pdfHash(pdf),b.p_sha256);assert.ok(pdf.length>10000);assert.equal(issued,null);
   issued={pdf:b.p_pdf,bytes:pdf.length,sha256:b.p_sha256};revision++;token=null;return send(200,true);
  }
- if(req.url.includes('/rpc/dl_ai_job_finish')){finishCalls++;lastStatus=b.p_http_status;token=null;return send(200,{state:'retry'});}
+ if(req.url.includes('/rpc/dl_ai_job_finish')){finishCalls++;lastStatus=b.p_http_status;lastErrorFingerprint=b.p_error_fingerprint;token=null;return send(200,{state:'retry'});}
  return send(404,{message:'unexpected fake endpoint'});
 });
 await new Promise(r=>mock.listen(0,'127.0.0.1',r));
-Object.assign(process.env,{DROP_LAB_TEST:'1',DROP_LAB_PLATFORM:'1',DROP_LAB_PUBLIC:'1',DROP_LAB_DIRECT_PDF:'1',DROP_LAB_FINAL_JUDGE_V2:'1',DROP_LAB_JUDGE_PROVIDER:'cerebras',CEREBRAS_API_KEY:'fixture',GEMINI_API_KEY:'fixture',DROP_LAB_PROVIDER:'gemini',SUPABASE_URL:`http://127.0.0.1:${mock.address().port}`,SUPABASE_SECRET_KEY:'fixture',SUPABASE_PUBLISHABLE_KEY:'fixture'});
+Object.assign(process.env,{DROP_LAB_TEST:'1',DROP_LAB_PLATFORM:'1',DROP_LAB_PUBLIC:'1',DROP_LAB_DIRECT_PDF:'1',DROP_LAB_FINAL_JUDGE_V2:'1',DROP_LAB_JUDGE_PROVIDER:gemini?'gemini':'cerebras',GEMINI_JUDGE_MODEL:'gemini-3-flash-preview',CEREBRAS_API_KEY:gemini?'':'fixture',GEMINI_API_KEY:'fixture',DROP_LAB_PROVIDER:'gemini',SUPABASE_URL:`http://127.0.0.1:${mock.address().port}`,SUPABASE_SECRET_KEY:'fixture',SUPABASE_PUBLISHABLE_KEY:'fixture'});
 const realFetch=globalThis.fetch;globalThis.fetch=async (input,opts)=>{
  if(String(input).startsWith('http://127.0.0.1:'))return realFetch(input,opts);
  if(String(input).includes('api.cerebras.ai')){
+  assert.equal(gemini,false,'Gemini deployment must not silently call Cerebras');
   const payload=JSON.parse(opts.body),p=JSON.parse(payload.messages[1].content);judgeTrace.push([p.phase,p.requestedStage]);
   const schema=payload.response_format.json_schema.schema;
   let verdict;if(p.phase==='initial'){assert.ok(p.pages.length>=12);assert.ok(schema.properties.overall);verdict={overall:8,chapters:Array.from({length:11},(_,i)=>({stage:i+1,score:i===10?5:i===9?6:i===8?7:8,feedback:'Improve actionable detail.'})),critical:[]};}
@@ -45,7 +48,16 @@ const realFetch=globalThis.fetch;globalThis.fetch=async (input,opts)=>{
   return Response.json({choices:[{finish_reason:'stop',message:{content:JSON.stringify(verdict)}}]});
  }
  if(String(input).includes('generativelanguage.googleapis.com')){
-  const p=JSON.parse(JSON.parse(opts.body).contents[0].parts[0].text);producerTrace.push(p.stage);
+  const payload=JSON.parse(opts.body),p=JSON.parse(payload.contents[0].parts[0].text);
+  if(payload.generationConfig.responseJsonSchema){
+   assert.equal(gemini,true);assert.match(String(input),/models\/gemini-3-flash-preview:generateContent/);assert.equal(payload.generationConfig.responseSchema,undefined);assert.equal(payload.generationConfig.maxOutputTokens,16384);
+   const schema=payload.generationConfig.responseJsonSchema;judgeTrace.push([p.phase,p.requestedStage]);
+   if(forceFailure)return Response.json({candidates:[{finishReason:'MAX_TOKENS',content:{parts:[{text:'{}'}]}}]});
+   let verdict;if(p.phase==='initial'){assert.ok(p.pages.length>=12);assert.ok(schema.properties.overall);verdict={overall:8,chapters:Array.from({length:11},(_,i)=>({stage:i+1,score:i===10?5:i===9?6:i===8?7:8,feedback:'Improve actionable detail.'})),critical:[]};}
+   else{assert.equal(p.phase,'quality');assert.equal(schema.properties.overall,undefined);verdict={chapter:{stage:p.requestedStage,score:9,feedback:'More specific.'},critical:[]};}
+   return Response.json({candidates:[{finishReason:'STOP',content:{parts:[{thought:true,text:'Internal thought, never parsed as JSON'},{text:JSON.stringify(verdict)}]}}]});
+  }
+  producerTrace.push(p.stage);
   const target=p.sections.find(x=>x.section==='summary'||x.section==='headline');const reply={changes:target?[{id:target.id,text:snapshot.language==='pl'?'Przed uruchomieniem ustal warunki działania i sprawdź wynik.':'Before launch, confirm the operating prerequisites and review the result.'}]:[]};
   return Response.json({candidates:[{finishReason:'STOP',content:{parts:[{text:JSON.stringify(reply)}]}}]});
  }
@@ -71,4 +83,12 @@ try{
   console.log('PASS',lang,'HTTP 202, duplicate suppressed, full initial scoring, targeted quality, real immutable PDF, repeat without AI');
  }
  assert.equal(commits,2);assert.equal(finishCalls,0);
+ if(gemini){
+  snapshot=fixture('en');issued=null;token=null;lastStatus=null;lastErrorFingerprint=null;judgeTrace=[];forceFailure=true;
+  const first=await post('prepare=1&async=1&review=1');assert.equal(first.status,202);
+  let result;for(let i=0;i<500;i++){result=await post('status=1');if(result.status!==202)break;await new Promise(r=>setTimeout(r,150));}
+  assert.equal(result.status,503);const payload=await result.json();assert.equal(payload.code,'FINAL_JUDGE_NOT_READY');assert.equal(payload.failureCode,'JUDGE_MAX_TOKENS');assert.equal(commits,2);assert.equal(issued,null);assert.equal(finishCalls,1);assert.equal(judgeTrace.length,1);
+  const readOnly=await post('status=1');assert.equal((await readOnly.json()).failureCode,'JUDGE_MAX_TOKENS');assert.equal(judgeTrace.length,1);
+  console.log('PASS Gemini truncated final verdict fails closed; DB fingerprint returns actual failure through read-only status');
+ }
 }finally{globalThis.fetch=realFetch;await new Promise(r=>server.close(r));await new Promise(r=>mock.close(r));}

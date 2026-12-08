@@ -1,4 +1,4 @@
-import {runFinalJudgeV2,repairV2Stage,validV2Response} from './final_judge_v2.mjs';
+import {runFinalJudgeV2,repairV2Stage,validV2Response,finalV2InputBudget,finalV2FailureCodeFromFingerprint} from './final_judge_v2.mjs';
 import {queryCerebrasJudge} from './cerebras_judge.mjs';
 import {prepareStableFinal} from './stable_final_export.mjs';
 import {loadFinalPDF,commitFinalPDF,pdfHash} from './immutable_pdf.mjs';
@@ -49,7 +49,7 @@ const host=process.env.HOST||(publicMode?'0.0.0.0':'127.0.0.1');
 const accessCode=process.env.DROP_LAB_ACCESS_CODE||'';
 const directPdfEnabled=process.env.DROP_LAB_DIRECT_PDF!=='0';
 const finalJudgeV2Enabled=process.env.DROP_LAB_FINAL_JUDGE_V2==='1';
-const finalJobBody=finalJudgeV2Enabled?'immutable-v51-final-judge-v2':'immutable-v50-deterministic-only';
+const finalJobBody=finalJudgeV2Enabled?'immutable-v61-final-judge-v2':'immutable-v50-deterministic-only';
 const finalV2Progress=new Map();
 const hourlyRateLimit=Math.max(5,Math.min(100,Number(process.env.DROP_LAB_REQUESTS_PER_HOUR||24)));
 const requestsPerIp=new Map();
@@ -128,6 +128,11 @@ const mistralJudgeModel=process.env.MISTRAL_JUDGE_MODEL||DEFAULT_MISTRAL_JUDGE_M
 const judgeGeminiFallback=process.env.DROP_LAB_JUDGE_GEMINI_FALLBACK==='1';
 const maxJudgeCorrections=Math.min(2,Math.max(0,Number(process.env.DROP_LAB_JUDGE_CORRECTIONS??2)||0));
 const strictJudgeEnabled=true; // every live stage requires an independent judge approval
+// Final V2 follows the configured Gemini judge; legacy non-Gemini installations retain Cerebras.
+const finalV2Provider=judgeProvider==='gemini'?'gemini':'cerebras';
+const finalV2Model=finalV2Provider==='gemini'?judgeModel:cerebrasJudgeModel;
+const finalV2MaxBytes=finalV2InputBudget(finalV2Provider,finalV2Model);
+const finalV2GeminiFetch=makeResilientGeminiFetch({fallbackModel:'',onExtraAttempt:()=>reserveAiCall()});
 const activeJudgeModel=judgeProvider==='cerebras'?cerebrasJudgeModel:judgeProvider==='mistral'?mistralJudgeModel:judgeModel;
 const judgeReady=judgeProvider==='gemini'?!!key:(!!(judgeProvider==='cerebras'?cerebrasApiKey:mistralApiKey)||(judgeGeminiFallback&&!!key));
 let judgeProbe={state:'not-run'};
@@ -337,12 +342,12 @@ async function handleRequest(req,res){
          if(existing)return json(res,200,preparedPaidPDF(existing,paidOwner.project,'stored'));
          // Status requests are read-only and never acquire or restart an AI job.
          if(url.searchParams.get('status')==='1'){
-          const rows=await platform.select('dl_ai_jobs',`select=status,last_http_status,lease_until,fingerprint&project_id=eq.${encodeURIComponent(paidOwner.project.id)}&route=eq.%2Fapi%2Freport%2Ffinal-judge&limit=1`);
+          const rows=await platform.select('dl_ai_jobs',`select=status,last_http_status,last_error_fingerprint,lease_until,fingerprint&project_id=eq.${encodeURIComponent(paidOwner.project.id)}&route=eq.%2Fapi%2Freport%2Ffinal-judge&limit=1`);
           const state=rows?.[0];
           if(state?.status==='complete'){const done=await loadFinalPDF(platform,paidOwner.user.id,paidOwner.project.id);if(done)return json(res,200,preparedPaidPDF(done,paidOwner.project,'stored'));}
           if(state?.status==='running'&&Date.parse(state.lease_until)>Date.now())return json(res,202,{code:'FINAL_JUDGE_RUNNING',retryAfterSeconds:8,...(finalJudgeV2Enabled?finalV2Progress.get(paidOwner.project.id):{})});
           if(finalJudgeV2Enabled&&(!state||state.fingerprint!==fingerprintInput({route:'/api/report/final-judge',revision:paidOwner.project.revision,body:finalJobBody})))return json(res,409,{code:'FINAL_V2_IDLE'});
-          return json(res,state?.status==='diagnostics'?423:state?.last_http_status===409?409:503,{code:'FINAL_JUDGE_NOT_READY',error:'PDF preparation did not complete. Saved work and credit are preserved.'});
+          return json(res,state?.status==='diagnostics'?423:state?.last_http_status===409?409:503,{code:'FINAL_JUDGE_NOT_READY',failureCode:finalJudgeV2Enabled?finalV2FailureCodeFromFingerprint(state?.last_error_fingerprint):null,error:'PDF preparation did not complete. Saved work and credit are preserved.'});
          }
          if(finalJudgeV2Enabled&&url.searchParams.get('review')!=='1')return json(res,409,{code:'FINAL_V2_PREPARATION_REQUIRED',error:'The final review must complete before download.'});
          let prepared=prepareStableFinal(savedProjectSnapshot);
@@ -367,25 +372,27 @@ async function handleRequest(req,res){
            if(latest?.revision!==expectedRevision)throw Error('FINAL_REVISION_CHANGED');
            console.info('[DROP LAB FINAL STABILITY PREFLIGHT]',JSON.stringify({method:prepared.verdict.method,financeRecalculated:prepared.source.finalValidation.financeRecalculated,fundingPaths:prepared.paths,pendingStages:prepared.verdict.dependencyRechecksPending,warningCount:prepared.verdict.warningCount}));
            if(finalJudgeV2Enabled){
-            // Explicit pilot uses a dedicated schema and the existing Cerebras transport/rate limiter.
-            // Stage judge configuration is untouched; no automatic paid-provider fallback.
-            if(!cerebrasApiKey||!key)throw Error('FINAL_V2_PROVIDER_NOT_CONFIGURED');
+            // The full-report reviewer uses the configured Gemini judge when selected.
+            // Never silently switch provider/model on a large request.
+            if(!key||(finalV2Provider==='cerebras'&&!cerebrasApiKey))throw Error('FINAL_V2_PROVIDER_NOT_CONFIGURED');
+            console.info('[DROP LAB FINAL V2 PROVIDER]',JSON.stringify({provider:finalV2Provider,model:finalV2Model,maxBytes:finalV2MaxBytes}));
             const scope=aiRequestScope.getStore();if(scope)scope.stage='final-judge-v2';
             const canContinue=()=>!job.lease.lost&&(!scope||Date.now()-scope.start<maxExecutionMs&&scope.calls<maxCallsPerExecution);
             const reserve=()=>canContinue()&&reserveAiCall();
             const ask=async({phase,stage,prompt,system,schema})=>{
              if(!reserve())throw Error('FINAL_V2_EXECUTION_BUDGET');
+             if(finalV2Provider==='gemini')return geminiGeneric({apiKey:key,model:finalV2Model,system,prompt,temperature:.1,responseSchema:schema,finalJudgeMode:true,fetchFn:finalV2GeminiFetch});
              return queryCerebrasJudge({apiKey:cerebrasApiKey,model:cerebrasJudgeModel,prompt,system,responseSchema:schema,responseValidator:r=>validV2Response(phase,r,stage),phase:'final-v2-'+phase,reserveRetry:reserve,rateRetryCount:1,rateMaxWaitMs:60000});
             };
             const produce=async(prompt,system,responseSchema)=>{if(!reserve())throw Error('FINAL_V2_EXECUTION_BUDGET');return geminiGeneric({apiKey:key,model,system,prompt,temperature:.1,responseSchema,fetchFn:resilientGeminiFetch});};
-            prepared=await runFinalJudgeV2({initial:prepared,render:source=>generateDirectPDF(source,{imageCacheRoot}),ask,repair:(snapshot,stage,issues,options)=>repairV2Stage(snapshot,stage,issues,produce,options),canContinue,onProgress:state=>{finalV2Progress.set(paidOwner.project.id,state);console.info('[DROP LAB FINAL V2 PROGRESS]',JSON.stringify(state));}});
+            prepared=await runFinalJudgeV2({initial:prepared,render:source=>generateDirectPDF(source,{imageCacheRoot}),ask,repair:(snapshot,stage,issues,options)=>repairV2Stage(snapshot,stage,issues,produce,options),canContinue,maxBytes:finalV2MaxBytes,onProgress:state=>{finalV2Progress.set(paidOwner.project.id,state);console.info('[DROP LAB FINAL V2 PROGRESS]',JSON.stringify(state));}});
            }
            const pdf=await generateDirectPDF(prepared.source,{imageCacheRoot});
            if(job.lease.lost)throw Error('FINAL_EXPORT_LEASE_LOST');
            await commitFinalPDF(platform,{user:paidOwner.user.id,project:paidOwner.project.id,revision:expectedRevision,lease:job.lease,snapshot:prepared.snapshot,pdf,verdict:prepared.verdict});
            console.info('[DROP LAB FINAL ISSUED]',JSON.stringify({projectId:paidOwner.project.id,sha256:pdfHash(pdf),bytes:pdf.length,method:prepared.verdict.method,judgeCalls:prepared.audit?.judgeCalls||0,repairCalls:prepared.audit?.repairCalls||0}));
            return reply(200,preparedPaidPDF(pdf,paidOwner.project,prepared.verdict.method));
-         }catch(error){const blocked=String(error.code||'').startsWith('FINAL_V2_CRITICAL')||error.code==='FINAL_V2_DETERMINISTIC_BLOCK';if(finalJudgeV2Enabled)console.warn('[DROP LAB FINAL V2 STOP]',JSON.stringify({code:String(error.code||error.message).slice(0,120),issues:(error.issues||[]).map(i=>({stage:i.stage,code:i.code||'AI_CRITICAL'}))}));await aiLoopGuard.finish(job.lease,{status:blocked?409:503,payload:{errorCode:error.code||error.message}}).catch(()=>{});if(blocked)return reply(409,{code:error.code,error:'A verified consistency issue remains unresolved. Saved work and credit are preserved.'});throw error;}
+         }catch(error){const failureCode=typeof error.code==='string'&&/^[A-Z][A-Z0-9_]{2,79}$/.test(error.code)?error.code:typeof error.message==='string'&&/^[A-Z][A-Z0-9_]{2,79}$/.test(error.message)?error.message:Number.isInteger(error.status)?'UPSTREAM_HTTP_'+error.status:stageFailureCode(error);const blocked=failureCode.startsWith('FINAL_V2_CRITICAL')||failureCode==='FINAL_V2_DETERMINISTIC_BLOCK';if(finalJudgeV2Enabled)console.warn('[DROP LAB FINAL V2 STOP]',JSON.stringify({code:failureCode,bytes:error.bytes,maxBytes:error.maxBytes,pages:error.pages,phase:error.phase,issues:(error.issues||[]).map(i=>({stage:i.stage,code:i.code||'AI_CRITICAL'}))}));await aiLoopGuard.finish(job.lease,{status:blocked?409:503,payload:{errorCode:finalJudgeV2Enabled?failureCode:error.code||error.message}}).catch(()=>{});if(blocked)return reply(409,{code:error.code,error:'A verified consistency issue remains unresolved. Saved work and credit are preserved.'});throw error;}
          finally{stop();finalV2Progress.delete(paidOwner.project.id);}
         }
         const integrity=auditCompletedProject(project);

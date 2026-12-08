@@ -1,7 +1,7 @@
 {
   "name": "drop-lab-platform",
   "private": true,
-  "version": "5.26.60-gemini-build-fix",
+  "version": "5.26.61-final-input-budget",
   "type": "module",
   "engines": {
     "node": ">=22"
@@ -62,7 +62,7 @@
     "test:cost-ledger": "node TESTY_FINAL_COST_LEDGER_48.mjs",
     "test:s07-prose": "node TESTY_FINAL_S07_PROSE_49.mjs",
     "test:final-stability": "node TESTY_FINAL_STABILITY_50.mjs",
-    "test:final-judge-v2": "node TESTY_FINAL_JUDGE_V2_51.mjs && node TESTY_FINAL_JUDGE_V2_HTTP_51.mjs",
+    "test:final-judge-v2": "node TESTY_FINAL_JUDGE_V2_51.mjs && node TESTY_FINAL_JUDGE_V2_HTTP_51.mjs && node TESTY_FINAL_JUDGE_V2_HTTP_51.mjs --gemini",
     "test:guide-preflight": "node TESTY_GUIDE_PREFLIGHT_53.mjs",
     "test:funding-baseline": "node TESTY_FUNDING_BASELINE_54.mjs",
     "test:pdf-isolation": "node TESTY_PROJECT_PDF_ISOLATION_55.mjs",

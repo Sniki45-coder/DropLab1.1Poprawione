@@ -82,22 +82,27 @@ export const GEMINI_JUDGE_RESPONSE_SCHEMA={
   corrections:{type:'ARRAY',items:{type:'OBJECT',properties:{path:{type:'STRING'},issue:{type:'STRING'},evidence:{type:'STRING'}},required:['path','issue','evidence']}}
  },required:['winner','decision','critical','reason','corrections']
 };
-export async function geminiGeneric({apiKey,model,system,prompt,temperature=.28,fetchFn=fetch,judgeMode=false,responseSchema=null}){
- const generationConfig={temperature,responseMimeType:'application/json',maxOutputTokens:judgeMode?12000:7000};
+export async function geminiGeneric({apiKey,model,system,prompt,temperature=.28,fetchFn=fetch,judgeMode=false,responseSchema=null,finalJudgeMode=false}){
+ const generationConfig={temperature,responseMimeType:'application/json',maxOutputTokens:finalJudgeMode?16384:judgeMode?12000:7000};
  if(judgeMode){
   // JSON MIME alone is a hint. In judge mode require a schema rather than
   // asking a model to improvise the verdict's structure.
   generationConfig.responseSchema=GEMINI_JUDGE_RESPONSE_SCHEMA;
   if(/^gemini-3(?:\.|-|$)/i.test(String(model||'')))generationConfig.thinkingConfig={thinkingLevel:'low'};
  }
- if(!judgeMode&&responseSchema){generationConfig.responseSchema=responseSchema;if(/^gemini-3(?:\.|-|$)/i.test(String(model||'')))generationConfig.thinkingConfig={thinkingLevel:'low'};}
+ if(!judgeMode&&responseSchema){if(finalJudgeMode)generationConfig.responseJsonSchema=responseSchema;else generationConfig.responseSchema=responseSchema;if(/^gemini-3(?:\.|-|$)/i.test(String(model||'')))generationConfig.thinkingConfig={thinkingLevel:'low'};}
  const payload=JSON.stringify({systemInstruction:{parts:[{text:system}]},contents:[{role:'user',parts:[{text:prompt}]}],generationConfig});
  let response;
  try{response=await jsonRequest(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,{method:'POST',headers:{'x-goog-api-key':apiKey,'Content-Type':'application/json'},body:payload},115000,fetchFn);}
  catch(error){if(/\bHTTP\s+413\b/i.test(String(error?.message||error)))console.warn('[DROP LAB AI 413] provider=gemini requestBytes='+Buffer.byteLength(payload,'utf8'));throw error;}
  const candidate=response.candidates?.[0]||{};
  const finishReason=candidate.finishReason||'UNSPECIFIED';
- const t=candidate.content?.parts?.map(x=>x.text||'').join('')||'';
+ const t=candidate.content?.parts?.filter(x=>!finalJudgeMode||!x.thought).map(x=>x.text||'').join('')||'';
+ if(finalJudgeMode){
+  if(finishReason!=='STOP'){const code=finishReason==='MAX_TOKENS'?'JUDGE_MAX_TOKENS':'JUDGE_INCOMPLETE_RESPONSE';throw Object.assign(Error(code),{code,provider:'gemini'});}
+  let parsed;try{parsed=JSON.parse(t);}catch{console.warn('[DROP LAB final judge response]',JSON.stringify({provider:'gemini',code:'JUDGE_INVALID_JSON',responseChars:t.length}));throw Object.assign(Error('JUDGE_INVALID_JSON'),{code:'JUDGE_INVALID_JSON',provider:'gemini'});}
+  const u=response.usageMetadata||{};console.info('[DROP LAB FINAL V2 USAGE]',JSON.stringify({provider:'gemini',model,inputTokens:u.promptTokenCount??null,outputTokens:u.candidatesTokenCount??null,thinkingTokens:u.thoughtsTokenCount??null}));return parsed;
+ }
  if(judgeMode&&finishReason==='MAX_TOKENS'){
   const error=Error('GEMINI_JUDGE_MAX_TOKENS: independent verdict was truncated before JSON parsing.');
   error.code='JUDGE_MAX_TOKENS';error.provider='gemini';error.finishReason=finishReason;
