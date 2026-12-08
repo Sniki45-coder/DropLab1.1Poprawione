@@ -46,12 +46,13 @@ const mock=http.createServer(async(req,res)=>{
  return send(404,{message:'unexpected fake endpoint'});
 });
 await new Promise(r=>mock.listen(0,'127.0.0.1',r));
-Object.assign(process.env,{DROP_LAB_TEST:'1',DROP_LAB_PLATFORM:'1',DROP_LAB_PUBLIC:'1',DROP_LAB_DIRECT_PDF:'1',DROP_LAB_FINAL_QUALITY:'1',DROP_LAB_JUDGE_PROVIDER:'cerebras',CEREBRAS_API_KEY:'',GEMINI_API_KEY:'',SUPABASE_URL:`http://127.0.0.1:${mock.address().port}`,SUPABASE_SECRET_KEY:'fixture',SUPABASE_PUBLISHABLE_KEY:'fixture'});
+Object.assign(process.env,{DROP_LAB_TEST:'1',DROP_LAB_PLATFORM:'1',DROP_LAB_PUBLIC:'1',DROP_LAB_DIRECT_PDF:'1',DROP_LAB_FINAL_JUDGE_V2:'0',DROP_LAB_FINAL_QUALITY:'1',DROP_LAB_JUDGE_PROVIDER:'cerebras',CEREBRAS_API_KEY:'',GEMINI_API_KEY:'',SUPABASE_URL:`http://127.0.0.1:${mock.address().port}`,SUPABASE_SECRET_KEY:'fixture',SUPABASE_PUBLISHABLE_KEY:'fixture'});
 const realFetch=globalThis.fetch;globalThis.fetch=async (input,opts)=>{if(!String(input).startsWith('http://127.0.0.1:')){external++;throw Error('AI or other external network forbidden in final export test');}return realFetch(input,opts);};
 const {server}=await import('./server.mjs');await new Promise(r=>server.listen(0,'127.0.0.1',r));
 const base=`http://127.0.0.1:${server.address().port}`;
 const post=(query='prepare=1')=>fetch(base+'/api/report/pdf?'+query,{method:'POST',headers:{Authorization:'Bearer fixture','Content-Type':'application/json','x-drop-lab-project-id':PROJECT},body:JSON.stringify({project:{ignored:'client payload'}})});
 try{
+ const config=await fetch(base+'/api/status').then(r=>r.json());assert.equal(config.finalJudgeV2,false,'Stable HTTP fixture must override the deployment feature flag');
  const idle=await post('status=1');assert.equal(idle.status,503);assert.equal(beginCalls,0);
  // Both async and synchronous callers work. The second fixture simulates a lost DB acknowledgement.
  for(const lang of ['en','pl']){

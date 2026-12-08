@@ -1,7 +1,7 @@
 {
   "name": "drop-lab-platform",
   "private": true,
-  "version": "5.26.51-final-judge-v2-pilot",
+  "version": "5.26.52-final-judge-v2-build-fix",
   "type": "module",
   "engines": {
     "node": ">=22"

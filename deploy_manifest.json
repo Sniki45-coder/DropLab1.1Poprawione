@@ -1,6 +1,6 @@
 {
-  "version": "5.26.51",
-  "description": "Opt-in Final Judge 2.0 pilot: independent global scoring, critical-only review, three weakest-stage quality attempts, pre-download preparation; stable v50 default.",
+  "version": "5.26.52",
+  "description": "Build hotfix: stable HTTP fixture explicitly disables Final Judge V2 independently of deployment environment; production runtime unchanged.",
   "requiredFiles": [
     "TESTY_AI_LOOP_GUARD_29.mjs",
     "TESTY_AI_LOOP_HTTP_29.mjs",
@@ -167,7 +167,7 @@
     "TESTY_FINAL_REPAIR_FORMAT_45.mjs": "503b88ece574a11c66c50e82e6b5414ae06fc61ad7faf46a8ca5ba490f55513c",
     "TESTY_FINAL_REPAIR_HTTP_43.mjs": "ea3a256bf4ef180768576a9a2a507624b6aba725f49602a24bee9094298c0808",
     "TESTY_FINAL_S07_PROSE_49.mjs": "19cc9ef681802e05c2e417e695fda143b53126a6c73ac022406bc8082a8235e5",
-    "TESTY_FINAL_STABILITY_50.mjs": "d807df1171da876fb31b436cafd5a327d035c138496eae9889c91b63f526d67c",
+    "TESTY_FINAL_STABILITY_50.mjs": "1222512c5c34f1e43af6938f40bf3cb86bbc9f747c474266f2954d717298c55b",
     "TESTY_FINAL_STAGE_REPAIR_43.mjs": "5715f36b1f6915de25ea73eb0671a82abe9ad5b31a94faf6c7cfc206bc3c8efd",
     "TESTY_FINANCE_CONTRACT_LOCK.mjs": "b71260ce1f35b8c94d3d58faf995d1ec16725162dd2da96c9e6a74a959a3c76d",
     "TESTY_FINANCE_INPUT_40.mjs": "43f0f8c11fbe9bb487a5e0b46e617b8016aaa3f4d0fe6b8ee199fd0fe81cd370",
@@ -248,7 +248,7 @@
     "mistral_judge.mjs": "4d40ee4101f1a9668aeb95e8e7bbdfa68823766c493e007b50404e7ee9c7ea3a",
     "model_ai.mjs": "a9ec436b9df9f9a2598cc186a587351885fa03723dc0818b3f85a5fac2ddbaed",
     "offer_integrity.js": "060ab8dcacb4318ee5aa725f83ac21eb81727d6eb315a20f2571b617c373bd99",
-    "package.json": "4d0f46d35fad3bac6139f24a0cb26df6efd28479769861af725f5f886eba78c4",
+    "package.json": "f19d27b7fae78d288483b4d73bd16cb37a7b14898c52771134502e75fb6aba1b",
     "pdf_toc.mjs": "c233ea888f9c1209226ca329c0dd5868a7448bb811d5b11b5e2ecd2efbea0c04",
     "platform.css": "ac567958a0601392af8471f354f78f47a7d19cf4c919493d76ac1edeedc21cbf",
     "platform_api.mjs": "49a5da13b2a130c701911b5205f0ea415a9e4b0dff97a4ffcc9a0cc9b8e11005",
