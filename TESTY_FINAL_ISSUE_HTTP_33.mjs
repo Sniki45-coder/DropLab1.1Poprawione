@@ -11,6 +11,7 @@ x.deepStages.guide.report.summary="Resolve the calculated funding gap of 350 USD
 const snapshot=snapshotWithProjectMemory({language:'en',businessCountry:x.meta.businessCountry,finalizedAt:x.meta.generatedAt,stageApproved:true,questions:x.idea.questions,answers:x.idea.answers,marketIntelligence:{...x.market,approved:true},businessModel:{...x.model,approved:true},productDevelopment:{...x.product,approved:true},brandDevelopment:{...x.brand,approved:true},marketingStrategy:{...x.marketing,completed:true},financialPlanning:{...x.finance,completed:true},businessLaunch:{...x.launch,completed:true},deepStages:x.deepStages});
 assert.equal(deterministicFinalGate(snapshot).blocked,false);
 const USER='11111111-2222-4333-8444-555555555555',PROJECT='66666666-7777-4888-8999-aaaaaaaaaaaa';
+let reviewedPages=[];
 let revision=7,issued=null,token=null,judgeCalls=0,commits=0,beginCalls=0,finishCalls=0;
 const mock=http.createServer(async(req,res)=>{
  let raw='';for await(const c of req)raw+=c;const b=raw?JSON.parse(raw):{};
@@ -34,7 +35,7 @@ await new Promise(r=>mock.listen(0,'127.0.0.1',r));
 Object.assign(process.env,{DROP_LAB_TEST:'1',DROP_LAB_PLATFORM:'1',DROP_LAB_PUBLIC:'1',DROP_LAB_DIRECT_PDF:'1',DROP_LAB_JUDGE_PROVIDER:'cerebras',DROP_LAB_FINAL_QUALITY:'0',CEREBRAS_API_KEY:'fixture',SUPABASE_URL:`http://127.0.0.1:${mock.address().port}`,SUPABASE_SECRET_KEY:'fixture',SUPABASE_PUBLISHABLE_KEY:'fixture'});
 const realFetch=globalThis.fetch;
 globalThis.fetch=async (input,opts)=>{
- if(String(input).startsWith('https://api.cerebras.ai/')){judgeCalls++;const req=JSON.parse(opts.body);const prompt=JSON.parse(req.messages.at(-1).content);assert.ok(prompt.rendered.pages.length>=12);assert.ok(prompt.rendered.pages.some(p=>p.text.includes('Madison Mended')));return new Response(JSON.stringify({choices:[{finish_reason:'stop',message:{content:JSON.stringify({winner:'A',decision:'accept',critical:false,reason:'Synthetic acceptance for HTTP integration test',corrections:[]})}}]}),{status:200,headers:{'Content-Type':'application/json'}});}
+ if(String(input).startsWith('https://api.cerebras.ai/')){judgeCalls++;const req=JSON.parse(opts.body);const prompt=JSON.parse(req.messages.at(-1).content);assert.ok(prompt.rendered.pages.length>0);reviewedPages.push(...prompt.rendered.pages);return new Response(JSON.stringify({choices:[{finish_reason:'stop',message:{content:JSON.stringify({winner:'A',decision:'accept',critical:false,reason:'Synthetic acceptance for HTTP integration test',corrections:[]})}}]}),{status:200,headers:{'Content-Type':'application/json'}});}
  if(!String(input).startsWith('http://127.0.0.1:'))throw Error('Unexpected external network in test');
  return realFetch(input,opts);
 };
@@ -42,8 +43,8 @@ const {server}=await import('./server.mjs');await new Promise(r=>server.listen(0
 const base=`http://127.0.0.1:${server.address().port}`;
 const post=()=>fetch(base+'/api/report/pdf?prepare=1',{method:'POST',headers:{Authorization:'Bearer fixture','Content-Type':'application/json','x-drop-lab-project-id':PROJECT},body:JSON.stringify({project:{ignored:'client payload'}})});
 try{
- const first=await post();assert.equal(first.status,503,await first.clone().text());assert.equal(commits,1);assert.equal(judgeCalls,1);assert.ok(issued);
+ const first=await post();assert.equal(first.status,503,await first.clone().text());assert.equal(commits,1);assert.ok(judgeCalls>=1);assert.ok(new Set(reviewedPages.map(p=>p.page)).size>=12);assert.ok(reviewedPages.some(p=>p.text.includes('Madison Mended')));const completedCalls=judgeCalls;assert.ok(issued);
  for(let i=0;i<2;i++){const r=await post();assert.equal(r.status,200,await r.clone().text());const d=await r.json();const bytes=Buffer.from(await (await fetch(base+d.downloadUrl)).arrayBuffer());assert.equal(pdfHash(bytes),issued.sha256);assert.deepEqual(bytes,Buffer.from(issued.pdf,'base64'));if(i===0)assert.ok((await readRenderedPDF(bytes)).pages.length>=12);}
- assert.equal(judgeCalls,1);assert.equal(beginCalls,1);assert.equal(commits,1);assert.equal(finishCalls,1);
+ assert.equal(judgeCalls,completedCalls);assert.equal(beginCalls,1);assert.equal(commits,1);assert.equal(finishCalls,1);
  console.log('PASS real PDF -> mocked judge -> mocked atomic commit with lost ACK -> exact same PDF on retry, no second AI request');
 }finally{globalThis.fetch=realFetch;await new Promise(r=>server.close(r));await new Promise(r=>mock.close(r));}

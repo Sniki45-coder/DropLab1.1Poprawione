@@ -3176,9 +3176,22 @@ async function downloadBlueprintPDF(button=$('#bl-final-pdf'),status=$('#bl-fina
  status.textContent=tr('Przygotowywanie PDF na serwerze…','Preparing your PDF on the server…');
  try{
   if(window.DLCloud&&!(await window.DLCloud.flush()))throw Error(tr('Projekt nie został jeszcze zapisany.','Project has not been saved yet.'));
-  const response=await fetch('/api/report/pdf?prepare=1',{
+  let response=await fetch('/api/report/pdf?prepare=1&async=1',{
    method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({project:blueprintReportSource()})
   });
+  if(response.status===202){
+   const started=Date.now();
+   status.textContent=tr('Trwa końcowa kontrola raportu. Możesz ponownie otworzyć projekt bez ponownego generowania etapów.','Final review is running. You can reopen the project without regenerating stages.');
+   let transient=0;
+   while(response.status===202&&Date.now()-started<15*60*1000){
+    const pending=await response.json().catch(()=>({}));
+    await new Promise(resolve=>setTimeout(resolve,Math.max(8,Math.min(30,Number(pending.retryAfterSeconds)||8))*1000));
+    try{response=await fetch('/api/report/pdf?status=1',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({project:{}})});
+     if([502,503,504].includes(response.status)){const detail=await response.clone().json().catch(()=>({}));if(!detail.code&&!detail.failureCode){if(++transient<3)response=new Response('{}',{status:202});}else transient=0;}else transient=0;
+    }catch(e){if(++transient>=3)throw e;response=new Response('{}',{status:202});}
+   }
+   if(response.status===202)throw Error(tr('Audyt nadal trwa. Otwórz projekt ponownie, aby sprawdzić wynik.','Review is still running. Reopen the project to check the result.'));
+  }
   if(!response.ok){
    const detail=await response.json().catch(()=>({}));
    if(projectLanguage()==='en'){

@@ -1,4 +1,4 @@
-import {reconcileConfirmedFinance,reviseFinalFinance} from './final_finance_repair.mjs';
+import {reconcileConfirmedFinance,reviseFinalFinance,FINAL_FINANCE_REPAIR_SYSTEM,FINAL_FINANCE_REPAIR_RESPONSE_SCHEMA} from './final_finance_repair.mjs';
 import {repairGate,acceptedRepair} from './targeted_repair.mjs';
 import {loadFinalPDF,commitFinalPDF} from './immutable_pdf.mjs';
 import {QUALITY_SYSTEM} from './targeted_repair.mjs';
@@ -328,6 +328,14 @@ async function handleRequest(req,res){
          if(paidOwner.project.status!=='finalized')return json(res,409,{error:'Save all eleven stages before final PDF review.'});
          const existing=await loadFinalPDF(platform,paidOwner.user.id,paidOwner.project.id);
          if(existing)return json(res,200,{downloadUrl:rememberPDF(existing),bytes:existing.length,expiresInSeconds:300,finalAudit:'approved'});
+         // Status requests are read-only and never acquire or restart an AI job.
+         if(url.searchParams.get('status')==='1'){
+          const rows=await platform.select('dl_ai_jobs',`select=status,last_http_status,lease_until&project_id=eq.${encodeURIComponent(paidOwner.project.id)}&route=eq.%2Fapi%2Freport%2Ffinal-judge&limit=1`);
+          const state=rows?.[0];
+          if(state?.status==='complete'){const done=await loadFinalPDF(platform,paidOwner.user.id,paidOwner.project.id);if(done)return json(res,200,{downloadUrl:rememberPDF(done),bytes:done.length,expiresInSeconds:300,finalAudit:'approved'});}
+          if(state?.status==='running'&&Date.parse(state.lease_until)>Date.now())return json(res,202,{code:'FINAL_JUDGE_RUNNING',retryAfterSeconds:8});
+          return json(res,state?.status==='diagnostics'?423:state?.last_http_status===409?409:503,{code:'FINAL_JUDGE_NOT_READY',error:'Final review did not complete. Saved work and credit are preserved.'});
+         }
          const snapshot=reconcileConfirmedFinance(savedProjectSnapshot);
          const preflightChanged=snapshot!==savedProjectSnapshot;
          const gate=preflightChanged?repairGate(snapshot):deterministicFinalGate(snapshot);
@@ -336,53 +344,62 @@ async function handleRequest(req,res){
          const canRepairGate=gate.blocked&&key&&deterministicIssues.every(i=>finalIssueStage(i)>=6);
          if(gate.blocked&&!canRepairGate){console.warn('[DROP LAB FINAL DETERMINISTIC BLOCK]',JSON.stringify(gate.issues.filter(i=>i.severity==='blocking').slice(0,20).map(i=>({code:i.code,stage:i.stage}))));return json(res,409,{error:'Final report requires internal correction. Saved work and credit are preserved.',code:'FINAL_DETERMINISTIC_BLOCK',issues:gate.issues.filter(i=>i.severity==='blocking')});}
          const expectedRevision=paidOwner.project.revision;
-         const job=await aiLoopGuard.acquire({userId:paidOwner.user.id,projectId:paidOwner.project.id,route:'/api/report/final-judge',revision:expectedRevision,body:'immutable-v46-funding-comparison'});
+         const job=await aiLoopGuard.acquire({userId:paidOwner.user.id,projectId:paidOwner.project.id,route:'/api/report/final-judge',revision:expectedRevision,body:'immutable-v47-bounded-audit'});
          if(job.state!=='acquired'){
           const issued=await loadFinalPDF(platform,paidOwner.user.id,paidOwner.project.id);
           if(issued)return json(res,200,{downloadUrl:rememberPDF(issued),bytes:issued.length,expiresInSeconds:300,finalAudit:'approved'});
+          if(url.searchParams.get('async')==='1'&&job.state==='busy')return json(res,202,{code:'FINAL_JUDGE_RUNNING',retryAfterSeconds:8});
           return json(res,job.state==='diagnostics'||job.state==='cached'?423:409,{error:'Final review is pending or requires internal diagnostics.',code:'FINAL_JUDGE_PENDING',retryAfterSeconds:job.retryAfterSeconds||0});
          }
          const stop=aiLoopGuard.heartbeat(job.lease);
+         const detached=url.searchParams.get('async')==='1';
+         const reply=(status,payload)=>{if(!res.headersSent)return json(res,status,payload);};
+         if(detached)json(res,202,{code:'FINAL_JUDGE_RUNNING',retryAfterSeconds:8});
          try{
            const issued=await loadFinalPDF(platform,paidOwner.user.id,paidOwner.project.id);
-           if(issued){await aiLoopGuard.finish(job.lease,{status:200,payload:{alreadyIssued:true}});return json(res,200,{downloadUrl:rememberPDF(issued),bytes:issued.length,expiresInSeconds:300,finalAudit:'approved'});}
+           if(issued){await aiLoopGuard.finish(job.lease,{status:200,payload:{alreadyIssued:true}});return reply(200,{downloadUrl:rememberPDF(issued),bytes:issued.length,expiresInSeconds:300,finalAudit:'approved'});}
            const latest=await platform.getProject(paidOwner.user.id,paidOwner.project.id);
            if(latest?.revision!==expectedRevision)throw Error('FINAL_REVISION_CHANGED');
            const pdf=canRepairGate?null:await generateDirectPDF(reportSourceFromSnapshot(snapshot),{imageCacheRoot});
            const packet=pdf?finalAuditPacket(snapshot,gate,await readRenderedPDF(pdf)):null;
            if(packet)console.info('[DROP LAB FINAL AUDIT INPUT]',JSON.stringify({parts:packet.parts.length,bytes:packet.bytes,maxPartBytes:packet.maxPartBytes}));
+           const auditCache=new Map();let totalJudgments=0,totalRepairs=0;
+           const auditOptions={cache:auditCache,onProgress:p=>console.info('[DROP LAB FINAL AUDIT PROGRESS]',JSON.stringify(p))};
            const askJudge=async(packet,system=FINAL_SYSTEM,phase='final-pdf-judge')=>{
-            if(job.lease.lost||!reserveAiCall())throw Error('FINAL_JUDGE_QUOTA_OR_LEASE');
+            if(job.lease.lost||++totalJudgments>36||!reserveAiCall())throw Error('FINAL_JUDGE_QUOTA_OR_LEASE');
             return routeJudge({provider:judgeProvider,cerebrasApiKey,cerebrasModel:cerebrasJudgeModel,mistralApiKey,mistralModel:mistralJudgeModel,system,prompt:packet.prompt,reserveRetry:reserveAiCall,phase,geminiFallback:judgeGeminiFallback,allowFallbackCall:reserveAiCall,geminiCall:()=>geminiGeneric({apiKey:key,model:judgeModel,system,prompt:packet.prompt,temperature:.1,fetchFn:resilientGeminiFetch,judgeMode:true})});
            };
            const produce=async(prompt,system=FINAL_STAGE_REPAIR_SYSTEM)=>{
-            if(job.lease.lost||!reserveAiCall())throw Error('FINAL_REPAIR_QUOTA_OR_LEASE');
-            return geminiGeneric({apiKey:key,model,system,prompt,temperature:.1,fetchFn:resilientGeminiFetch,responseSchema:system===FINAL_STAGE_REPAIR_SYSTEM?FINAL_STAGE_REPAIR_RESPONSE_SCHEMA:null});
+            if(job.lease.lost||++totalRepairs>18||!reserveAiCall())throw Error('FINAL_REPAIR_QUOTA_OR_LEASE');
+            const result=await geminiGeneric({apiKey:key,model,system,prompt,temperature:.1,fetchFn:resilientGeminiFetch,responseSchema:system===FINAL_STAGE_REPAIR_SYSTEM?FINAL_STAGE_REPAIR_RESPONSE_SCHEMA:system===FINAL_FINANCE_REPAIR_SYSTEM?FINAL_FINANCE_REPAIR_RESPONSE_SCHEMA:null});
+            if(system===FINAL_FINANCE_REPAIR_SYSTEM&&!Array.isArray(result?.changes))throw Error('FINAL_FINANCE_REPAIR_SHAPE');
+            return result;
            };
            const review=async(candidate,gate)=>{
             if(job.lease.lost)throw Error('FINAL_REPAIR_LEASE_LOST');
             const pdf=await generateDirectPDF(reportSourceFromSnapshot(candidate),{imageCacheRoot});
             const p=finalAuditPacket(candidate,gate,await readRenderedPDF(pdf));
-            const verdict=await auditFinalPacket(candidate,p,askJudge);
+            const verdict=await auditFinalPacket(candidate,p,askJudge,auditOptions);
             console.info('[DROP LAB FINAL RE-REVIEW]',JSON.stringify({approved:verdict.approved,parts:p.parts.length,bytes:p.bytes,issueCount:verdict.issues.length,issues:verdict.issues.slice(0,20).map(i=>({stage:i.stage,reason:i.reason}))}));
             return {pdf,verdict};
            };
-           const verdict=canRepairGate?{approved:false,decision:'revise',issues:deterministicIssues.map(i=>({...i,stage:finalIssueStage(i),reason:i.message,evidence:i.code}))}:await auditFinalPacket(snapshot,packet,askJudge);
+           const verdict=canRepairGate?{approved:false,decision:'revise',issues:deterministicIssues.map(i=>({...i,stage:finalIssueStage(i),reason:i.message,evidence:i.code}))}:await auditFinalPacket(snapshot,packet,askJudge,auditOptions);
            const onDiagnostic=event=>console.warn('[DROP LAB FINAL REPAIR]',JSON.stringify(event));
            console.info('[DROP LAB FINAL VERDICT]',JSON.stringify({approved:verdict.approved,issueCount:verdict.issues.length,issues:verdict.issues.slice(0,20).map(i=>({stage:i.stage,reason:i.reason}))}));
            let best={approved:verdict.approved,snapshot:verdict.approved&&preflightChanged?acceptedRepair(snapshot,verdict,gate):snapshot,pdf,verdict};
            if(!best.approved&&key)best=await runFinalStageRepair({snapshot,verdict,produce,review,onDiagnostic,financeRepair:reviseFinalFinance});
-           if(best.approved&&key&&process.env.DROP_LAB_FINAL_QUALITY!=='0'){
+           if(best.approved&&key&&process.env.DROP_LAB_FINAL_QUALITY==='1'){
             let qualityPart=0;
             best=await runFinalStageQuality({initial:best,produce,review,onDiagnostic,
              reserve:()=>platform.rpc('dl_reserve_final_quality',{p_user:paidOwner.user.id,p_project:paidOwner.project.id,p_revision:expectedRevision,p_token:job.lease.token}),
              request:async(candidate,rendered)=>{const p=finalAuditPacket(candidate,deterministicFinalGate(candidate),await readRenderedPDF(rendered));return askJudge(p.parts[qualityPart++%p.parts.length],QUALITY_SYSTEM,'final-quality');},
              });
            }
-           if(!best.approved){onDiagnostic({code:'FINAL_JUDGE_BLOCK',issueCount:best.verdict.issues.length,issues:best.verdict.issues.slice(0,20).map(i=>({stage:i.stage,reason:i.reason}))});await aiLoopGuard.finish(job.lease,{status:409,payload:{errorCode:'FINAL_JUDGE_BLOCK:'+best.verdict.issues.map(i=>i.path).sort().join(',')}});return json(res,409,{error:'Final review requires internal correction. Saved work and credit are preserved.',code:'FINAL_JUDGE_BLOCK',issues:best.verdict.issues});}
+           if(!best.approved){onDiagnostic({code:'FINAL_JUDGE_BLOCK',issueCount:best.verdict.issues.length,issues:best.verdict.issues.slice(0,20).map(i=>({stage:i.stage,reason:i.reason}))});await aiLoopGuard.finish(job.lease,{status:409,payload:{errorCode:'FINAL_JUDGE_BLOCK:'+best.verdict.issues.map(i=>i.path).sort().join(',')}});return reply(409,{error:'Final review requires internal correction. Saved work and credit are preserved.',code:'FINAL_JUDGE_BLOCK',issues:best.verdict.issues});}
            if(deterministicFinalGate(best.snapshot).blocked)throw Error('FINAL_GATE_AFTER_REPAIR');
            await commitFinalPDF(platform,{user:paidOwner.user.id,project:paidOwner.project.id,revision:expectedRevision,lease:job.lease,snapshot:best.snapshot,pdf:best.pdf,verdict:best.verdict});
-           return json(res,200,{downloadUrl:rememberPDF(best.pdf),bytes:best.pdf.length,expiresInSeconds:300,finalAudit:'approved'});
+           console.info('[DROP LAB FINAL ISSUED]',JSON.stringify({bytes:best.pdf.length,judgeCalls:totalJudgments,repairCalls:totalRepairs}));
+           return reply(200,{downloadUrl:rememberPDF(best.pdf),bytes:best.pdf.length,expiresInSeconds:300,finalAudit:'approved'});
          }catch(error){await aiLoopGuard.finish(job.lease,{status:503,payload:{errorCode:error.code||error.message}}).catch(()=>{});throw error;}
          finally{stop();}
         }
@@ -400,7 +417,7 @@ async function handleRequest(req,res){
           'Content-Disposition':`attachment; filename="DROP_LAB_Business_Blueprint.pdf"; filename*=UTF-8''${filename}`,
           'X-Content-Type-Options':'nosniff','Cache-Control':'no-store','Referrer-Policy':'no-referrer'});
         return res.end(pdf);
-      }catch(e){const diagnosticId=logStageFailure('pdf-export',e);return json(res,503,{error:paidOwner?(savedProjectSnapshot?.language==='en'?'The PDF is not ready. Your saved project and credit are preserved. Please retry or contact support.':'PDF nie jest jeszcze gotowy. Projekt i opłacony kredyt pozostają zapisane. Ponów pobranie lub skontaktuj się z pomocą.'):'Nie udało się wygenerować pliku PDF: '+String(e.message||e).slice(0,320),failureCode:stageFailureCode(e),diagnosticId,retryAfterSeconds:Number.isFinite(e.retryAfterMs)?Math.ceil(e.retryAfterMs/1000):null});}
+      }catch(e){const diagnosticId=logStageFailure('pdf-export',e);if(res.headersSent)return;return json(res,503,{error:paidOwner?(savedProjectSnapshot?.language==='en'?'The PDF is not ready. Your saved project and credit are preserved. Please retry or contact support.':'PDF nie jest jeszcze gotowy. Projekt i opłacony kredyt pozostają zapisane. Ponów pobranie lub skontaktuj się z pomocą.'):'Nie udało się wygenerować pliku PDF: '+String(e.message||e).slice(0,320),failureCode:stageFailureCode(e),diagnosticId,retryAfterSeconds:Number.isFinite(e.retryAfterMs)?Math.ceil(e.retryAfterMs/1000):null});}
     }
     if(req.method==='POST'&&url.pathname.startsWith('/api/deep/')){
       const stage=url.pathname.slice('/api/deep/'.length);
