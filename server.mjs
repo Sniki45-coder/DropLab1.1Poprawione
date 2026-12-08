@@ -1,6 +1,6 @@
 import {loadFinalPDF,commitFinalPDF} from './immutable_pdf.mjs';
 import {runTargetedRepair,REPAIR_SYSTEM,runQualityRequests,QUALITY_SYSTEM} from './targeted_repair.mjs';
-import {reportSourceFromSnapshot,deterministicFinalGate,readRenderedPDF,finalAuditPacket,FINAL_SYSTEM,normalizeFinalVerdict} from './final_pdf_judge.mjs';
+import {reportSourceFromSnapshot,deterministicFinalGate,readRenderedPDF,finalAuditPacket,FINAL_SYSTEM,auditFinalPacket,resolveAuditCorrection} from './final_pdf_judge.mjs';
 import {normalizeProjectLanguage,localizedSystem} from './project_language.mjs';
 import {makeResilientGeminiFetch} from './gemini_transport.mjs';
 import http from 'node:http';
@@ -329,7 +329,7 @@ async function handleRequest(req,res){
          const gate=deterministicFinalGate(snapshot);
          if(gate.blocked)return json(res,409,{error:'Final report requires internal correction. Saved work and credit are preserved.',code:'FINAL_DETERMINISTIC_BLOCK',issues:gate.issues.filter(i=>i.severity==='blocking')});
          const expectedRevision=paidOwner.project.revision;
-         const job=await aiLoopGuard.acquire({userId:paidOwner.user.id,projectId:paidOwner.project.id,route:'/api/report/final-judge',revision:expectedRevision,body:'immutable-v33'});
+         const job=await aiLoopGuard.acquire({userId:paidOwner.user.id,projectId:paidOwner.project.id,route:'/api/report/final-judge',revision:expectedRevision,body:'immutable-v42-compact-audit'});
          if(job.state!=='acquired'){
           const issued=await loadFinalPDF(platform,paidOwner.user.id,paidOwner.project.id);
           if(issued)return json(res,200,{downloadUrl:rememberPDF(issued),bytes:issued.length,expiresInSeconds:300,finalAudit:'approved'});
@@ -343,6 +343,7 @@ async function handleRequest(req,res){
            if(latest?.revision!==expectedRevision)throw Error('FINAL_REVISION_CHANGED');
            const pdf=await generateDirectPDF(reportSourceFromSnapshot(snapshot),{imageCacheRoot});
            const packet=finalAuditPacket(snapshot,gate,await readRenderedPDF(pdf));
+           console.info('[DROP LAB FINAL AUDIT INPUT]',JSON.stringify({parts:packet.parts.length,bytes:packet.bytes,maxPartBytes:packet.maxPartBytes}));
            const askJudge=async(packet,system=FINAL_SYSTEM,phase='final-pdf-judge')=>{
             if(job.lease.lost||!reserveAiCall())throw Error('FINAL_JUDGE_QUOTA_OR_LEASE');
             return routeJudge({provider:judgeProvider,cerebrasApiKey,cerebrasModel:cerebrasJudgeModel,mistralApiKey,mistralModel:mistralJudgeModel,system,prompt:packet.prompt,reserveRetry:reserveAiCall,phase,geminiFallback:judgeGeminiFallback,allowFallbackCall:reserveAiCall,geminiCall:()=>geminiGeneric({apiKey:key,model:judgeModel,system,prompt:packet.prompt,temperature:.1,fetchFn:resilientGeminiFetch,judgeMode:true})});
@@ -355,15 +356,16 @@ async function handleRequest(req,res){
             if(job.lease.lost)throw Error('FINAL_REPAIR_LEASE_LOST');
             const pdf=await generateDirectPDF(reportSourceFromSnapshot(candidate),{imageCacheRoot});
             const p=finalAuditPacket(candidate,gate,await readRenderedPDF(pdf));
-            return {pdf,verdict:normalizeFinalVerdict(await askJudge(p),p.hash)};
+            return {pdf,verdict:await auditFinalPacket(candidate,p,askJudge)};
            };
-           const verdict=normalizeFinalVerdict(await askJudge(packet),packet.hash);
+           const verdict=await auditFinalPacket(snapshot,packet,askJudge);
            let best={approved:verdict.approved,snapshot,pdf,verdict};
            if(!best.approved&&key)best=await runTargetedRepair({snapshot,verdict,produce,review});
            if(best.approved&&key&&process.env.DROP_LAB_FINAL_QUALITY!=='0'){
+            let qualityPart=0;
             best=await runQualityRequests({initial:best,produce,review,
              reserve:()=>platform.rpc('dl_reserve_final_quality',{p_user:paidOwner.user.id,p_project:paidOwner.project.id,p_revision:expectedRevision,p_token:job.lease.token}),
-             request:async(candidate,rendered)=>{const p=finalAuditPacket(candidate,deterministicFinalGate(candidate),await readRenderedPDF(rendered));return askJudge(p,QUALITY_SYSTEM,'final-quality');},
+             request:async(candidate,rendered)=>{const p=finalAuditPacket(candidate,deterministicFinalGate(candidate),await readRenderedPDF(rendered));const raw=await askJudge(p.parts[qualityPart++%p.parts.length],QUALITY_SYSTEM,'final-quality');return {...raw,corrections:Array.isArray(raw?.corrections)?raw.corrections.map(c=>c&&typeof c.path==='string'&&typeof c.evidence==='string'?resolveAuditCorrection(candidate,c):c):raw?.corrections};},
              onError:error=>console.warn('[DROP LAB final quality] optional request stopped code='+String(error.code||error.name||'ERROR').slice(0,60))});
            }
            if(!best.approved){await aiLoopGuard.finish(job.lease,{status:409,payload:{errorCode:'FINAL_JUDGE_BLOCK:'+best.verdict.issues.map(i=>i.path).sort().join(',')}});return json(res,409,{error:'Final review requires internal correction. Saved work and credit are preserved.',code:'FINAL_JUDGE_BLOCK',issues:best.verdict.issues});}
@@ -387,7 +389,7 @@ async function handleRequest(req,res){
           'Content-Disposition':`attachment; filename="DROP_LAB_Business_Blueprint.pdf"; filename*=UTF-8''${filename}`,
           'X-Content-Type-Options':'nosniff','Cache-Control':'no-store','Referrer-Policy':'no-referrer'});
         return res.end(pdf);
-      }catch(e){const diagnosticId=logStageFailure('pdf-export',e);return json(res,503,{error:paidOwner?(savedProjectSnapshot?.language==='en'?'The PDF is not ready. Your saved project and credit are preserved. Please retry or contact support.':'PDF nie jest jeszcze gotowy. Projekt i opłacony kredyt pozostają zapisane. Ponów pobranie lub skontaktuj się z pomocą.'):'Nie udało się wygenerować pliku PDF: '+String(e.message||e).slice(0,320),diagnosticId});}
+      }catch(e){const diagnosticId=logStageFailure('pdf-export',e);return json(res,503,{error:paidOwner?(savedProjectSnapshot?.language==='en'?'The PDF is not ready. Your saved project and credit are preserved. Please retry or contact support.':'PDF nie jest jeszcze gotowy. Projekt i opłacony kredyt pozostają zapisane. Ponów pobranie lub skontaktuj się z pomocą.'):'Nie udało się wygenerować pliku PDF: '+String(e.message||e).slice(0,320),failureCode:stageFailureCode(e),diagnosticId,retryAfterSeconds:Number.isFinite(e.retryAfterMs)?Math.ceil(e.retryAfterMs/1000):null});}
     }
     if(req.method==='POST'&&url.pathname.startsWith('/api/deep/')){
       const stage=url.pathname.slice('/api/deep/'.length);

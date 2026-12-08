@@ -133,7 +133,7 @@ export function provenanceContext(snapshot,currentStage){
  const relevant=index.records.filter(r=>r.kind==='client_confirmed'||(r.stage<target&&related.has(r.stage)));
  return {version:1,stage:target===12?null:target,confirmedFactPaths:relevant.filter(r=>r.kind==='client_confirmed').slice(0,26).map(r=>r.sourcePath),
   upstreamPaths:relevant.filter(r=>r.kind!=='client_confirmed').slice(0,18).map(r=>({stage:r.stage,path:r.sourcePath,kind:r.kind})),
-  stagePaths:PROVENANCE_STAGES.map(s=>({stage:s.number,path:s.path})),
+  stagePaths:PROVENANCE_STAGES.filter(s=>s.number===target||related.has(s.number)).map(s=>({stage:s.number,path:s.path})),
   rule:'Source paths identify where to verify a claim; they do not prove that the claim is true. User-confirmed answers override generated assumptions. Never invent or overwrite user facts.'};
 }
 

@@ -3182,7 +3182,7 @@ async function downloadBlueprintPDF(button=$('#bl-final-pdf'),status=$('#bl-fina
   if(!response.ok){
    const detail=await response.json().catch(()=>({}));
    if(projectLanguage()==='en'){
-    console.warn('DROP LAB PDF server response:',String(detail.error||'').slice(0,350));
+    console.warn('DROP LAB PDF server response:',JSON.stringify({http:response.status,code:detail.failureCode||detail.code||null,diagnosticId:detail.diagnosticId||null,retryAfterSeconds:detail.retryAfterSeconds??null,error:String(detail.error||'').slice(0,350)}));
     throw Error(`The server could not prepare the PDF (HTTP ${response.status}).`);
    }
    throw Error(detail.error||`Błąd eksportu HTTP ${response.status}`);
@@ -3357,7 +3357,7 @@ function deepContext(){const f=getFinance().plan||{},base=f.base||{},out=f.scena
 function autoJudgeLabel(i){
  const review=i===0?getMarketing().review:i===1?getFinance().review:i===2?getLaunch().review:getDeepStages()[deepKind[i-3]]?.review;
  if(!review)return tr('Ukończono','Completed');
- if(review.judgeVerified){const who=review.judgeProvider==='mistral'?'Mistral':review.judgeProvider==='groq'?'Groq (legacy)':review.judgeProvider==='gemini-fallback'?tr('Gemini (awaryjnie)','Gemini (fallback)'):'Gemini';return tr('Ukończono · Sędzia: ','Completed · Judge: ')+who;}
+ if(review.judgeVerified){const who=review.judgeProvider==='cerebras'?'Cerebras':review.judgeProvider==='mistral'?'Mistral':review.judgeProvider==='groq'?'Groq (legacy)':review.judgeProvider==='gemini-fallback'?tr('Gemini (awaryjnie)','Gemini (fallback)'):'Gemini';return tr('Ukończono · Sędzia: ','Completed · Judge: ')+who;}
  return tr('Ukończono · bez niezależnej oceny','Completed · without independent review');
 }
 function drawAutopilot(){const completed=autoCount();$('#dl-auto-count').textContent=completed+' / 6';$('#dl-auto-progress-fill').style.width=(completed/6*100)+'%';

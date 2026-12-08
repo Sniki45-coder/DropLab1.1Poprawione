@@ -76,7 +76,7 @@ export async function queryCerebrasJudge({apiKey,model=DEFAULT_CEREBRAS_JUDGE_MO
  if(state.open){const e=Error('Cerebras Judge circuit open; provider temporarily unavailable.');e.code='JUDGE_CIRCUIT_OPEN';e.provider='cerebras';e.retryAfterMs=state.openUntil-now();e.message+=` (${state.reason}; retry in ${Math.ceil(e.retryAfterMs/1000)}s)`;throw e;}
  const payload=JSON.stringify({
   model,messages:[{role:'system',content:String(system||'')},{role:'user',content:String(prompt||'')}],
-  temperature:0.2,max_completion_tokens:phase.startsWith('final-')?8192:4096,
+  temperature:0.2,max_completion_tokens:phase==='final-quality'?2048:4096,
   reasoning_effort:'medium',
   response_format:{type:'json_schema',json_schema:{name:'drop_lab_judge',strict:true,schema:cerebrasVerdictSchema}}
  });
@@ -92,16 +92,17 @@ export async function queryCerebrasJudge({apiKey,model=DEFAULT_CEREBRAS_JUDGE_MO
    if(!response.ok){
     const e=safeError(response.status);
     if(response.status===429){
-     const plan=rateRetryDecision({response,body:raw,attempt:i,maxRetries:rateRetryCount,maxWaitMs:rateMaxWaitMs});
+     const plan=rateRetryDecision({response,body:raw,attempt:i,maxRetries:rateRetryCount,maxWaitMs:rateMaxWaitMs,baseMs:phase.startsWith('final-')?20000:1600});
      logRateEvent({provider:'cerebras',phase,model,attempt:i,kind:plan.kind,retryAfterMs:plan.retryAfterMs,retry:plan.retry});
      e.rateLimitKind=plan.kind;e.retryAfterMs=plan.retryAfterMs;
      // Permanent daily quota and long cool-down are not retryable inside a job.
-     if(plan.kind==='hard-quota'||plan.kind==='long-cooldown')recordFailure(model,'hard-quota',now());
+     if(plan.kind==='hard-quota')recordFailure(model,'hard-quota',now());
+     else if(plan.kind==='long-cooldown'){const entry=currentCircuit(model,now());entry.openUntil=now()+(plan.retryAfterMs||60000);entry.kind='rate-cooldown';circuits.set(circuitKey(model),entry);}
      if(plan.retry&&reserveRetry()){
       clearTimeout(timer);await delay(plan.delayMs);continue;
      }
      if(!['hard-quota','long-cooldown'].includes(plan.kind))recordFailure(model,'rate-limited',now());
-    }else if(response.status===400||response.status===404||response.status===422){recordFailure(model,'invalid-request',now());}
+    }else if(response.status===400||response.status===404||response.status===413||response.status===422){/* request-specific, never open global provider circuit */}
     else if(response.status===401||response.status===402||response.status===403){recordFailure(model,'auth-or-billing',now());}
     else if(response.status>=500){
      if(i<rateRetryCount&&reserveRetry()){

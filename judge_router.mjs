@@ -15,7 +15,7 @@ export async function routeJudge({provider='cerebras',cerebrasApiKey='',cerebras
  }
  if(!['mistral','cerebras'].includes(provider))throw Error('Unsupported independent judge provider: '+String(provider).slice(0,40));
  const selectedModel=provider==='cerebras'?cerebrasModel:mistralModel;
- try{return await (provider==='cerebras'?queryCerebrasJudge:queryMistralJudge)({apiKey:provider==='cerebras'?cerebrasApiKey:mistralApiKey,model:selectedModel,system,prompt,fetchFn,reserveRetry,phase});}
+ try{return await (provider==='cerebras'?queryCerebrasJudge:queryMistralJudge)({apiKey:provider==='cerebras'?cerebrasApiKey:mistralApiKey,model:selectedModel,system,prompt,fetchFn,reserveRetry,phase,...(provider==='cerebras'&&phase.startsWith('final-')?{rateMaxWaitMs:60000,rateRetryCount:1}:{})});}
  catch(error){
   const reason=String(error?.code||error?.status||error?.name||'provider-error').slice(0,60);
   onFallback({provider,model:selectedModel,reason,error});
