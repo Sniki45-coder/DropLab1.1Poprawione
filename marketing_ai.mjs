@@ -4,6 +4,31 @@ import {marketingReadiness} from './marketing_prejudge.mjs';
 const clamp=(v,n=1000)=>String(v??'').replace(/[\u0000-\u001f]/g,' ').trim().slice(0,n);
 function required(s,where,min=4,max=1200){const value=typeof s==='string'?clamp(s,max):'';if(value.length<min)throw Error('Niewystarczająca treść: '+where);return value;}
 function list(raw,min,max,name,transform){if(!Array.isArray(raw)||raw.length<min||raw.length>max)throw Error('Nieprawidłowa lista: '+name);return raw.map((v,i)=>transform(v,`${name}[${i}]`));}
+/** Place preparation before publication, preserving all slots and chosen order.
+ * Delays beyond the nominal day are conditional on real completion. */
+export function synchronizeMarketingCalendar(plan,en=false){
+ const slots=Array.isArray(plan?.slots)?plan.slots:[];
+ if(!slots.length)return plan;
+ const channels=(plan.channels||[]).map(x=>x?.name).filter(Boolean);
+ const explicitSetup=channels.length?[en?`Set up and verify the planned channels (${channels.join(', ')}), including publishing access and any required permissions.`:`Utwórz i sprawdź planowane kanały (${channels.join(', ')}), dostęp do publikacji i wymagane zgody.`]:[];
+ const tasks=[...new Set([...explicitSetup,...(Array.isArray(plan.setup)?plan.setup:[]).filter(x=>typeof x==='string'&&x.trim())])];
+ const setupGate=en?'Publish only after this channel is set up and any required permission is granted; postpone if not ready.':'Publikuj dopiero po utworzeniu kanału i uzyskaniu wymaganych zgód; w razie braku gotowości przesuń publikację.';
+ const days=Math.max(30,tasks.length+slots.length),ordered=slots.map((slot,i)=>({slot,i})).sort((a,b)=>Number(a.slot.day)-Number(b.slot.day)||a.i-b.i);
+ let previous=tasks.length;
+ const updated=slots.map(x=>({...x}));
+ for(const [j,{slot,i}] of ordered.entries()){
+  const day=Math.max(previous+1,Math.min(days-(ordered.length-j-1),Number(slot.day)||previous+1));previous=day;
+  const gate=String(slot.publicationGate||'');updated[i]={...slot,day,publicationGate:gate.includes(setupGate)?gate:[gate,setupGate].filter(Boolean).join(' ')};
+ }
+ const previousRows=Array.isArray(plan.calendar)?plan.calendar:[];
+ const calendar=[];const byDay=new Map(updated.map((x,i)=>[x.day,i]));
+ for(let day=1;day<=days;day++){
+  if(day<=tasks.length){calendar.push({day,kind:'preparation',title:tasks[day-1],detail:en?'Complete and verify before publishing.':'Wykonaj i sprawdź przed publikacją.',slotIndex:null});continue;}
+  if(byDay.has(day)){const i=byDay.get(day),slot=updated[i],old=previousRows.find(r=>r.kind==='publication'&&r.slotIndex===i)||{};calendar.push({...old,day,kind:'publication',title:slot.topic||slot.headline||old.title,detail:[slot.timingReason,slot.visual].filter(Boolean).join('\n'),time:slot.time,channel:slot.channel,slotIndex:i,publicationGate:slot.publicationGate});continue;}
+  calendar.push({day,kind:'rest',title:en?'No new post':'Bez nowej publikacji',detail:en?'Monitor responses if useful.':'Opcjonalnie monitoruj reakcje.',slotIndex:null});
+ }
+ return {...plan,slots:updated,calendar};
+}
 export function marketingContext(input){
  const answers=input?.project?.answers, product=input?.product,brand=input?.brand;
  if(!answers||!Object.keys(answers).length)throw Error('Brakuje odpowiedzi z etapu 01.');
@@ -71,7 +96,7 @@ export function normalizeMarketingOutput(raw,context){
    else calendar.push({day,kind:'rest',title:english?'No new post':'Bez nowej publikacji',detail:english?'No additional task is scheduled. You may leave this day free of marketing work; monitoring responses is optional.':'Nie zaplanowano dodatkowego zadania. Ten dzień może pozostać wolny od działań marketingowych; monitorowanie reakcji jest opcjonalne.',slotIndex:null});
   }
  }
- return {version:3,scheduleReason,createdAt:new Date().toISOString(),mode:'gemini',industry:clamp(context.answers.find(a=>a.question.toLowerCase().includes('branż'))?.answer,100),name:context.brand.name,offer:context.product.name,audience:clamp(context.market.audience||context.answers.find(a=>a.question.toLowerCase().includes('odbiorc'))?.answer||(english?'To be determined':'Do ustalenia'),240),marketRegion:context.market.region||(english?'To be determined':'Do ustalenia'),channels,slots,calendar,setup,assumptions,campaigns,budget,acquisition:required(raw.acquisition,'acquisition',75,1500)};
+ return synchronizeMarketingCalendar({version:3,scheduleReason,createdAt:new Date().toISOString(),mode:'gemini',industry:clamp(context.answers.find(a=>a.question.toLowerCase().includes('branż'))?.answer,100),name:context.brand.name,offer:context.product.name,audience:clamp(context.market.audience||context.answers.find(a=>a.question.toLowerCase().includes('odbiorc'))?.answer||(english?'To be determined':'Do ustalenia'),240),marketRegion:context.market.region||(english?'To be determined':'Do ustalenia'),channels,slots,calendar,setup,assumptions,campaigns,budget,acquisition:required(raw.acquisition,'acquisition',75,1500)},english);
 }
 /** Preserve a usable marketing candidate even when its captions are a little
  * shorter than the schema permits. This is a deterministic EDIT of existing

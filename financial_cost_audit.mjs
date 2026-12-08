@@ -52,3 +52,20 @@ export function auditFinanceCosts(base){
  }
  return issues;
 }
+
+/** Cross-stage cost coverage. Advisory only: never invent a charge or alter a
+ * confirmed amount solely because a text recommendation mentions an activity. */
+export function additionalCostChecks(project,en=false){
+ const plan=project?.financialPlanning?.plan||project?.finance?.plan||{},base=plan.base||{};
+ const context=norm(JSON.stringify({answers:project?.answers||project?.idea?.answers,model:project?.businessModel||project?.model,marketing:project?.marketingStrategy?.plan||project?.marketing?.plan,launch:project?.businessLaunch?.plan||project?.launch?.plan,guide:project?.deepStages?.guide?.report}));
+ const costs=norm(JSON.stringify({startup:base.startup,fixed:base.fixed,streams:base.streams,unitCostBreakdown:base.unitCostBreakdown}));
+ const out=[];
+ const travel=/\b(?:travel|mileage|fuel|parking|transport|handover|pick.up|drop.off|dojazd\w*|paliw\w*|odbior\w*|przekazani\w*)\b/;
+ const travelCost=/\b(?:travel|mileage|fuel|parking|transport|dojazd\w*|paliw\w*)\b/;
+ const referral=/\b(?:referral|refer.a.friend|polecen\w*|program rekomendacji)\b/;
+ const hosting=/\b(?:hosting|web.host|hosted website|serwer\w*|domena|domain renewal)\b/;
+ if(travel.test(context)&&!travelCost.test(costs))out.push(en?'Travel/handovers: estimate necessary journeys × distance or fare, parking and frequency. No separately identified travel cost was found. Check existing cost lines before adding it; recalculate scenarios before spending.':'Dojazdy i przekazania: oszacuj liczbę przejazdów × dystans lub cenę biletu, parking i częstotliwość. Brak odrębnej pozycji dojazdów; sprawdź istniejące koszty, aby ich nie zdublować, i przelicz scenariusze przed wydatkiem.');
+ if(referral.test(context)&&!referral.test(costs))out.push(en?'Referral programme: if rewards or discounts are offered, estimate reward per successful referral × expected redemptions (or reduce revenue for discounts). Do not promise rewards until costed; unpaid recommendations do not require a reward budget.':'Polecenia: jeśli przewidujesz nagrody lub rabaty, oszacuj nagrodę × liczbę wykorzystanych poleceń (lub zmniejsz przychód o rabat). Nie obiecuj nagród przed wyceną; bezpłatne rekomendacje nie wymagają budżetu nagród.');
+ if(hosting.test(costs)||hosting.test(context))out.push(en?'Hosting: confirm whether an actual paid website, domain or hosted system is required. If the approved channels work without it, treat hosting as optional and recalculate before removing any budgeted cost.':'Hosting: potwierdź, czy potrzebna jest płatna strona, domena lub system. Jeśli zatwierdzone kanały działają bez niego, potraktuj hosting jako opcjonalny i przelicz prognozę przed usunięciem zaplanowanej pozycji.');
+ return out;
+}

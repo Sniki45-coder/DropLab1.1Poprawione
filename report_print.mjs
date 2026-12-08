@@ -1,3 +1,5 @@
+import {additionalCostChecks} from './financial_cost_audit.mjs';
+import {filterRelevantResearchSources,filterMarketClaimReferences} from './research_relevance.mjs';
 import {declaredResourceStatements,launchReadinessChecklist} from './resource_readiness.mjs';
 import './financial_contract.js';
 import {costLedger,financeTotalsLabels,newSpendingLimit} from './final_funding_facts.mjs';
@@ -212,12 +214,12 @@ function makeSections(p){
   genericPair(block('Istota pomysłu',text(idea.answers?.idea_description?.value)),block('Zakres działalności',field('Branża',idea.answers?.idea_industry?.value)+field('Forma',reportClosedAnswer('idea_business_type',idea.answers?.idea_business_type?.value))+field('Rynek',idea.answers?.target_market?.value)+field('Kraj działalności (jeśli wskazano)',d.businessCountry||d.meta?.businessCountry||'')))+
   block('Odpowiedzi z wywiadu',answerRows.length?table(['Nr','Pytanie','Odpowiedź','Status'],answerRows):text('Brak zapisanych odpowiedzi.'),'longtable'));
  const r=marketReport;
- const sources=Array.isArray(market.analysis?.sources)?market.analysis.sources:[];
+ const sources=filterRelevantResearchSources(Array.isArray(market.analysis?.sources)?market.analysis.sources:[],{answers:Object.entries(idea.answers||{}).map(([id,row])=>({id,value:row?.value??row}))});
  const sourceRows=sources.filter((s,i,a)=>a.findIndex(z=>String(z?.url?.uri||z?.url||z?.uri||'')===String(s?.url?.uri||s?.url||s?.uri||''))===i).slice(0,20).map((s,i)=>[i+1,s.title||s.name||'Źródło',(typeof s.url==='string'?s.url:s.url?.uri)||s.uri||'Brak adresu']);
 
- const sourceLinks=Array.isArray(market.analysis?.claimReferences)?market.analysis.claimReferences:[];
+ const sourceLinks=filterMarketClaimReferences(market.analysis?.claimReferences,sources);
  const sourceClaims=sourceLinks.filter((x,i,a)=>a.findIndex(z=>String(z?.claim||'')===String(x?.claim||'')&&String(z?.sourceUrl||'')===String(x?.sourceUrl||''))===i).slice(0,12).map(x=>[x.section||'Rynek',x.claim||'Twierdzenie wymagające weryfikacji',x.sourceTitle||'Nieokreślono',x.sourceUrl||'Brak adresu']);
- const trustWarnings=auditReliability(d).filter(x=>x.severity==='warning').slice(0,12);
+ const trustWarnings=auditReliability({...d,market:{...market,analysis:{...market.analysis,sources,claimReferences:sourceLinks}}}).filter(x=>x.severity==='warning').slice(0,12);
  // Built-in audit messages must use the chosen report language; do not translate user answers.
  const auditEN={
  B001_assets_not_confirmed:'Available resources have not been confirmed. Do not deduct unverified equipment from startup costs.',
@@ -249,7 +251,7 @@ function makeSections(p){
   block('Szanse i kierunki',text(r.opportunity?.summary)+bullets(r.opportunity?.directions))+
   block('Analiza SWOT',`<div class="quad">${['strengths','weaknesses','opportunities','threats'].map((k,i)=>block(['Mocne strony','Słabe strony','Szanse','Zagrożenia'][i],bullets(r.swot?.[k]))).join('')}</div>`));
  const c3=chapter(3,'BUSINESS MODEL','Wybrany sposób zarabiania, organizacji i dostarczenia wartości.',
-  block('Wybrana koncepcja',field('Wariant',label(model.selected,{minimal:'Minimalny',standard:'Standardowy',ambitious:'Ambitny'}))+field('Dostępny budżet',model.budget)+field('Zasoby',model.assets)+field('Zespół',!model.team||String(model.team).toLowerCase()==='unknown'?'Do ustalenia':reportClosedAnswer('team_plan',model.team)))+
+  block('Wybrana koncepcja',field('Wariant',label(model.selected,{minimal:'Minimalny',standard:'Standardowy',ambitious:'Ambitny'}))+field('Dostępny budżet',model.budget)+field('Zasoby',model.assets)+field('Zespół',idea.answers?.team_plan?.value&&idea.answers.team_plan.informationStatus!=='unknown'?reportClosedAnswer('team_plan',idea.answers.team_plan.value):(/\b(?:by myself|solo|sole operator|single.person business|samodzielnie|jednoosobow\p{L}*)\b/iu.test(String(idea.answers?.idea_description?.value||''))?(currentReportLocale.startsWith('en')?'Solo founder':'Samodzielnie'):(!model.team||String(model.team).toLowerCase()==='unknown'?'Do ustalenia':reportClosedAnswer('team_plan',model.team)))))+
   `<div class="twocol">${Object.entries(modelMap).map(([k,n])=>block(n,text(model.sections?.[k]))).join('')}</div>`+
   (model.aiAssumptions?.length?block('Założenia modelu',bullets(model.aiAssumptions)):''));
  const pfields=['name','description','variants','pricing','delivery','resources'].map((k,i)=>block(['Nazwa oferty','Opis','Warianty i zakres','Sposób ustalania cen','Realizacja','Zasoby i materiały'][i],text(prod[k]))).join('');
@@ -326,17 +328,19 @@ function makeSections(p){
    const inv=base.inventory;const stockNote=inv&&Number(inv.initialStockCost)>0?`<p class="fineprint">${esc(english?'Initial inventory paid at startup: ':'Zapas opłacony na początku: ')}${esc(money(inv.initialStockCost))}${Number(inv.initialUnits)>0?' · '+esc(fmt(inv.initialUnits))+' '+(english?'units':'szt.')+' · '+esc(money(inv.initialStockCost/inv.initialUnits))+' '+(english?'per stocked unit':'za sztukę zapasu'):''}. ${esc(english?'Inventory paid at startup is not paid again as a cash expense when sold; replenishment is modelled separately.':'Zapas opłacony na starcie nie jest ponownie opłacany gotówką przy sprzedaży; uzupełnianie zapasów jest liczone osobno.')}</p>`:'';
    return (blocks?block(english?'Variable cost breakdown':'Rozbicie kosztu zmiennego',blocks):'')+stockNote+explanations;
   })()+
-  block('Parametry obliczeń',genericPair(field('Jednostka sprzedaży',base.unit)+field('Cena średnia / jednostka',money(base.price))+field('Koszt zmienny / jednostka',money(base.unitCost)),field('Sprzedaż w miesiącu 1',fmt(base.initialUnits))+field('Założony miesięczny wzrost',notEmpty(base.growth)?(Number(base.growth)*100).toFixed(1)+'%':'—')+field('Wyjaśnienie',fp.rationale)))+
+  block('Parametry obliczeń',genericPair(field('Jednostka sprzedaży',base.unit)+field('Cena średnia / jednostka',money(base.price))+field('Koszt zmienny / jednostka',money(base.unitCost)),field(currentReportLocale.startsWith('en')?'Initial monthly demand assumption (before launch constraints)':'Początkowe założenie miesięcznego popytu (przed ograniczeniami startu)',fmt(base.initialUnits))+field(currentReportLocale.startsWith('en')?'Forecast sales in month 1 — base case':'Prognozowana sprzedaż w miesiącu 1 — scenariusz realistyczny',fmt(scenarios.realistic?.monthly?.[0]?.units))+field('Założony miesięczny wzrost',notEmpty(base.growth)?(Number(base.growth)*100).toFixed(1)+'%':'—')+field('Wyjaśnienie',fp.rationale)))+
   `<p class="fineprint">${esc(currentReportLocale.startsWith('en')?'One-time startup expenses total: ':'Łączne jednorazowe koszty uruchomienia: ')}${esc(money(scenarios.realistic?.start))}. ${esc(currentReportLocale.startsWith('en')?'Monthly fixed overhead (separate): ':'Koszty stałe miesięczne (osobno): ')}${esc(money(scenarios.realistic?.fixed))}.</p>`+
   block('Koszty uruchomienia',table(['Pozycja','Kwota'],costRows(ledger.oneTimeStartup,labels.start)))+
   block('Stałe koszty miesięczne',table(['Pozycja','Kwota'],costRows(ledger.monthlyFixed,labels.fixed)))+
   (()=>{const limit=newSpendingLimit(fp);if(limit===null)return '';const en=currentReportLocale.startsWith('en');return `<p class="fineprint">${esc(en?`Maximum additional spending after planned startup: ${exactMoney(limit)}. Upper bound before other obligations; verify actual available cash before committing to any new expenditure.`:`Maksymalny dodatkowy wydatek po planowanych kosztach startowych: ${exactMoney(limit)}. Górna granica przed innymi zobowiązaniami; sprawdź rzeczywiste dostępne saldo przed nowym wydatkiem.`)}</p>`;})()+
+  (()=>{const checks=additionalCostChecks(d,currentReportLocale.startsWith('en'));return checks.length?block(currentReportLocale.startsWith('en')?'Additional costs to validate before committing funds':'Dodatkowe koszty do sprawdzenia przed wydatkiem',bullets(checks)):'';})()+
   scenarioVisual(scenarios)+
   breakevenVisual(base)+
   block('Porównanie scenariuszy',table(['Scenariusz','Przychód / rok','Wynik operacyjny','Min. kapitał*',(currentReportLocale.startsWith('en')?'Cumulative net cash flow*':'Skumul. przepływ netto*')],finRows,'numeric'))+
   (scenarios.realistic?.monthly?block('Wykres scenariusza bazowego',financeChart(scenarios.realistic.monthly)):'')+
   monthly+
   (()=>{const budget=budgetForSnapshot(d);if(!budget)return '';const reserve=Math.max(0,Number(base.cashReserve)||0,Number(base.cashReserveFloor)||0),spendable=budget.amount-reserve,en=currentReportLocale.startsWith('en');return `<p class="fineprint">${esc(en?'Cumulative net cash flow starts at minus one-time startup expenses, not at the bank balance. Spendable closing cash = total budget minus protected reserve plus cumulative net cash flow. Do not subtract startup twice. Protected reserve is not spent.':'Skumulowany przepływ netto zaczyna się od ujemnych kosztów startowych, nie od salda rachunku. Dostępne saldo = cały budżet minus chroniona rezerwa plus skumulowany przepływ netto. Nie odejmuj kosztów startowych dwukrotnie. Rezerwa nie jest wydawana.')}</p>`+table([en?'Scenario':'Scenariusz',en?'Spendable cash after month 1':'Dostępne saldo po mies. 1',en?'Minimum spendable cash':'Minimalne dostępne saldo'],Object.entries(scenarioMap).map(([k,name])=>[name,money(Number.isFinite(scenarios[k]?.monthly?.[0]?.cumulative)?spendable+scenarios[k].monthly[0].cumulative:null),money(Number.isFinite(scenarios[k]?.minimumCapital)?spendable-scenarios[k].minimumCapital:null)]),'numeric');})()+
+  (Number.isInteger(base.firstSaleWeek)&&base.firstSaleWeek>0?block(currentReportLocale.startsWith('en')?'First sale — forecast':'Pierwsza sprzedaż — prognoza',text(currentReportLocale.startsWith('en')?`Forecast first sale: week ${base.firstSaleWeek}; not a confirmed booking. Defer sales until readiness requirements are fulfilled.`:`Prognozowana pierwsza sprzedaż: tydzień ${base.firstSaleWeek}; nie jest to potwierdzone zamówienie. Przesuń sprzedaż, jeżeli warunki gotowości nie zostały spełnione.`)):'')+
   (base.monthsBeforeFirstSale>0?block('Wydatki przed pierwszą sprzedażą',text((currentReportLocale.startsWith('en')?'Estimated months before the first sale: ':'Szacunkowa liczba miesięcy przed pierwszą sprzedażą: ')+base.monthsBeforeFirstSale+'. '+(currentReportLocale.startsWith('en')?'Fixed operating costs accrue from the first month.':'Koszty stałe są naliczane już od pierwszego miesiąca.'))):'')+
   genericPair(block('Założenia i ograniczenia',bullets(fp.assumptions)+field('Zasoby',base.assetAdvice)),block('Do weryfikacji przed inwestycją',bullets(fp.checks)))+
   `<p class="fineprint">* Uproszczony przepływ gotówki bez podatków, terminów płatności i finansowania. Zapas opłacony na starcie nie jest ponownie opłacany w miesiącu sprzedaży, jeśli model ma potwierdzony podział magazynu; późniejsze zakupy pokrywa symulacja. Prognozowana sezonowość i rezerwy gwarancyjne są szacunkowe. Min. kapitał jest wynikiem symulacji, nie rekomendacją inwestycyjną.</p>`);
@@ -373,7 +377,7 @@ function makeSections(p){
    block('Jak wykonać kolejne zadania',(guide.steps||[]).map((x,i)=>`<article class="week"><div class="tagline">KROK ${String(i+1).padStart(2,'0')}</div><h4>${esc(x.title)}</h4>${notEmpty(x.how)?`<div class="field"><small>${esc(currentReportLocale.startsWith('en')?'How to do it':'Jak to zrobić')}</small><div class="field-body">${instructionList(x.how)}</div></div>`:''}${field('Co powinno powstać',x.result)}${field('Co potrzebne wcześniej',taskDependency(x.dependsOn))}</article>`).join(''))+
    block('Punkty kontrolne',bullets(guide.checkpoints)));
  const appendix=chapter('A','ŹRÓDŁA I ZASTRZEŻENIA','Jak należy korzystać z raportu.',
-  block('Charakter dokumentu',text('Raport łączy odpowiedzi klienta oraz robocze propozycje DROP LAB. Jego treść nie jest gwarancją sukcesu, analizą księgową ani poradą prawną. Hipotezy rynkowe, ceny, wymagania formalne i założenia finansowe wymagają niezależnej weryfikacji przed podjęciem decyzji.'))+
+  block('Charakter dokumentu',text('Raport łączy odpowiedzi klienta oraz robocze propozycje DROP LAB. Jego treść nie jest gwarancją sukcesu, analizą księgową ani poradą prawną. Hipotezy rynkowe, ceny, wymagania formalne i założenia finansowe wymagają niezależnej weryfikacji przed podjęciem decyzji.')+text((currentReportLocale.startsWith('en')?'Prepared: ':'Data przygotowania: ')+displayDate(d.meta?.generatedAt)))+
   block(currentReportLocale.startsWith('en')?'Declared resources and ownership':'Zadeklarowane zasoby i własność',
    field(currentReportLocale.startsWith('en')?"Founder's statement":'Deklaracja właściciela',idea.answers?.existing_resources?.value)+
    (declaredResourceStatements(d).length?block(currentReportLocale.startsWith('en')?'Resources confirmed in the interview':'Zasoby potwierdzone w wywiadzie',bullets(declaredResourceStatements(d).map(x=>x.text))):'')+
@@ -382,8 +386,7 @@ function makeSections(p){
   block('Powiązanie twierdzeń ze źródłami',sourceClaims.length?table(['Sekcja','Twierdzenie','Powiązany wynik wyszukiwarki','Adres'],sourceClaims,'longtable')+text('Dopasowanie oparte na fragmencie wyniku wyszukiwania. Nie zastępuje otwarcia i sprawdzenia źródła.') : text('Brak wiarygodnych powiązań poszczególnych twierdzeń ze źródłami. Powyższa bibliografia nie jest dowodem dla każdego zdania.'))+
   (warningLines.length?block('Kontrola brakujących założeń',bullets(warningLines),'longtable'):'')+
   (['deterministic-only','final-judge-v2'].includes(d.finalValidation?.method)?block(currentReportLocale.startsWith('en')?'Final validation':'Końcowa weryfikacja',text(d.finalValidation.method==='final-judge-v2'?(currentReportLocale.startsWith('en')?'The report underwent an initial independent review, a critical-error review when needed, and bounded chapter refinement. Automated arithmetic and consistency checks remain authoritative. Recommendations are estimates to validate before implementation.':'Raport przeszedł początkową niezależną ocenę, w razie potrzeby kontrolę błędów krytycznych oraz ograniczone dopracowanie rozdziałów. Kontrole obliczeń i spójności pozostają rozstrzygające. Zalecenia wymagają weryfikacji przed wdrożeniem.'):(currentReportLocale.startsWith('en')?'The final export uses automated consistency and arithmetic checks, not a separate AI review of the entire PDF. Stage recommendations remain estimates to validate before implementation.':'Eksport końcowy wykorzystuje automatyczne kontrole spójności i obliczeń, a nie osobną ocenę całego PDF przez AI. Zalecenia etapów pozostają szacunkami wymagającymi weryfikacji przed wdrożeniem.'))+(d.finalValidation.pendingStages?.length?text((currentReportLocale.startsWith('en')?'Upstream data changed; recheck dependent recommendations in stages ':'Dane wcześniejszych etapów uległy zmianie; zweryfikuj zależne zalecenia w etapach ')+d.finalValidation.pendingStages.map(n=>String(n).padStart(2,'0')).join(', ')+(currentReportLocale.startsWith('en')?'. Current calculations in stage 07 take precedence over earlier projections. Do not commit funds on the basis of superseded estimates.':'. Aktualne obliczenia etapu 07 mają pierwszeństwo przed wcześniejszymi prognozami. Nie wydawaj środków na podstawie nieaktualnych szacunków.')):'')):'')+
-  block('Pochodzenie treści',table(['Etap','Zapisany tryb'],[['01',currentReportLocale.startsWith('en')?'Founder answers':'Odpowiedzi klienta'],['02',reviewedMode(market.analysis?.mode,market.analysis?.review)],['03',reviewedMode(model.mode,model.review)],['04',reviewedMode(product.mode,product.review)],['05',brand.aiResult?reviewedMode('gemini',brand.review):(currentReportLocale.startsWith('en')?'Founder input / demonstration':'Projekt własny / demo')],['06',reviewedMode(ms.mode,ms.review)],['07',reviewedMode(fin.mode,fin.review)],['08',reviewedMode(launch.mode,launch.review)],['09',reviewedMode(deep.reality?.mode,deep.reality?.review)],['10',reviewedMode(deep.optimization?.mode,deep.optimization?.review)],['11',reviewedMode(deep.guide?.mode,deep.guide?.review)]]))+
-  block('Data przygotowania',text(displayDate(d.meta?.generatedAt))));
+  block('Pochodzenie treści',(()=>{const rows=[['01',currentReportLocale.startsWith('en')?'Founder answers':'Odpowiedzi klienta'],['02',reviewedMode(market.analysis?.mode,market.analysis?.review)],['03',reviewedMode(model.mode,model.review)],['04',reviewedMode(product.mode,product.review)],['05',brand.aiResult?reviewedMode('gemini',brand.review):(currentReportLocale.startsWith('en')?'Founder input / demonstration':'Projekt własny / demo')],['06',reviewedMode(ms.mode,ms.review)],['07',reviewedMode(fin.mode,fin.review)],['08',reviewedMode(launch.mode,launch.review)],['09',reviewedMode(deep.reality?.mode,deep.reality?.review)],['10',reviewedMode(deep.optimization?.mode,deep.optimization?.review)],['11',reviewedMode(deep.guide?.mode,deep.guide?.review)]];return table(['Etap','Zapisany tryb','Etap','Zapisany tryb'],rows.slice(0,6).map((r,i)=>[...r,...(rows[i+6]||['',''])]),'provenance-compact');})()));
  const insightData={
   1:[idea.answers?.idea_description?.value,idea.answers?.idea_goal?.value],
   2:[r.opportunity?.summary,r.limitations?.[0]],
@@ -565,6 +568,12 @@ export function createReportHTML(payload,{tocPageNumbers={}}={}){
   h2,h3,h4{break-after:avoid-page!important;page-break-after:avoid!important}
   .panel>h3+.field,.panel>h3+.content-card{break-before:avoid-page!important}
   .chapter-heading,.visual-heading,.tagline{break-after:avoid-page!important}
+  .overview-card p{display:block!important;-webkit-line-clamp:unset!important;overflow:visible!important}
+  .quad.pdf-oversized-grid,.twocol.pdf-oversized-grid{display:block!important}
+  .quad.pdf-oversized-grid>.panel,.twocol.pdf-oversized-grid>.panel{break-inside:auto!important}
+  .paper>.chapter{margin-top:8mm!important}
+  .paper>#chapter-A .panel{padding-bottom:7px;margin-bottom:7px}
+  .paper>#chapter-A table td{padding:5px 7px}
   .table-container thead{display:table-header-group}
   p,li{orphans:3;widows:3}
   td,th{overflow-wrap:anywhere;word-break:normal}
@@ -594,7 +603,10 @@ export function createReportHTML(payload,{tocPageNumbers={}}={}){
   #chapter-A td,#chapter-A th{padding:5px 7px}
   #chapter-A .chapter-heading{margin:10px 0 10px}
   #chapter-A{padding-bottom:0!important;margin-bottom:0!important}
-  #chapter-A .panel:last-child{padding-bottom:0!important;margin-bottom:0!important}
+  #chapter-A .panel:last-child{padding-bottom:0!important;margin-bottom:0!important;break-inside:avoid-page!important}
+  #chapter-A .provenance-compact{table-layout:fixed;font-size:9px}
+  #chapter-A .provenance-compact td,#chapter-A .provenance-compact th{padding:4px 5px}
+  #chapter-A .provenance-compact th:nth-child(odd){width:12%}
   .paper{padding-bottom:0!important;margin-bottom:0!important}
 
  }

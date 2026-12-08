@@ -133,7 +133,10 @@ async function renderCDPPdf(executable,{html,profileDir,expectedChapters,timeout
   await cdp.call('Emulation.setEmulatedMedia',{media:'print'});
   await cdp.call('Runtime.evaluate',{expression:`(() => {
     const pageBodyPx = 820; // Conservative usable A4 content height at 96 CSS px/in.
-    document.querySelectorAll('.content-card,.week,.field,.quad>.panel,.chapter-insight,.scenario-visual,.breakeven').forEach(el => {
+    document.querySelectorAll('.twocol,.quad').forEach(el=>{
+      if(el.getBoundingClientRect().height>pageBodyPx*.55||Array.from(el.children).some(c=>c.getBoundingClientRect().height>pageBodyPx*.5))el.classList.add('pdf-oversized-grid');
+    });
+    document.querySelectorAll('.content-card,.week,.field,.quad>.panel,.twocol>.panel,.chapter-insight,.scenario-visual,.breakeven').forEach(el => {
       if(el.getBoundingClientRect().height > pageBodyPx) el.classList.add('pdf-oversized');
     });
   })()`,returnByValue:true});

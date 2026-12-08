@@ -2,6 +2,7 @@
  * distinct from actual readiness, and expose explicit prerequisites. No AI calls. */
 import './capacity_engine.js';
 import {marketingReadiness} from './marketing_prejudge.mjs';
+import {synchronizeMarketingCalendar} from './marketing_ai.mjs';
 import {launchReadinessChecklist} from './resource_readiness.mjs';
 const english=s=>String(s?.language||s?.meta?.language||'pl').startsWith('en');
 const rawAnswers=s=>s?.answers||s?.idea?.answers||{};
@@ -12,9 +13,10 @@ const escRE=v=>String(v).replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
 const noPrereq=/^(?:none|no prerequisites|brak|nie dotyczy|bez wymagań wstępnych|—)?$/i;
 function readinessContext(s){const questions=new Map((s.questions||[]).map(q=>[q.id,q.prompt||q.question||q.text]));return {answers:Object.entries(rawAnswers(s)).filter(([,r])=>confirmed(r)).map(([id,r])=>({question:questions.get(id)||id,answer:value(r),status:'confirmed'}))};}
 const booking=/\b(?:book(?:ing)?\s+(?:now|today|your\s+(?:spot|slot|appointment|service|visit)|an?\s+(?:appointment|slot|service|visit))|(?:reserve|schedule)\s+(?:your\s+|an?\s+)?(?:spot|slot|appointment|visit)|(?:now\s+)?(?:accepting|taking)\s+(?:new\s+)?(?:bookings|appointments|orders|reservations)|(?:limited|few)\s+(?:slots|appointments|availability)|(?:we(?:'re| are)\s+)?(?:now\s+open|open\s+for\s+business)|zarezerwuj|rezerwuj|umów\s+(?:się|wizytę|termin)|przyjmujemy\s+(?:już\s+)?(?:zamówienia|zlecenia|rezerwacje)|wolne\s+terminy|już\s+otwarte)\b/iu;
+const testimonials=/\b(?:customer testimonials?|client testimonials?|customer reviews?|client reviews?|what (?:our|early) (?:customers|clients) say|hear from (?:our|early) (?:customers|clients)|our (?:first|happy|satisfied) (?:customers|clients)|(?:first|early) customer feedback|opinie (?:naszych |pierwszych )?klientów|referencje (?:naszych )?klientów|zadowoleni klienci)\b/iu;
 const guarantee=/\b(?:100\s*%\s*(?:safe(?:ty)?|secure|bezpiecz\p{L}*|ochron\p{L}*)|(?:completely|totally|absolutely|perfectly|fully)\s+(?:safe|secure)|zero[-\s]+risk|risk[-\s]+free|no\s+risk\s+of\s+(?:damage|loss|theft)|(?:guarantee|guarantees|guaranteed)\s+(?:complete|total|absolute|100\s*%)?\s*(?:safety|security|protection|results|success)|(?:całkowite|pełne|absolutne)\s+bezpieczeństwo|bez\s+ryzyka|gwarantuj\p{L}*\s+(?:pełn\p{L}*\s+|całkowit\p{L}*\s+)?bezpieczeństwo)\b/iu;
 const sentences=s=>String(s).split(/(?<=[.!?])\s+(?=[\p{Lu}"“])|(?<=\n)/u);
-const negative=s=>/(?:\b(?:do not|don't|never|cannot|no guarantee|not|nie|nigdy|bez gwarancji)\b)/i.test(s);
+const negative=s=>/(?:\b(?:do not|don't|never|cannot|no guarantee|without|not|nie|nigdy|bez gwarancji)\b)/i.test(s);
 function unitCorrect(text,one,en){
  if(!one?.batchSize||!one.batchItem||!one.serviceMinutes)return text;
  const item=escRE(one.batchItem.replace(/s$/i,'')),t=escRE(one.serviceMinutes);
@@ -23,10 +25,11 @@ function unitCorrect(text,one,en){
  const reverse=new RegExp(`\\b(?:each|every|one|każdy|jeden)\\s+(?:${item}s?|slajd)\\s+(?:takes?|requires?|lasts?|zajmuje|trwa)\\s+${t}\\s*(?:minutes?|mins?|minut(?:y|a|ę)?|min)\\b`,'giu');
  return text.replace(re,suffix).replace(reverse,en?`A batch of up to ${one.batchSize} ${one.batchItem} takes ${one.serviceMinutes} minutes`:`Partia do ${one.batchSize} ${one.batchItem} zajmuje ${one.serviceMinutes} minut`);
 }
-function reviseCopy(text,one,en,prelaunch){
+function reviseCopy(text,one,en,prelaunch,noTestimonials=false){
  if(typeof text!=='string')return text;
  const safe=unitCorrect(text,one,en);
  let modified=false;const revised=sentences(safe).map(part=>{
+  if(noTestimonials&&testimonials.test(part)&&!negative(part.slice(0,Math.max(0,part.search(testimonials))))){modified=true;return en?'Show how the service works with a documented demonstration. Request permission for genuine feedback only after completed work.':'Pokaż sposób realizacji na przykładzie demonstracyjnym. O zgodę na publikację autentycznej opinii poproś dopiero po wykonanym zleceniu.';}
   if(guarantee.test(part)&&!negative(part.slice(0,Math.max(0,part.search(guarantee))))){modified=true;return en?'Use documented handling and quality checks to reduce risk; no absolute safety assurance is implied.':'Stosuj udokumentowane procedury obsługi i kontroli jakości, aby ograniczyć ryzyko.';}
   if(prelaunch&&booking.test(part)&&!negative(part.slice(0,Math.max(0,part.search(booking))))){modified=true;return en?'Express interest in the planned service and ask to be notified when appointments become available.':'Zgłoś zainteresowanie planowaną usługą i poproś o informację, gdy przyjmowanie zleceń będzie możliwe.';}
   return part;
@@ -36,25 +39,27 @@ const intake=/\b(?:schedule|book|accept|receive|take|collect|secure|fulfil|compl
 export function reconcileFinalContent(s){
  const en=english(s),plan=s.marketingStrategy?.plan,guide=s.deepStages?.guide?.report;
  const readiness=marketingReadiness(readinessContext(s));
+ const customerEvidence=Object.entries(rawAnswers(s)).filter(([,r])=>confirmed(r)).some(([id,r])=>/\b(?:I have|we have|mam|mamy)\s+(?:permission to publish|confirmed permission for|zgodę na publikację)\s+(?:genuine |actual |authentic |autentycznych )?(?:customer reviews|client testimonials|opinii klientów)\b/iu.test(value(r))&&!/\b(?:no|zero|nie mam|nie mamy)\b/i.test(value(r)));
  const firstWeek=s.businessLaunch?.plan?.firstSaleWeek??s.financialPlanning?.plan?.base?.firstSaleWeek;
  const one=globalThis.DLCapacity.singleServiceFromAnswers(rawAnswers(s),s.financialPlanning?.plan?.currency||'USD');
  let next=s;
  if(plan){
-  const p=structuredClone(plan),unverified=!readiness.operatingConfirmed||!readiness.bookingsConfirmed;
+  let p=structuredClone(plan);const unverified=!readiness.operatingConfirmed||!readiness.bookingsConfirmed;
   const fields=['topic','headline','script','caption','cta','visual','timingReason','copy','creative','goal','title','plan','purpose','detail'];
-  const fix=(row,prelaunch)=>{if(!row||typeof row!=='object')return;for(const k of fields)if(typeof row[k]==='string')row[k]=reviseCopy(row[k],one,en,prelaunch);};
+  const fix=(row,prelaunch)=>{if(!row||typeof row!=='object')return;for(const k of fields)if(typeof row[k]==='string')row[k]=reviseCopy(row[k],one,en,prelaunch,!customerEvidence);};
   const condition=en?`No current opening or booking readiness is confirmed. Treat the calendar as relative to the project start. Before readiness, use education and non-binding expressions of interest only. Paid service/booking content may go live only once the readiness checklist is completed${Number.isInteger(firstWeek)&&firstWeek>0?` and the launch schedule reaches its planned first-sale week ${firstWeek}`:''}; defer it if readiness is delayed.`:`Nie potwierdzono obecnej gotowości do otwarcia ani rezerwacji. Kalendarz licz od rozpoczęcia projektu. Do czasu gotowości publikuj edukację i zbieraj niewiążące zainteresowanie. Treści sprzedażowe i rezerwacyjne publikuj dopiero po wykonaniu listy gotowości${Number.isInteger(firstWeek)&&firstWeek>0?` i osiągnięciu planowanego tygodnia pierwszej sprzedaży (${firstWeek})`:''}; przesuń je w razie opóźnienia.`;
   if(unverified)p.launchCondition=condition;
   for(const row of p.slots||[]){
    const hasSale=fields.some(k=>typeof row[k]==='string'&&booking.test(row[k]));
    const before=!(Number.isInteger(firstWeek)&&firstWeek>0&&Number(row.day)>=(firstWeek-1)*7+1);
    fix(row,unverified&&(before||!readiness.bookingsConfirmed));
-   if(unverified&&(hasSale||row.publicationGate))row.publicationGate=en?'Publish booking/sales versions only after the readiness checklist is completed and actual intake is enabled; before then use the interest-only version.':'Wersję sprzedażową lub rezerwacyjną publikuj dopiero po wykonaniu listy gotowości i faktycznym uruchomieniu przyjmowania zleceń; wcześniej zbieraj tylko zainteresowanie.';
+   if(unverified&&(hasSale||String(row.publicationGate||'').includes(en?'Publish booking/sales versions':'Wersję sprzedażową')))row.publicationGate=en?'Publish booking/sales versions only after the readiness checklist is completed and actual intake is enabled; before then use the interest-only version.':'Wersję sprzedażową lub rezerwacyjną publikuj dopiero po wykonaniu listy gotowości i faktycznym uruchomieniu przyjmowania zleceń; wcześniej zbieraj tylko zainteresowanie.';
   }
   for(const row of p.campaigns||[])fix(row,unverified);
   for(const row of p.channels||[])fix(row,unverified);
   for(const row of p.calendar||[]){fix(row,unverified);if(row.kind==='publication'){const slot=p.slots?.[row.slotIndex]||p.slots?.find(x=>x.day===row.day);if(slot){row.title=slot.topic||row.title;if(slot.publicationGate)row.publicationGate=slot.publicationGate;}}}
-  for(const k of ['scheduleReason','acquisition'])if(typeof p[k]==='string')p[k]=reviseCopy(p[k],one,en,unverified);
+  for(const k of ['scheduleReason','acquisition'])if(typeof p[k]==='string')p[k]=reviseCopy(p[k],one,en,unverified,!customerEvidence);
+  p=synchronizeMarketingCalendar(p,en);
   if(JSON.stringify(p)!==JSON.stringify(plan))next={...next,marketingStrategy:{...next.marketingStrategy,plan:p}};
  }
  if(guide){

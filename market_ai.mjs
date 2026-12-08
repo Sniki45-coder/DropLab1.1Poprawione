@@ -1,3 +1,4 @@
+import {competitorIdentityMatches} from './research_relevance.mjs';
 import {localizedSystem} from './project_language.mjs';
 import {parseBudgetSelection} from './budget_policy.mjs';
 /**
@@ -199,6 +200,7 @@ export function associateMarketClaims(report,externalResults=[],language='pl'){
   if(claimWords.size<2)continue;
   let best=null;
   for(const [i,source] of externalResults.entries()){
+   if(/competition|konkurencja/i.test(claim.section)&&!competitorIdentityMatches(claim.text,source))continue;
    const sourceText=String(source.title||'')+' '+String(source.snippet||'');
    const sourceWords=words(sourceText),hits=[...claimWords].filter(w=>sourceWords.has(w));
    if(hits.length<2 || hits.length/claimWords.size<0.24 || (claimNumbers.length && !claimNumbers.every(n=>numbers(sourceText).includes(n))))continue;
