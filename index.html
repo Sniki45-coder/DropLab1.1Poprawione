@@ -1187,7 +1187,7 @@ body{font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",Arial,sa
 </section>
 
 <script src="/capacity_engine.js?v=5256"></script>
-<script src="/financial_contract.js?v=52619"></script>
+<script src="/financial_contract.js?v=52654"></script>
 <script src="/offer_integrity.js?v=52626"></script>
 <script>
 (() => {
@@ -2787,7 +2787,7 @@ const fpScenarios={
  optimistic:{label:'Optymistyczny',quantity:1.34,growth:1.23,explainer:'Wyższy popyt i szybsze zwiększanie sprzedaży.'}
 };
 let fpScenario='realistic',fpTab='overview',fpRunId=0;
-const fpMoney=n=>new Intl.NumberFormat(projectCurrency()==='GBP'?'en-GB':projectCurrency()==='USD'?'en-US':projectCurrency()==='EUR'?'en-IE':'pl-PL',{style:'currency',currency:projectCurrency()||'PLN',maximumFractionDigits:0}).format(n);
+const fpMoney=n=>new Intl.NumberFormat(projectCurrency()==='GBP'?'en-GB':projectCurrency()==='USD'?'en-US':projectCurrency()==='EUR'?'en-IE':'pl-PL',{style:'currency',currency:projectCurrency()||'PLN',minimumFractionDigits:0,maximumFractionDigits:2}).format(n);
 const fpNumber=n=>new Intl.NumberFormat('pl-PL',{maximumFractionDigits:0}).format(n);
 function getFinance(){if(!data.financialPlanning||typeof data.financialPlanning!=='object')data.financialPlanning={completed:false,sourceFingerprint:null,generatedAt:null,mode:'offline_mock',plan:null};return data.financialPlanning;}
 function fpFingerprint(){const marketing=getMarketing();return JSON.stringify({businessCountry:projectCountry(),budgetMode:budgetParts(getAnswer('starting_budget'))?.mode||null,marketing:marketingFingerprint(),marketingReady:isMarketingReady(),marketingPlanVersion:marketing.plan?.version||null,marketingGeneratedAt:marketing.generatedAt||null,model:getModel().sections,assets:getModel().assets,budget:getModel().budget,budgetCurrency:projectCurrency(),team:getModel().team,product:getProduct().draft,category:category()});}
@@ -2846,13 +2846,14 @@ function fpCompute(base,scenario,override=null){
  }
  const revenue=monthly.reduce((s,m)=>s+m.revenue,0),variable=monthly.reduce((s,m)=>s+m.variable,0),operating=monthly.reduce((s,m)=>s+m.operating,0);
  const deficit=Math.max(0,...monthly.map(m=>-m.cumulative),start);
- const minimumCapital=deficit;
- const preSaleCapital=Math.max(start,...monthly.filter(row=>row.month<=Math.max(0,Number(base.monthsBeforeFirstSale)||0)).map(row=>-row.cumulative))+(firstSaleWeek?fixed*((firstSaleWeek-1)%4)/4:0);
+ const monthEndMinimumCapital=deficit;
+ const preSaleCapital=Math.round((Math.max(start,...monthly.filter(row=>row.month<=Math.max(0,Number(base.monthsBeforeFirstSale)||0)).map(row=>-row.cumulative))+(firstSaleWeek?fixed*((firstSaleWeek-1)%4)/4:0))*100)/100;
+ const minimumCapital=Math.round(Math.max(monthEndMinimumCapital,preSaleCapital)*100)/100;
  const reserve=Math.max(2*fixed,Math.max(0,Number(base.cashReserve)||0),Math.max(0,Number(base.cashReserveFloor)||0));const recommendedCapital=minimumCapital+reserve;
  const breakEven=margin>0?Math.ceil(fixed/margin):null;
  const firstProfit=monthly.find(m=>m.operating>=0)?.month||null;
  const firstCashPositive=monthly.find(m=>m.cumulative>=0)?.month||null;
- return {scenario,monthly,monthsBeforeFirstSale:Math.max(0,Math.min(6,Math.floor(Number(base.monthsBeforeFirstSale)||0))),capacityCappedMonths:monthly.filter(m=>m.capacity?.limited).length,start,fixed,margin,breakEven,firstProfit,firstCashPositive,revenue,variable,operating,cashFlow:monthly.reduce((sum,row)=>sum+row.cashFlow,0),minimumCapital,preSaleCapital,reserve,recommendedCapital,cumulative,netAfterStartup:operating-start,
+ return {scenario,monthly,monthsBeforeFirstSale:Math.max(0,Math.min(6,Math.floor(Number(base.monthsBeforeFirstSale)||0))),capacityCappedMonths:monthly.filter(m=>m.capacity?.limited).length,start,fixed,margin,breakEven,firstProfit,firstCashPositive,revenue,variable,operating,cashFlow:monthly.reduce((sum,row)=>sum+row.cashFlow,0),minimumCapital,monthEndMinimumCapital,preSaleCapital,reserve,recommendedCapital,cumulative,netAfterStartup:operating-start,
   inventoryCashMethod:inventory?'Początkowy zapas opłacono w wydatkach startowych; zakupy uzupełniające pojawiają się w gotówce, a zużycie w wyniku operacyjnym. Nie uwzględnia terminów płatności.':'Model przybliżony: koszt zmienny zapłacony w miesiącu sprzedaży.'};
 }
 function fpBuildDemo(){if(projectCurrency()&&projectCurrency()!=='PLN')throw Error('Offline sample finances use PLN assumptions only. Live AI is required to estimate costs in '+projectCurrency()+'.');const template=fpExamples[category()]||fpExamples.generic;const base=JSON.parse(JSON.stringify(template));
@@ -2897,10 +2898,10 @@ function fpMakePlan(report){if(!report.currency||report.currency!==projectCurren
  const reserved=Math.max(0,Number(base.cashReserve)||0,Number(base.cashReserveFloor)||0);
  const financialGuard={budget:budgetAmount??null,budgetMode:budgetParts(getAnswer('starting_budget'))?.mode||'known',currency:projectCurrency(),protectedReserve:reserved,availableAfterReserve:Number.isFinite(budgetAmount)?Math.max(0,budgetAmount-reserved):null,scenarios:{}};
  for(const [key,result] of Object.entries(scenarios)){
-  const requirement=result.minimumCapital+reserved;
-  financialGuard.scenarios[key]={requiredCapital:requirement,feasibleWithReserve:Number.isFinite(budgetAmount)?requirement<=budgetAmount:null,fundingGap:Number.isFinite(budgetAmount)?Math.max(0,requirement-budgetAmount):null,...(globalThis.DLFinancialContract?.fundingGaps({budget:budgetAmount,capital:result.minimumCapital,preSaleCapital:result.preSaleCapital,startup:result.start,protectedReserve:reserved})||{})};
+  const requirement=Math.round((result.minimumCapital+reserved)*100)/100;
+  financialGuard.scenarios[key]={requiredCapital:requirement,feasibleWithReserve:Number.isFinite(budgetAmount)?requirement<=budgetAmount:null,fundingGap:Number.isFinite(budgetAmount)?Math.max(0,Math.round((requirement-budgetAmount)*100)/100):null,...(globalThis.DLFinancialContract?.fundingGaps({budget:budgetAmount,capital:result.minimumCapital,preSaleCapital:result.preSaleCapital,startup:result.start,protectedReserve:reserved})||{})};
  }
- return {...report,base,scenarios,financialGuard,assetsProvided:getModel().assets||'',budgetProvided:getModel().budget||''};}
+ const plan={...report,base,scenarios,financialGuard,assetsProvided:getModel().assets||'',budgetProvided:getModel().budget||''};return globalThis.DLFinancialContract?.normalizeFundingBaseline(plan)||plan;}
 let fpApiBusy=false;
 async function fpGenerateAI(run){
  if(fpApiBusy)return;fpApiBusy=true;const fp=fpFingerprint(),f=getFinance();
@@ -2924,7 +2925,7 @@ function fpShowTab(tab){if(!['overview','costs','monthly','scenarios','cash'].in
 }
 function fpCostBars(items){const max=Math.max(1,...items.map(e=>e[1]));return items.map(([name,value])=>`<div class="fp-cost-row"><span>${escapeHtml(name)}</span><div class="fp-track"><i style="width:${Math.round(value/max*100)}%"></i></div><b>${fpMoney(value)}</b></div>`).join('');}
 function fpCashSvg(monthly,start){const W=900,H=250,left=67,right=20,top=22,bottom=34;const points=[-start,...monthly.map(m=>m.cumulative)];const min=Math.min(...points,0),max=Math.max(...points,0);const padding=Math.max(1000,(max-min)*.14);const lo=min-padding,hi=max+padding;const x=i=>left+i*(W-left-right)/12;const y=n=>top+(hi-n)/(hi-lo)*(H-top-bottom);const poly=points.map((n,i)=>`${x(i).toFixed(1)},${y(n).toFixed(1)}`).join(' ');const zero=y(0);const labels=Array.from({length:5},(_,i)=>hi-i*(hi-lo)/4).map((n,i)=>`<g><line x1="${left}" y1="${y(n)}" x2="${W-right}" y2="${y(n)}" stroke="#474339" stroke-dasharray="3 5"/><text x="${left-9}" y="${y(n)+4}" text-anchor="end" fill="#aaa08e" font-size="11">${fpNumber(n)}</text></g>`).join('');const months=Array.from({length:13},(_,i)=>`<text x="${x(i)}" y="${H-8}" text-anchor="middle" fill="#aaa08e" font-size="10">${i===0?'START':`M${i}`}</text>`).join('');return `<svg viewBox="0 0 ${W} ${H}" class="fp-cash-chart" role="img" aria-label="Wykres skumulowanego przepływu gotówki przez 12 miesięcy"><defs><linearGradient id="cashGradient" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#e8c98c" stop-opacity=".24"/><stop offset="1" stop-color="#e8c98c" stop-opacity="0"/></linearGradient></defs>${labels}<line x1="${left}" y1="${zero}" x2="${W-right}" y2="${zero}" stroke="#b0a080" stroke-width="1.6"/><polygon points="${left},${H-bottom} ${poly} ${W-right},${H-bottom}" fill="url(#cashGradient)"/><polyline points="${poly}" fill="none" stroke="#e1be7b" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>${points.map((n,i)=>`<circle cx="${x(i)}" cy="${y(n)}" r="3.5" fill="#f0d49f"><title>${i===0?'Uruchomienie':'Miesiąc '+i}: ${fpMoney(n)}</title></circle>`).join('')}${months}</svg>`;}
-function fpRender(){const f=getFinance();if(!f.plan)return;const p=f.plan,b=p.base,r=p.scenarios[fpScenario],live=f.mode==='gemini';
+function fpRender(){const f=getFinance();if(!f.plan)return;const p=globalThis.DLFinancialContract?.normalizeFundingBaseline(f.plan)||f.plan,b=p.base,r=p.scenarios[fpScenario],live=f.mode==='gemini';
  document.querySelectorAll('[data-fp-scenario]').forEach(btn=>{const key=btn.dataset.fpScenario;btn.setAttribute('aria-pressed',String(key===fpScenario));const desc=btn.querySelector('.fp-scenario-description');if(desc&&fpScenarios[key])desc.textContent=p.scenarioFactors?.[key]?.description||fpScenarios[key].explainer;});
  const netClass=n=>n<0?'fp-warn-number':'';
  $('#fp-metrics').innerHTML=`<div class="fp-metric"><small>KOSZT URUCHOMIENIA · ${live?'SZACUNEK AI':'DEMO'}</small><strong>${fpMoney(r.start)}</strong><span>Jednorazowe wydatki na start</span></div><div class="fp-metric"><small>PRZYCHODY / 12 MIES. · ${live?'SZACUNEK AI':'DEMO'}</small><strong>${fpMoney(r.revenue)}</strong><span>Sprzedaż w scenariuszu „${fpScenarios[fpScenario].label}”</span></div><div class="fp-metric"><small>WYNIK OPERACYJNY / ROK · ${live?'SZACUNEK AI':'DEMO'}</small><strong class="${netClass(r.operating)}">${fpMoney(r.operating)}</strong><span>Przed podatkami, bez kosztów uruchomienia</span></div><div class="fp-metric"><small>MIN. KAPITAŁ POTRZEBNY · ${live?'SZACUNEK AI':'DEMO'}</small><strong>${fpMoney(r.minimumCapital)}</strong><span>Największy skumulowany niedobór gotówki</span></div>`;
@@ -3034,14 +3035,14 @@ function blBuildDemo(){const kind=category(),guide=blIndustry[kind]||blIndustry.
  return {mode:'offline_mock',generatedAt:new Date().toISOString(),kind,brandName:bdConfirmedBrandName(),idea:getAnswer('idea_description')||'Pomysł biznesowy',region:getMarket().region||'Obszar działalności do ustalenia',offer:p.draft?.name||'Oferta do dopracowania',periods:[30,60,90],phases:guide.phases,prelaunch:guide.prep,checklist,resources:guide.resources,formal:guide.formal,readiness,allTasksUnverified:true,legalAdvice:false};
 }
 function blPrepare(){const l=getLaunch(),fingerprint=blFingerprint();if(l.completed&&l.plan&&l.sourceFingerprint===fingerprint)return false;l.plan=blBuildDemo();l.completed=true;l.generatedAt=new Date().toISOString();l.sourceFingerprint=fingerprint;trace('stage_8_demo_generated',{mode:'offline_mock',periods:[30,60,90]});persist();return true;}
-function blContext(){const market=getMarket(),model=getModel(),product=getProduct(),brand=getBrand(),marketing=getMarketing(),finance=getFinance();return {language:projectLanguage(),
+function blContext(){const market=getMarket(),model=getModel(),product=getProduct(),brand=getBrand(),marketing=getMarketing(),finance=getFinance(),plan=globalThis.DLFinancialContract?.normalizeFundingBaseline(finance.plan)||finance.plan;return {language:projectLanguage(),
  project:{businessCountry:projectCountry(),currency:projectCurrency(),answers:data.answers,questionTexts:Object.fromEntries(data.questions.map(q=>[q.id,q.prompt]))},
  market:{scope:market.scope,region:market.region,report:market.analysis?.report,searchUsed:!!market.analysis?.searchUsed},
  model:{selected:model.selected,sections:model.sections,budget:model.budget,assets:model.assets,team:model.team},
  product:{approved:product.approved,draft:product.draft,approvedServiceCatalog:product.approvedServiceCatalog||[]},
  brand:{approved:brand.approved,name:bdConfirmedBrandName(),direction:brand.direction,tagline:brand.tagline},
  marketing:{completed:isMarketingReady(),plan:marketing.plan},
- finance:{completed:isFinancialReady(),plan:{currency:finance.plan?.currency,base:finance.plan?.base,scenarios:{realistic:finance.plan?.scenarios?.realistic},assumptions:finance.plan?.assumptions,checks:finance.plan?.checks}}
+ finance:{completed:isFinancialReady(),plan:{currency:plan?.currency,base:plan?.base,scenarios:{realistic:plan?.scenarios?.realistic},financialGuard:plan?.financialGuard,assumptions:plan?.assumptions,checks:plan?.checks}}
 };}
 // Stage 08 supports adaptive 6-, 8- and 12-week roadmaps. Keep the
 // independent-view and autopilot checks identical so a valid shorter plan
@@ -3067,9 +3068,10 @@ function fpSyncLaunchSaleWeek(report){
  const budgetAmount=budgetParts(getAnswer('starting_budget'))?.amount,protectedReserve=Math.max(0,Number(plan.base.cashReserve)||0,Number(plan.base.cashReserveFloor)||0);
  plan.financialGuard={budget:budgetAmount??null,budgetMode:budgetParts(getAnswer('starting_budget'))?.mode||'known',currency:projectCurrency(),protectedReserve,availableAfterReserve:Number.isFinite(budgetAmount)?Math.max(0,budgetAmount-protectedReserve):null,scenarios:{}};
  for(const [key,scenario] of Object.entries(plan.scenarios)){
-  const requiredCapital=scenario.minimumCapital+protectedReserve;
-  plan.financialGuard.scenarios[key]={requiredCapital,feasibleWithReserve:Number.isFinite(budgetAmount)?requiredCapital<=budgetAmount:null,fundingGap:Number.isFinite(budgetAmount)?Math.max(0,requiredCapital-budgetAmount):null,...(globalThis.DLFinancialContract?.fundingGaps({budget:budgetAmount,capital:scenario.minimumCapital,preSaleCapital:scenario.preSaleCapital,startup:scenario.start,protectedReserve})||{})};
+  const requiredCapital=Math.round((scenario.minimumCapital+protectedReserve)*100)/100;
+  plan.financialGuard.scenarios[key]={requiredCapital,feasibleWithReserve:Number.isFinite(budgetAmount)?requiredCapital<=budgetAmount:null,fundingGap:Number.isFinite(budgetAmount)?Math.max(0,Math.round((requiredCapital-budgetAmount)*100)/100):null,...(globalThis.DLFinancialContract?.fundingGaps({budget:budgetAmount,capital:scenario.minimumCapital,preSaleCapital:scenario.preSaleCapital,startup:scenario.start,protectedReserve})||{})};
  }
+ plan.financialGuard=globalThis.DLFinancialContract?.normalizeFundingBaseline(plan)?.financialGuard||plan.financialGuard;
  plan.salesTiming={firstSaleWeek:week,firstSaleMonth:monthsBefore+1,source:'unverified_stage_08_launch_assumption',forecastRecalculated:true};
  plan.checks=[...(plan.checks||[]).filter(s=>!String(s).includes('firstSaleWeek')),(projectLanguage()==='en'?'Stage 08 first-sale timing changed the deterministic finance forecast; confirm the actual opening date before spending.':'Harmonogram pierwszej sprzedaży z etapu 08 zmienił prognozę matematyczną; przed wydatkami potwierdź rzeczywisty termin otwarcia.')];
  return true;
@@ -3391,7 +3393,7 @@ function fpReconcileCapacityBeforeReality(){
  trace('stage_7_capacity_reconciled',{changedTotals,minutesPerWeek:cap?.minutesPerWeek??null,minutesPerMonth:cap?.minutesPerMonth??null});
  persist();return true;
 }
-function deepContext(){const f=getFinance().plan||{},base=f.base||{},out=f.scenarios||{},r=getDeepStages();return{language:projectLanguage(),businessCountry:projectCountry()||null,
+function deepContext(){const saved=getFinance().plan||{},f=globalThis.DLFinancialContract?.normalizeFundingBaseline(saved)||saved,base=f.base||{},out=f.scenarios||{},r=getDeepStages();return{language:projectLanguage(),businessCountry:projectCountry()||null,
   idea:{description:getAnswer('idea_description'),industry:getAnswer('idea_industry'),market:getAnswer('target_market'),team:getAnswer('team_plan'),assets:getAnswer('existing_resources'),budget:getAnswer('starting_budget')},
   market:{scope:getMarket().scope,region:getMarket().region,analysis:getMarket().analysis?.report||{}},
   businessModel:{team:getModel().team,budget:getModel().budget,assets:getModel().assets,sections:getModel().sections},
@@ -3400,7 +3402,7 @@ function deepContext(){const f=getFinance().plan||{},base=f.base||{},out=f.scena
   marketing:{scheduleReason:getMarketing().plan?.scheduleReason,slots:(getMarketing().plan?.slots||[]).map(x=>({day:x.day,channel:x.channel,topic:x.topic})),setup:getMarketing().plan?.setup},
   finance:{currency:f.currency||projectCurrency(),budgetMode:budgetParts(getAnswer('starting_budget'))?.mode||'known',budgetAmount:budgetParts(getAnswer('starting_budget'))?.amount??null,cashReserve:base.cashReserve??0,protectedReserve:base.confirmedProtectedReserve||null,financialGuard:f.financialGuard||null,firstSaleWeek:base.firstSaleWeek??null,unit:base.unit,serviceMinutes:base.serviceMinutes??null,streams:base.streams||null,seasonality:base.seasonality||null,inventory:base.inventory||null,price:base.price,unitCost:base.unitCost,initialUnits:base.initialUnits,growth:base.growth,breakEvenUnits:Number(base.price)>Number(base.unitCost)?Math.ceil((base.fixed||[]).reduce((t,row)=>t+Number(row?.[1]||0),0)/(Number(base.price)-Number(base.unitCost))):null,capacityPerMonth:base.confirmedCapacity?.unitsPerMonth||null,confirmedCapacity:base.confirmedCapacity||null,
   capacityEvidence:Object.fromEntries(Object.entries(out).map(([key,v])=>[key,{maxUnits:Math.max(...(v.monthly||[]).map(x=>x.units),0),demandFactors:{quantity:f.scenarioFactors?.[key]?.quantity??null,growth:f.scenarioFactors?.[key]?.growth??null},months:(v.monthly||[]).map(x=>({month:x.month,units:x.units,requestedUnits:x.capacity?.requestedUnits??x.units,limited:x.capacity?.limited??false,streams:(x.streams||[]).map(t=>({name:t.name,units:t.units})),usedMinutes:x.capacity?.usedMinutes??null,availableMinutes:x.capacity?.availableMinutes??null,availableMinutesPerWeek:x.capacity?.availableMinutesPerWeek??null,weeklySchedule:x.capacity?.weeklySchedule?.map(y=>({week:y.week,usedMinutes:y.usedMinutes}))||null}))}])),
-  firstSaleMonth:(Number(base.monthsBeforeFirstSale)||0)+1,financialTerms:{revenue:'Sales before expenses',operating:'Revenue minus variable and fixed operating costs',cashFlow:'Revenue minus cash expenses in the period',cumulative:'Cash balance after startup and monthly flows'},startup:base.startup,fixed:base.fixed,scenarios:Object.fromEntries(Object.entries(out).map(([k,v])=>[k,{operating:v.operating,revenue:v.revenue,variable:v.variable,cashFlow:v.cashFlow,cumulative:v.cumulative,minimumCapital:v.minimumCapital,preSaleCapital:v.preSaleCapital,maximumUnits:Math.max(...(v.monthly||[]).map(q=>q.units),0)}])),assumptions:f.assumptions,checks:f.checks,monthly:(out.realistic?.monthly||[]).map(x=>({month:x.month,units:x.units,revenue:x.revenue,variable:x.variable,fixed:x.fixed,operating:x.operating,cashFlow:x.cashFlow,cumulative:x.cumulative}))},
+  firstSaleMonth:(Number(base.monthsBeforeFirstSale)||0)+1,financialTerms:{revenue:'Sales before expenses',operating:'Revenue minus variable and fixed operating costs',cashFlow:'Revenue minus cash expenses in the period',cumulative:'Cash balance after startup and monthly flows'},startup:base.startup,fixed:base.fixed,scenarios:Object.fromEntries(Object.entries(out).map(([k,v])=>[k,{operating:v.operating,revenue:v.revenue,variable:v.variable,cashFlow:v.cashFlow,cumulative:v.cumulative,minimumCapital:v.minimumCapital,monthEndMinimumCapital:v.monthEndMinimumCapital,preSaleCapital:v.preSaleCapital,maximumUnits:Math.max(...(v.monthly||[]).map(q=>q.units),0)}])),assumptions:f.assumptions,checks:f.checks,monthly:(out.realistic?.monthly||[]).map(x=>({month:x.month,units:x.units,revenue:x.revenue,variable:x.variable,fixed:x.fixed,operating:x.operating,cashFlow:x.cashFlow,cumulative:x.cumulative}))},
   launch:{phases:getLaunch().plan?.phases,weeks:(getLaunch().plan?.weeks||[]).map(x=>({week:x.week,title:x.title,tasks:x.tasks,deliverable:x.deliverable})),risks:getLaunch().plan?.risks},
   reality:r.reality?.report||null,optimization:r.optimization?.report||null
 };}

@@ -49,12 +49,13 @@ export function computeFinanceScenario(base,scenario,params){
  }
  const revenue=monthly.reduce((s,m)=>s+m.revenue,0),variable=monthly.reduce((s,m)=>s+m.variable,0),operating=monthly.reduce((s,m)=>s+m.operating,0);
  const deficit=Math.max(0,...monthly.map(m=>-m.cumulative),start);
- const minimumCapital=deficit;
- const preSaleCapital=Math.max(start,...monthly.filter(row=>row.month<=Math.max(0,Number(base.monthsBeforeFirstSale)||0)).map(row=>-row.cumulative))+(firstSaleWeek?fixed*((firstSaleWeek-1)%4)/4:0);
+ const monthEndMinimumCapital=deficit;
+ const preSaleCapital=Math.round((Math.max(start,...monthly.filter(row=>row.month<=Math.max(0,Number(base.monthsBeforeFirstSale)||0)).map(row=>-row.cumulative))+(firstSaleWeek?fixed*((firstSaleWeek-1)%4)/4:0))*100)/100;
+ const minimumCapital=Math.round(Math.max(monthEndMinimumCapital,preSaleCapital)*100)/100;
  const reserve=Math.max(2*fixed,Math.max(0,Number(base.cashReserve)||0),Math.max(0,Number(base.cashReserveFloor)||0));const recommendedCapital=minimumCapital+reserve;
  const breakEven=margin>0?Math.ceil(fixed/margin):null;
  const firstProfit=monthly.find(m=>m.operating>=0)?.month||null;
  const firstCashPositive=monthly.find(m=>m.cumulative>=0)?.month||null;
- return {scenario,monthly,monthsBeforeFirstSale:Math.max(0,Math.min(6,Math.floor(Number(base.monthsBeforeFirstSale)||0))),capacityCappedMonths:monthly.filter(m=>m.capacity?.limited).length,start,fixed,margin,breakEven,firstProfit,firstCashPositive,revenue,variable,operating,cashFlow:monthly.reduce((sum,row)=>sum+row.cashFlow,0),minimumCapital,preSaleCapital,reserve,recommendedCapital,cumulative,netAfterStartup:operating-start,
+ return {scenario,monthly,monthsBeforeFirstSale:Math.max(0,Math.min(6,Math.floor(Number(base.monthsBeforeFirstSale)||0))),capacityCappedMonths:monthly.filter(m=>m.capacity?.limited).length,start,fixed,margin,breakEven,firstProfit,firstCashPositive,revenue,variable,operating,cashFlow:monthly.reduce((sum,row)=>sum+row.cashFlow,0),minimumCapital,monthEndMinimumCapital,preSaleCapital,reserve,recommendedCapital,cumulative,netAfterStartup:operating-start,
   inventoryCashMethod:inventory?'Początkowy zapas opłacono w wydatkach startowych; zakupy uzupełniające pojawiają się w gotówce, a zużycie w wyniku operacyjnym. Nie uwzględnia terminów płatności.':'Model przybliżony: koszt zmienny zapłacony w miesiącu sprzedaży.'};
 }

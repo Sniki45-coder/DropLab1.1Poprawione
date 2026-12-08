@@ -75,14 +75,48 @@
  function fundingGaps({budget,capital,preSaleCapital,startup,protectedReserve}){
   const n=x=>x===undefined||x===null||x===''?null:Number.isFinite(Number(x))?Math.max(0,Number(x)):null;
   const b=n(budget),reserved=n(protectedReserve)||0,start=n(startup)||0,
-   before=n(preSaleCapital)??start,overall=n(capital)??before;
+   before=Math.max(start,n(preSaleCapital)??start),overall=Math.max(before,n(capital)??before);
   const gap=need=>b===null?null:Math.max(0,Math.round((need-b)*100)/100);
   return {startupExpenses:start,protectedReserve:reserved,
    startupExpensesShortfall:gap(start+reserved),
    preSaleFundingShortfall:gap(before+reserved),
    totalFundingShortfall:gap(overall+reserved),
-   requiredStartupCapital:start+reserved,requiredBeforeFirstSale:before+reserved,
-   requiredTotalCapital:overall+reserved};
+   requiredStartupCapital:Math.round((start+reserved)*100)/100,requiredBeforeFirstSale:Math.round((before+reserved)*100)/100,
+   requiredTotalCapital:Math.round((overall+reserved)*100)/100};
+ }
+ // One funding contract for saved finance plans and compact stage contexts.
+ // Do not infer missing capital, budget or reserve as zero. Existing legacy
+ // month-end minima are retained for audit; the overall minimum includes the
+ // within-month requirement before the first planned sale.
+ function normalizeFundingBaseline(finance){
+  if(!finance||typeof finance!=='object'||!finance.scenarios)return finance;
+  const n=x=>typeof x==='number'&&Number.isFinite(x)&&x>=0?x:null;
+  const round=x=>Math.round(x*100)/100;
+  const guard=finance.financialGuard||{},base=finance.base||{};
+  const budget=n(guard.budget)??n(finance.budgetAmount);
+  const reserveValues=[guard.protectedReserve,finance.protectedReserve?.amount,finance.cashReserve,base.cashReserve,base.cashReserveFloor].map(n).filter(x=>x!==null);
+  const reserve=n(base.confirmedProtectedReserve?.amount)??n(finance.protectedReserve?.amount)??n(guard.protectedReserve)??(reserveValues.length?Math.max(...reserveValues):null);
+  const startup=base.startup??finance.startup;
+  const start=Array.isArray(startup)&&startup.every(x=>Array.isArray(x)&&n(x[1])!==null)?round(startup.reduce((sum,x)=>sum+x[1],0)):null;
+  const nextScenarios={...finance.scenarios},nextGuardScenarios={...guard.scenarios};let changed=false;
+  for(const [key,sc] of Object.entries(finance.scenarios)){
+   if(!sc||typeof sc!=='object')continue;
+   const old=nextGuardScenarios[key]||{},before=n(sc.preSaleCapital),minimum=n(sc.minimumCapital),opening=n(sc.start)??start??n(old.startupExpenses);
+   if(before===null||minimum===null)continue;
+   const preSaleCapital=round(Math.max(before,opening??0));
+   const minimumCapital=round(Math.max(minimum,preSaleCapital));
+   const monthEndMinimumCapital=n(sc.monthEndMinimumCapital)??minimum;
+   const buffer=n(sc.reserve);
+   nextScenarios[key]={...sc,preSaleCapital,minimumCapital,monthEndMinimumCapital,...(buffer===null?{}:{recommendedCapital:round(minimumCapital+buffer)})};
+   if(reserve!==null&&opening!==null){
+    const gaps=fundingGaps({budget,capital:minimumCapital,preSaleCapital,startup:opening,protectedReserve:reserve});
+    nextGuardScenarios[key]={...old,...gaps,requiredCapital:gaps.requiredTotalCapital,fundingGap:gaps.totalFundingShortfall,feasibleWithReserve:budget===null?null:gaps.requiredTotalCapital<=budget,monthEndMinimumCapital};
+   }
+   changed=true;
+  }
+  if(!changed)return finance;
+  const financialGuard={...guard,budget,scenarios:nextGuardScenarios,...(reserve===null?{}:{protectedReserve:reserve,availableAfterReserve:budget===null?null:round(Math.max(0,budget-reserve))})};
+  return {...finance,scenarios:nextScenarios,financialGuard};
  }
  // Detect actionable recommendations to violate the customer's hard reserve,
  // not quoted evidence or warnings describing why dipping into it is unsafe.
@@ -108,5 +142,5 @@
   }
   return issues;
  }
- root.DLFinancialContract={confirmedReserve,lockReserve,fundingGaps,auditReserveActions};
+ root.DLFinancialContract={confirmedReserve,lockReserve,fundingGaps,normalizeFundingBaseline,auditReserveActions};
 })(globalThis);

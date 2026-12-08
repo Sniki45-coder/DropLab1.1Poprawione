@@ -27,7 +27,7 @@ await new Promise((resolve,reject)=>{
 const address=server.address();
 const base=`http://127.0.0.1:${address.port}`;
 const seen=new Set();
-const queue=['/index.html','/portal.html','/cloud_bridge.mjs','/report_print.mjs','/capacity_engine.js'];
+const queue=['/index.html','/portal.html','/cloud_bridge.mjs','/report_print.mjs','/capacity_engine.js','/financial_contract.js'];
 const failures=[];
 
 function localModulePath(specifier,from){

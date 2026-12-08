@@ -127,7 +127,7 @@ export function auditFinanceArithmetic(project){
   const min=scenario.minimumCapital;
   if(n(min)===null){issues.push(issue('B021_capital_not_calculated','warning',`financialPlanning.plan.scenarios.${scenarioName}.minimumCapital`,`Minimum funding for ${scenarioName} is unavailable; budget and reserve cannot be verified.`));continue;}
   if(min+heldReserve>match.budget.amount){
-   issues.push(issue(scenarioName==='pessimistic'?'B021_conservative_over_budget':'B021_'+scenarioName+'_over_budget','warning',`financialPlanning.plan.scenarios.${scenarioName}.minimumCapital`,`${scenarioName} scenario needs ${min} ${match.budget.currency} of capital plus ${heldReserve} ${match.budget.currency} cash held in reserve (not an expense). Budget: ${match.budget.amount} ${match.budget.currency}; gap: ${(min+heldReserve-match.budget.amount).toFixed(0)} ${match.budget.currency}.`));
+   issues.push(issue(scenarioName==='pessimistic'?'B021_conservative_over_budget':'B021_'+scenarioName+'_over_budget','warning',`financialPlanning.plan.scenarios.${scenarioName}.minimumCapital`,`${scenarioName} scenario needs ${min} ${match.budget.currency} of capital plus ${heldReserve} ${match.budget.currency} cash held in reserve (not an expense). Budget: ${match.budget.amount} ${match.budget.currency}; gap: ${(min+heldReserve-match.budget.amount).toFixed(2)} ${match.budget.currency}.`));
   }
  }
  return issues.slice(0,30);

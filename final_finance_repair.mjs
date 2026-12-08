@@ -28,8 +28,8 @@ export function recalculateFinalFinance(s,report=s.financialPlanning?.plan){
  const computed=Object.fromEntries(scenarios.map(k=>[k,computeFinanceScenario(base,k,report.scenarioFactors[k])]));
  const amount=budget?.amount??prior.financialGuard?.budget??null,reserve=Math.max(0,Number(base.cashReserve)||0,Number(base.cashReserveFloor)||0);
  const financialGuard={budget:amount,budgetMode:prior.financialGuard?.budgetMode||'known',currency,protectedReserve:reserve,availableAfterReserve:Number.isFinite(amount)?Math.max(0,amount-reserve):null,scenarios:{}};
- for(const [k,v] of Object.entries(computed)){const requirement=v.minimumCapital+reserve;financialGuard.scenarios[k]={requiredCapital:requirement,feasibleWithReserve:Number.isFinite(amount)?requirement<=amount:null,fundingGap:Number.isFinite(amount)?Math.max(0,requirement-amount):null,...globalThis.DLFinancialContract.fundingGaps({budget:amount,capital:v.minimumCapital,preSaleCapital:v.preSaleCapital,startup:v.start,protectedReserve:reserve})};}
- const next={...prior,...report,base,scenarios:computed,financialGuard};
+ for(const [k,v] of Object.entries(computed)){const requirement=Math.round((v.minimumCapital+reserve)*100)/100;financialGuard.scenarios[k]={requiredCapital:requirement,feasibleWithReserve:Number.isFinite(amount)?requirement<=amount:null,fundingGap:Number.isFinite(amount)?Math.max(0,Math.round((requirement-amount)*100)/100):null,...globalThis.DLFinancialContract.fundingGaps({budget:amount,capital:v.minimumCapital,preSaleCapital:v.preSaleCapital,startup:v.start,protectedReserve:reserve})};}
+ const next=globalThis.DLFinancialContract.normalizeFundingBaseline({...prior,...report,base,scenarios:computed,financialGuard});
  // A recalculation is not another completed stage generation.
  if(prior.generatedAt!==undefined)next.generatedAt=prior.generatedAt;else delete next.generatedAt;
  return {...s,financialPlanning:{...s.financialPlanning,plan:next}};

@@ -1,3 +1,4 @@
+import './financial_contract.js';
 import {costLedger,financeTotalsLabels,newSpendingLimit} from './final_funding_facts.mjs';
 import {translateReportChrome} from './report_i18n.mjs';
 import {auditReliability} from './report_reliability.mjs';
@@ -24,7 +25,7 @@ const esc=v=>clean(humanizeTechnical(v)).replace(/[&<>"']/g,c=>({'&':'&amp;','<'
 const notEmpty=v=>v!==null&&v!==undefined&&clean(v)!=='';
 let currentReportLocale='pl-PL', currentReportCurrency='PLN';
 const fmt=(v)=>notEmpty(v)&&Number.isFinite(Number(v))?new Intl.NumberFormat(currentReportLocale,{maximumFractionDigits:0}).format(Number(v)):'—';
-const money=v=>notEmpty(v)&&Number.isFinite(Number(v))?(currentReportLocale==='pl-PL'&&currentReportCurrency==='PLN'?fmt(v)+' zł':new Intl.NumberFormat(currentReportLocale,{style:'currency',currency:currentReportCurrency,maximumFractionDigits:0}).format(Number(v))):(currentReportLocale==='pl-PL'?'do ustalenia':'To be determined');
+const money=v=>notEmpty(v)&&Number.isFinite(Number(v))?(currentReportLocale==='pl-PL'&&currentReportCurrency==='PLN'?new Intl.NumberFormat(currentReportLocale,{maximumFractionDigits:2}).format(Number(v))+' zł':new Intl.NumberFormat(currentReportLocale,{style:'currency',currency:currentReportCurrency,minimumFractionDigits:0,maximumFractionDigits:2}).format(Number(v))):(currentReportLocale==='pl-PL'?'do ustalenia':'To be determined');
 // Preserve user/AI content verbatim while improving its visual structure.
 // Only a small, escaped text subset is interpreted: paragraphs, explicit bullets and headings.
 function readableText(value,fallback=null){
@@ -203,7 +204,7 @@ function makeStrategySpread(p){
 
 function makeSections(p){
  const d=p||{},idea=d.idea||{},market=d.market||{},model=d.model||{},product=d.product||{},brand=d.brand||{},ms=d.marketing||{},fin=d.finance||{},launch=d.launch||{},deep=d.deepStages||{};
- const marketReport=market.analysis?.report||{},prod=product.draft||{},strategy=ms.plan||{},fp=fin.plan||{},base=fp.base||{},scenarios=fp.scenarios||{},lp=launch.plan||{};
+ const marketReport=market.analysis?.report||{},prod=product.draft||{},strategy=ms.plan||{},fp=globalThis.DLFinancialContract.normalizeFundingBaseline(fin.plan||{}),base=fp.base||{},scenarios=fp.scenarios||{},lp=launch.plan||{};
  const answerRows=(idea.questions||[]).filter(q=>idea.answers?.[q.id]&&notEmpty(idea.answers[q.id].value)&&q.status!=='archived').map((q,i)=>[String(i+1).padStart(2,'0'),currentReportLocale.startsWith('en')&&EN_STANDARD_QUESTION_LABELS[q.id]?EN_STANDARD_QUESTION_LABELS[q.id]:(q.prompt||q.id),q.id==='starting_budget'&&selectedBudget(idea.answers[q.id].value)?.amount===null?((currentReportLocale.startsWith('en')?(selectedBudget(idea.answers[q.id].value)?.mode==='optimal'?'Requested recommended startup budget in ':'Requested minimum startup budget in '):(selectedBudget(idea.answers[q.id].value)?.mode==='optimal'?'Prośba o oszacowanie optymalnego budżetu w ':'Prośba o oszacowanie minimalnego budżetu w '))+selectedBudget(idea.answers[q.id].value)?.currency):reportClosedAnswer(q.id,idea.answers[q.id].value),idea.answers[q.id].informationStatus==='unknown'?'Do potwierdzenia':'Deklaracja klienta']);
  const c1=chapter(1,'IDEA DISCOVERY','Pomysł, cele i odpowiedzi właściciela projektu.',
   genericPair(block('Istota pomysłu',text(idea.answers?.idea_description?.value)),block('Zakres działalności',field('Branża',idea.answers?.idea_industry?.value)+field('Forma',reportClosedAnswer('idea_business_type',idea.answers?.idea_business_type?.value))+field('Rynek',idea.answers?.target_market?.value)+field('Kraj działalności (jeśli wskazano)',d.businessCountry||d.meta?.businessCountry||'')))+
@@ -282,11 +283,12 @@ function makeSections(p){
   (currentReportLocale.startsWith('en')?`<div class="warning">BETA: Financial figures below use ${esc(currentReportCurrency)}. Changing the report language does not convert values or apply country-specific taxes, legal rules or financial assumptions. Verify locally before investing.</div>`:'')+
   (()=>{const budget=budgetForSnapshot(d),heldReserve=Math.max(0,Number(base.cashReserve)||0,Number(base.cashReserveFloor)||0);if(!budget)return '';
    return Object.entries(scenarioMap).map(([key,title])=>{const needed=scenarios[key]?.minimumCapital;if(!Number.isFinite(needed)||needed+heldReserve<=budget.amount)return '';
-    const gap=needed+heldReserve-budget.amount;
+    const gap=Math.round((needed+heldReserve-budget.amount)*100)/100;
     const funding=fp.financialGuard?.scenarios?.[key]||{};
-    const breakdown=Number.isFinite(funding.startupExpensesShortfall)&&Number.isFinite(funding.preSaleFundingShortfall)?(currentReportLocale.startsWith('en')?` Startup-expenses gap: ${formatProjectMoney(funding.startupExpensesShortfall,budget.currency,'en')}; gap before first sale: ${formatProjectMoney(funding.preSaleFundingShortfall,budget.currency,'en')}; total projected funding gap: ${formatProjectMoney(funding.totalFundingShortfall,budget.currency,'en')}.`:` Luka na wydatki startowe: ${formatProjectMoney(funding.startupExpensesShortfall,budget.currency,'pl')}; luka przed pierwszą sprzedażą: ${formatProjectMoney(funding.preSaleFundingShortfall,budget.currency,'pl')}; łączna luka finansowania: ${formatProjectMoney(funding.totalFundingShortfall,budget.currency,'pl')}.`):'';
-    const message=currentReportLocale.startsWith('en')?`Estimated funding needed: ${formatProjectMoney(needed,budget.currency,'en')}; cash reserve to retain: ${formatProjectMoney(heldReserve,budget.currency,'en')} (not an expense). This exceeds the ${formatProjectMoney(budget.amount,budget.currency,'en')} available budget by ${formatProjectMoney(gap,budget.currency,'en')}. Verify before committing funds.${breakdown}`:`Kapitał wymagany: ${formatProjectMoney(needed,budget.currency,'pl')}; rezerwa do zachowania: ${formatProjectMoney(heldReserve,budget.currency,'pl')} (nie jest wydatkiem). Kwota przekracza budżet ${formatProjectMoney(budget.amount,budget.currency,'pl')} o ${formatProjectMoney(gap,budget.currency,'pl')}. Sprawdź możliwość sfinansowania.${breakdown}`;
-    return `<div class="warning"><strong>${currentReportLocale.startsWith('en')?'FINANCING GAP — '+({pessimistic:'CONSERVATIVE',realistic:'BASE CASE',optimistic:'OPTIMISTIC'}[key]):'LUKA FINANSOWANIA — '+title.toUpperCase()}</strong><p>${esc(message)}</p></div>`;
+    const timingNote=currentReportLocale.startsWith('en')?' Minimum capital includes the greater of the month-end cash deficit and the estimated cost before the first planned sale; fixed costs are prorated using four-week months.':' Kapitał minimalny uwzględnia większy z niedoborów: na koniec miesiąca lub przed pierwszą planowaną sprzedażą; koszty stałe rozłożono proporcjonalnie w czterotygodniowych miesiącach.';
+    const breakdown=Number.isFinite(funding.startupExpensesShortfall)&&Number.isFinite(funding.preSaleFundingShortfall)?(currentReportLocale.startsWith('en')?` Startup-expenses gap: ${exactMoney(funding.startupExpensesShortfall)}; gap before first sale: ${exactMoney(funding.preSaleFundingShortfall)}; total projected funding gap: ${exactMoney(funding.totalFundingShortfall)}.`:` Luka na wydatki startowe: ${exactMoney(funding.startupExpensesShortfall)}; luka przed pierwszą sprzedażą: ${exactMoney(funding.preSaleFundingShortfall)}; łączna luka finansowania: ${exactMoney(funding.totalFundingShortfall)}.`):'';
+    const message=currentReportLocale.startsWith('en')?`Estimated funding needed: ${exactMoney(needed)}; cash reserve to retain: ${exactMoney(heldReserve)} (not an expense). This exceeds the ${exactMoney(budget.amount)} available budget by ${exactMoney(gap)}. Verify before committing funds.${breakdown}`:`Kapitał wymagany: ${exactMoney(needed)}; rezerwa do zachowania: ${exactMoney(heldReserve)} (nie jest wydatkiem). Kwota przekracza budżet ${exactMoney(budget.amount)} o ${exactMoney(gap)}. Sprawdź możliwość sfinansowania.${breakdown}`;
+    return `<div class="warning"><strong>${currentReportLocale.startsWith('en')?'FINANCING GAP — '+({pessimistic:'CONSERVATIVE',realistic:'BASE CASE',optimistic:'OPTIMISTIC'}[key]):'LUKA FINANSOWANIA — '+title.toUpperCase()}</strong><p>${esc(message+timingNote)}</p></div>`;
    }).join('');})()+
   (()=>{const selected=selectedBudget(d?.idea?.answers?.starting_budget?.value??d?.answers?.starting_budget?.value);if(!selected||selected.mode==='known')return '';
    const isOptimal=selected.mode==='optimal';const label=currentReportLocale.startsWith('en')?(isOptimal?'RECOMMENDED STARTUP BUDGET':'MINIMUM STARTUP BUDGET'):(isOptimal?'OPTYMALNY BUDŻET NA START':'MINIMALNY BUDŻET NA START');
@@ -399,7 +401,7 @@ function makeSections(p){
 }
 function previewText(v,max=240){return brief(v,max);}
 function makeExecutive(payload){
- const p=payload||{},i=p.idea||{},m=p.model||{},b=p.brand||{},f=p.finance?.plan||{},deep=p.deepStages||{};
+ const p=payload||{},i=p.idea||{},m=p.model||{},b=p.brand||{},f=globalThis.DLFinancialContract.normalizeFundingBaseline(p.finance?.plan||{}),deep=p.deepStages||{};
  const ideaText=i.answers?.idea_description?.value;
  const headlines=[
   ['01','POMYSŁ',ideaText||p.meta?.name],

@@ -1,3 +1,4 @@
+import './financial_contract.js';
 import {localizedSystem} from './project_language.mjs';
 import {requireCurrencyForContext} from './currency_policy.mjs';
 /** DROP LAB / stage 08 — Gemini proposes a variable-length launch plan. No verified completion claims. */
@@ -15,7 +16,7 @@ export function launchContext(input){
  const requiredCurrency=requireCurrencyForContext(input);
  if(String(finance.plan.currency||'PLN')!==requiredCurrency)throw Error('B016: Launch cannot use a financial model in a different currency.');
  const answers=Object.entries(a).slice(0,90).map(([id,v])=>({question:clean(input?.project?.questionTexts?.[id]||id,150),answer:clean(v?.value,480),status:clean(v?.informationStatus,35)})).filter(x=>x.answer);
- const market=input.market||{},model=input.model||{},draft=product.draft||{},mp=marketing.plan||{},fp=finance.plan||{},base=fp.base||{},realistic=fp.scenarios.realistic;
+ const market=input.market||{},model=input.model||{},draft=product.draft||{},mp=marketing.plan||{},fp=globalThis.DLFinancialContract.normalizeFundingBaseline(finance.plan||{}),base=fp.base||{},realistic=fp.scenarios.realistic;
  return {
   answers,
   businessCountry:clean(input?.project?.businessCountry||input?.businessCountry,100)||null,
@@ -26,7 +27,7 @@ export function launchContext(input){
   brand:{name:clean(brand.name,125),brandNameUndecided:!String(brand.name||'').trim(),direction:clean(brand.direction,160),tagline:clean(brand.tagline,160)},
   marketing:{channels:(mp.channels||[]).slice(0,5).map(v=>clean(v?.name||v,80)),slots:(mp.slots||[]).slice(0,15).map(s=>({day:s.day,channel:clean(s.channel,70),topic:clean(s.topic,140)})),setup:(mp.setup||[]).slice(0,8).map(v=>clean(v,160)),campaigns:(mp.campaigns||[]).slice(0,3).map(v=>clean(v?.name||v?.title||'',110))},
   planningWeeks:planningWeeksForContext({answers,product:{name:draft.name,description:draft.description}}),
-  finance:{currency:requiredCurrency,unit:clean(base.unit,70),price:base.price,unitCost:base.unitCost,initialUnits:base.initialUnits,initialCosts:base.startup,fixedCosts:base.fixed,firstYearRevenue:realistic.revenue,firstYearOperatingResult:realistic.operating,firstYearCashFlow:realistic.cashFlow,firstSaleMonth:(Number(base.monthsBeforeFirstSale)||0)+1,monthsBeforeFirstSale:Number(base.monthsBeforeFirstSale)||0,minimumCapital:realistic.minimumCapital,assumptions:(fp.assumptions||[]).slice(0,6).map(v=>clean(v,240)),checks:(fp.checks||[]).slice(0,6).map(v=>clean(v,240)),verifiedCosts:false,taxesIncluded:false}
+  finance:{currency:requiredCurrency,unit:clean(base.unit,70),price:base.price,unitCost:base.unitCost,initialUnits:base.initialUnits,initialCosts:base.startup,fixedCosts:base.fixed,firstYearRevenue:realistic.revenue,firstYearOperatingResult:realistic.operating,firstYearCashFlow:realistic.cashFlow,firstSaleMonth:(Number(base.monthsBeforeFirstSale)||0)+1,monthsBeforeFirstSale:Number(base.monthsBeforeFirstSale)||0,minimumCapital:realistic.minimumCapital,preSaleCapital:realistic.preSaleCapital,financialGuard:fp.financialGuard,assumptions:(fp.assumptions||[]).slice(0,6).map(v=>clean(v,240)),checks:(fp.checks||[]).slice(0,6).map(v=>clean(v,240)),verifiedCosts:false,taxesIncluded:false}
  };
 }
 /** Deterministic complexity estimate. Unknown/regulated cases remain conservative; currency and language never determine it. */
