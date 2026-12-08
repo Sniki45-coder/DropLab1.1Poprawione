@@ -1,4 +1,4 @@
-import {auditStageSemantics} from './semantic_guards.mjs';
+import {auditStageSemantics,repairOptimizationNarrative} from './semantic_guards.mjs';
 import './financial_contract.js';
 import {currencyMismatches} from './currency_policy.mjs';
 import {enforceRealityFinance} from './finance_semantics.mjs';
@@ -226,7 +226,7 @@ export function auditStageCapacityLimitClaims(stage,report,context){
  };
  walk(report);return failures;
 }
-export function enforceStageIntegrity(stage,report,context){
+export function enforceStageIntegrity(stage,report,context,{repairOptimization=false}={}){
  // Stage 04 candidate scopes and subsequent manual edits must honour all
  // customer-confirmed exclusions, not just description and pricing fields.
  if(stage==='product'){
@@ -241,7 +241,10 @@ export function enforceStageIntegrity(stage,report,context){
  if(stage==='finance'&&report?.base)report={...report,base:globalThis.DLFinancialContract.lockReserve(report.base,context)};
  const reserveIssues=globalThis.DLFinancialContract.auditReserveActions(report,context,stage);
  if(reserveIssues.length)throw Error('Judge Engine protected reserve: '+reserveIssues[0].message+' ('+reserveIssues[0].path+')');
- const semantic=auditStageSemantics(stage,report,context);if(semantic.length)throw Error(`Judge Engine semantic gate (${semantic[0].code}, ${semantic[0].path}): ${semantic[0].message}`);
+ const semantic=auditStageSemantics(stage,report,context);
+ const repairable=stage==='optimization'&&repairOptimization&&semantic.some(x=>x.code==='OPTIMIZATION_UNCALCULATED_RETURN');
+ const blocking=repairable?semantic.filter(x=>x.code!=='OPTIMIZATION_UNCALCULATED_RETURN'):semantic;
+ if(blocking.length)throw Error(`Judge Engine semantic gate (${blocking[0].code}, ${blocking[0].path}): ${blocking[0].message}`);
  const projectCurrency=context?.currency||context?.finance?.currency||null;
  if(projectCurrency){const mismatch=currencyMismatches(report,projectCurrency);if(mismatch.length)throw Error('B016: AI output contains '+mismatch[0].currency+' in a '+projectCurrency+' project ('+mismatch[0].path+').');}
  if(['reality','optimization'].includes(stage)&&context?.finance?.financialGuard){
@@ -256,6 +259,10 @@ export function enforceStageIntegrity(stage,report,context){
  const hard=auditHardConstraints(report,context?.__dlHardConstraints);
  if(hard.length)throw Error(`Client hard constraint: ${hard[0].message}`);
  if(!result.ok){const e=result.issues[0];throw Error(`Kontrola spójności (${e.code}, ${e.path}): ${e.message}`);}
+ if(repairable){
+  console.info('[DROP LAB optimization] Uncalculated financial outcomes converted to conditional narrative.');
+  return enforceStageIntegrity(stage,repairOptimizationNarrative(report,context),context);
+ }
  return report;
 }
 /** Cross-stage checks are scoped to committed launch scale, not examples, ranges or future pilots. */

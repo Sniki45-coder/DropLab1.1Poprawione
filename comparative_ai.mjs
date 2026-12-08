@@ -353,7 +353,7 @@ export async function compareStage({stage,context,apiKey,primaryModel,secondaryM
    system:'You produce JSON for ONE approved service, with unverified individual economic assumptions. No merged services, no fictitious confirmed facts.',
    prompt:servicePrompt,temperature:.1,reserveRetry:reserve,parser:parseFinanceAIJson,fetchFn:openRouterFetchFn});
  }
- const spec=queryOverrides[stage]||specs[stage]||null;const originalPrompt=spec?spec.prompt(context):deepPrompts(stage,context).prompt;const prompt=originalPrompt+'\n'+stagePrejudgeDirective(stage,context),system=localizedSystem(spec?(typeof spec.system==='function'?spec.system(context):spec.system):deepPrompts(stage,context).system,context);
+ const spec=queryOverrides[stage]||specs[stage]||null;const originalPrompt=spec?spec.prompt(context):deepPrompts(stage,context).prompt;const prompt=originalPrompt+'\n'+stagePrejudgeDirective(stage,context)+(stage==='optimization'?'\nStage 10 is qualitative: do not state any new monetary outcome after a proposed change, even as an estimate. Preserve the approved finance baseline. Give concrete tests and conditional recommendations without uncalculated figures.':''),system=localizedSystem(spec?(typeof spec.system==='function'?spec.system(context):spec.system):deepPrompts(stage,context).system,context);
  async function generate(label,duplicate=false,validationFeedback='',previous=null){
   if(!reserve())throw Error('Limit dostępnych wywołań AI — poprzednie wyniki są zapisane.');
   const second=label==='B';let raw;
@@ -375,7 +375,7 @@ export async function compareStage({stage,context,apiKey,primaryModel,secondaryM
    return enforceStageIntegrity(stage,stage==='marketing'?conditionaliseMarketingClaims(normalised,context):normalised,context);
   }
   const validated=validateDeep(stage,raw,context.language);
-  return enforceStageIntegrity(stage,stage==='reality'?checkRealityPriceConflicts(correctRealityClassification(validated,context),context):validated,context);
+  return enforceStageIntegrity(stage,stage==='reality'?checkRealityPriceConflicts(correctRealityClassification(validated,context),context):validated,context,{repairOptimization:stage==='optimization'});
  }
  const [a,b]=await Promise.allSettled([generate('A'),generate('B')]);
  let A=a.status==='fulfilled'?a.value:null,B=b.status==='fulfilled'?b.value:null;
@@ -538,7 +538,7 @@ export async function compareStage({stage,context,apiKey,primaryModel,secondaryM
     return enforceStageIntegrity(stage,conditionaliseMarketingClaims(spec.normalize(raw,context),context),context);
    }
    const checked=spec?spec.normalize(revised,context):validateDeep(stage,revised,context.language);
-   return enforceStageIntegrity(stage,stage==='reality'?checkRealityPriceConflicts(correctRealityClassification(checked,context),context):checked,context);
+   return enforceStageIntegrity(stage,stage==='reality'?checkRealityPriceConflicts(correctRealityClassification(checked,context),context):checked,context,{repairOptimization:stage==='optimization'});
   }
   try{return await generate(preferred,true,feedback,previous);}
   catch(error){

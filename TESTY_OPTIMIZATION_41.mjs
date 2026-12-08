@@ -1,0 +1,40 @@
+import assert from 'node:assert/strict';
+import {auditOptimizationProjections,repairOptimizationNarrative} from './semantic_guards.mjs';
+import {enforceStageIntegrity} from './integrity_engine.mjs';
+import {compareStage} from './comparative_ai.mjs';
+let count=0;
+const ok=s=>console.log('PASS',++count,s);
+const accept={winner:'A',decision:'accept',critical:false,reason:'Reviewed conditional recommendations.',corrections:[]};
+for(const language of ['pl','en']){
+ const en=language==='en',currency=en?'USD':'PLN',amount=en?'$9999':'9999 zł';
+ const finance={currency,price:45,serviceMinutes:75,scenarios:{realistic:{revenue:100,operating:30,cashFlow:20,cumulative:10}}};
+ const ctx={language,currency,finance,answers:[]};
+ const before=structuredClone(ctx);
+ const change=en?'Compare a revised intake process. Profit will increase to '+amount+'.':'Porównaj zmieniony proces przyjmowania zleceń. Po optymalizacji zysk wzrośnie do '+amount+'.';
+ const why=en?'A simpler intake procedure may save time.':'Prostszy proces przyjmowania zleceń może zaoszczędzić czas.';
+ const test=en?'Measure actual handling time before adopting the change.':'Zmierz rzeczywisty czas obsługi przed wdrożeniem zmiany.';
+ const tradeoff=en?'Testing requires additional administrative time.':'Test wymaga dodatkowego czasu administracyjnego.';
+ const draft={headline:en?'Options for cautious improvements':'Opcje ostrożnego usprawnienia',summary:en?'Test proposed changes before adopting them.':'Przetestuj proponowane zmiany przed wdrożeniem.',levers:Array.from({length:3},(_,i)=>({change:i===0?change:en?'Compare alternative process '+i:'Porównaj wariant procesu '+i,why,test,tradeoff})),profitability:en?'After optimisation profits will increase to '+amount+'.':'Po optymalizacji zysk wzrośnie do '+amount+'.',constraints:[why,test,tradeoff]};
+ assert.equal(auditOptimizationProjections(draft,finance).length,2);ok(language+' detects both logged failure locations');
+ assert.throws(()=>enforceStageIntegrity('optimization',draft,ctx),/OPTIMIZATION_UNCALCULATED_RETURN/);ok(language+' ordinary validation remains strict');
+ const fixed=enforceStageIntegrity('optimization',draft,ctx,{repairOptimization:true});
+ assert.equal(auditOptimizationProjections(fixed,finance).length,0);assert.ok(!JSON.stringify(fixed).includes('9999'));assert.ok(fixed.levers[0].change.includes(change.split('. ')[0]));assert.deepEqual(fixed.levers[1],draft.levers[1]);assert.deepEqual(ctx,before);assert.ok(draft.profitability.includes('9999'));ok(language+' conditional repair preserves baseline and independent recommendation');
+ assert.deepEqual(repairOptimizationNarrative(fixed,ctx),fixed);ok(language+' idempotence');
+ const illegal={...draft,summary:en?'A waiver eliminates all liability.':'Umowa gwarantuje brak odpowiedzialności.'};
+ assert.throws(()=>enforceStageIntegrity('optimization',illegal,ctx,{repairOptimization:true}),/LEGAL_FALSE_IMMUNITY/);ok(language+' unrelated legal gate still blocks');
+ const foreign={...draft,summary:en?'Pay 500 GBP for the proposed option.':'Zapłać 500 GBP za proponowaną opcję.'};
+ assert.throws(()=>enforceStageIntegrity('optimization',foreign,ctx,{repairOptimization:true}),/B016/);ok(language+' foreign currency gate still blocks');
+ let judgeCalls=0,producerCalls=0;
+ const res=await compareStage({stage:'optimization',context:ctx,apiKey:'fixture',primaryModel:'stub',reserve:()=>true,fetchFn:async(_url,options)=>{
+  const prompt=JSON.parse(options.body).contents[0].parts[0].text;assert.match(prompt,/Stage 10 is qualitative/);producerCalls++;
+  return Response.json({candidates:[{finishReason:'STOP',content:{parts:[{text:JSON.stringify(draft)}]}}]});
+ },judgeOverride:async({prompt})=>{judgeCalls++;return accept;}});
+ assert.equal(res.review.judgeVerified,true);assert.ok(judgeCalls>0);assert.equal(producerCalls,2);assert.ok(!JSON.stringify(res.report).includes('9999'));ok(language+' real compareStage transport path, mock AI');
+ const otherFields={...draft,summary:draft.profitability,constraints:[...draft.constraints.slice(0,2),draft.profitability],levers:draft.levers.map((x,i)=>i===1?{...x,tradeoff:draft.profitability}:x)};
+ assert.equal(auditOptimizationProjections(otherFields,finance).length,5);
+ const otherFixed=enforceStageIntegrity('optimization',otherFields,ctx,{repairOptimization:true});assert.equal(auditOptimizationProjections(otherFixed,finance).length,0);assert.ok(!JSON.stringify(otherFixed).includes('9999'));ok(language+' same rule covers all stage text, not just the logged paths');
+ const secondary=await compareStage({stage:'optimization',context:ctx,apiKey:'fixture',primaryModel:'stub',openRouterKey:'fixture',openRouterModel:'fake',reserve:()=>true,fetchFn:async()=>{throw Error('fixture primary unavailable');},openRouterFetchFn:async()=>Response.json({choices:[{message:{content:JSON.stringify(otherFields)}}]}),judgeOverride:async()=>accept});
+ assert.equal(secondary.review.judgeVerified,true);assert.ok(!JSON.stringify(secondary.report).includes('9999'));ok(language+' OpenRouter transport uses same repair');
+ await assert.rejects(compareStage({stage:'optimization',context:ctx,apiKey:'fixture',primaryModel:'stub',reserve:()=>true,fetchFn:async()=>Response.json({candidates:[{finishReason:'STOP',content:{parts:[{text:JSON.stringify(draft)}]}}]}),judgeOverride:async()=>({winner:'A',decision:'reject',critical:true,reason:'Material recommendation is not feasible.',corrections:[{issue:'Material recommendation is not feasible.'}]}),maxJudgeCorrections:0}),/Independent review did not approve/);ok(language+' no bypass of independent judge');
+}
+console.log('PASS all '+count+' optimization checks.');
