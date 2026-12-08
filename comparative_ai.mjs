@@ -81,7 +81,7 @@ export const GEMINI_JUDGE_RESPONSE_SCHEMA={
   corrections:{type:'ARRAY',items:{type:'OBJECT',properties:{path:{type:'STRING'},issue:{type:'STRING'},evidence:{type:'STRING'}},required:['path','issue','evidence']}}
  },required:['winner','decision','critical','reason','corrections']
 };
-export async function geminiGeneric({apiKey,model,system,prompt,temperature=.28,fetchFn=fetch,judgeMode=false}){
+export async function geminiGeneric({apiKey,model,system,prompt,temperature=.28,fetchFn=fetch,judgeMode=false,responseSchema=null}){
  const generationConfig={temperature,responseMimeType:'application/json',maxOutputTokens:judgeMode?12000:7000};
  if(judgeMode){
   // JSON MIME alone is a hint. In judge mode require a schema rather than
@@ -89,6 +89,7 @@ export async function geminiGeneric({apiKey,model,system,prompt,temperature=.28,
   generationConfig.responseSchema=GEMINI_JUDGE_RESPONSE_SCHEMA;
   if(/^gemini-3(?:\.|-|$)/i.test(String(model||'')))generationConfig.thinkingConfig={thinkingLevel:'low'};
  }
+ if(!judgeMode&&responseSchema){generationConfig.responseSchema=responseSchema;if(/^gemini-3(?:\.|-|$)/i.test(String(model||'')))generationConfig.thinkingConfig={thinkingLevel:'low'};}
  const payload=JSON.stringify({systemInstruction:{parts:[{text:system}]},contents:[{role:'user',parts:[{text:prompt}]}],generationConfig});
  let response;
  try{response=await jsonRequest(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,{method:'POST',headers:{'x-goog-api-key':apiKey,'Content-Type':'application/json'},body:payload},115000,fetchFn);}
@@ -102,8 +103,9 @@ export async function geminiGeneric({apiKey,model,system,prompt,temperature=.28,
   console.warn('[DROP LAB judge response] provider=gemini code=JUDGE_MAX_TOKENS finishReason='+finishReason+' responseChars='+t.length);
   throw error;
  }
+ if(!judgeMode&&responseSchema&&finishReason==='MAX_TOKENS'){const error=Error('FINAL_REPAIR_MAX_TOKENS');error.code='FINAL_REPAIR_MAX_TOKENS';console.warn('[DROP LAB repair response] provider=gemini code='+error.code+' responseChars='+t.length);throw error;}
  try{return parse(t);}catch(cause){
-  if(!judgeMode)throw cause;
+  if(!judgeMode){if(!responseSchema)throw cause;const error=Error('FINAL_REPAIR_INVALID_JSON');error.code='FINAL_REPAIR_INVALID_JSON';console.warn('[DROP LAB repair response] provider=gemini code='+error.code+' finishReason='+finishReason+' responseChars='+t.length);throw error;}
   const error=Error('GEMINI_JUDGE_INVALID_JSON: '+String(cause?.message||'invalid output').slice(0,180));
   error.code='JUDGE_INVALID_JSON';error.provider='gemini';error.finishReason=finishReason;
   console.warn('[DROP LAB judge response] provider=gemini code=JUDGE_INVALID_JSON finishReason='+finishReason+' responseChars='+t.length);

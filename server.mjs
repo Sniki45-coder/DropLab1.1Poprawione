@@ -2,7 +2,7 @@ import {reconcileConfirmedFinance,reviseFinalFinance} from './final_finance_repa
 import {repairGate,acceptedRepair} from './targeted_repair.mjs';
 import {loadFinalPDF,commitFinalPDF} from './immutable_pdf.mjs';
 import {QUALITY_SYSTEM} from './targeted_repair.mjs';
-import {runFinalStageRepair,runFinalStageQuality,finalIssueStage,FINAL_STAGE_REPAIR_SYSTEM} from './final_stage_repair.mjs';
+import {runFinalStageRepair,runFinalStageQuality,finalIssueStage,FINAL_STAGE_REPAIR_SYSTEM,FINAL_STAGE_REPAIR_RESPONSE_SCHEMA} from './final_stage_repair.mjs';
 import {reportSourceFromSnapshot,deterministicFinalGate,readRenderedPDF,finalAuditPacket,FINAL_SYSTEM,auditFinalPacket} from './final_pdf_judge.mjs';
 import {normalizeProjectLanguage,localizedSystem} from './project_language.mjs';
 import {makeResilientGeminiFetch} from './gemini_transport.mjs';
@@ -336,7 +336,7 @@ async function handleRequest(req,res){
          const canRepairGate=gate.blocked&&key&&deterministicIssues.every(i=>finalIssueStage(i)>=6);
          if(gate.blocked&&!canRepairGate){console.warn('[DROP LAB FINAL DETERMINISTIC BLOCK]',JSON.stringify(gate.issues.filter(i=>i.severity==='blocking').slice(0,20).map(i=>({code:i.code,stage:i.stage}))));return json(res,409,{error:'Final report requires internal correction. Saved work and credit are preserved.',code:'FINAL_DETERMINISTIC_BLOCK',issues:gate.issues.filter(i=>i.severity==='blocking')});}
          const expectedRevision=paidOwner.project.revision;
-         const job=await aiLoopGuard.acquire({userId:paidOwner.user.id,projectId:paidOwner.project.id,route:'/api/report/final-judge',revision:expectedRevision,body:'immutable-v44-finance-repair'});
+         const job=await aiLoopGuard.acquire({userId:paidOwner.user.id,projectId:paidOwner.project.id,route:'/api/report/final-judge',revision:expectedRevision,body:'immutable-v45-sparse-repair'});
          if(job.state!=='acquired'){
           const issued=await loadFinalPDF(platform,paidOwner.user.id,paidOwner.project.id);
           if(issued)return json(res,200,{downloadUrl:rememberPDF(issued),bytes:issued.length,expiresInSeconds:300,finalAudit:'approved'});
@@ -357,7 +357,7 @@ async function handleRequest(req,res){
            };
            const produce=async(prompt,system=FINAL_STAGE_REPAIR_SYSTEM)=>{
             if(job.lease.lost||!reserveAiCall())throw Error('FINAL_REPAIR_QUOTA_OR_LEASE');
-            return geminiGeneric({apiKey:key,model,system,prompt,temperature:.1,fetchFn:resilientGeminiFetch});
+            return geminiGeneric({apiKey:key,model,system,prompt,temperature:.1,fetchFn:resilientGeminiFetch,responseSchema:system===FINAL_STAGE_REPAIR_SYSTEM?FINAL_STAGE_REPAIR_RESPONSE_SCHEMA:null});
            };
            const review=async(candidate,gate)=>{
             if(job.lease.lost)throw Error('FINAL_REPAIR_LEASE_LOST');
