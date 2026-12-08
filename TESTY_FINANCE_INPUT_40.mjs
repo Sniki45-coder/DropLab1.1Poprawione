@@ -44,3 +44,13 @@ for(const lang of ['pl','en']){
 }
 assert.deepEqual(results[0],results[1]);count++;
 console.log('PASS '+count+' PL/EN checks and mocked producer/judge paths; equivalent arithmetic inputs, protected facts, scenario recovery and hard errors');
+for(const lang of ['pl','en']){
+ const {ctx,doc}=fixture(lang);const original=normalizeFinanceOutput(doc,ctx);let fresh=0,ordinary=0,judges=0;
+ const result=await compareStage({stage:'finance',context:ctx,apiKey:'fixture',primaryModel:'first',secondaryModel:'second',reserve:()=>true,
+  queryOverrides:{finance:{system:'stub',prompt:()=>'',normalize:v=>v,query:async c=>{
+   if(c.__dlJudgeRepair?.includes('FRESH CONSERVATIVE RECOVERY')){fresh++;assert.equal(c.__dlPreviousDraft,undefined);return{report:normalizeFinanceOutput({...doc,initialUnits:'4'},ctx)};}
+   if(c.__dlJudgeRepair)ordinary++;return{report:structuredClone(original)};
+  }}},judgeOverride:async()=>++judges===1?{winner:'A',decision:'revise',critical:true,reason:'Demand estimate needs refinement.',corrections:[{path:'initialUnits',issue:'Use a more conservative assumption.'}]}:{winner:'A',decision:'accept',critical:false,reason:'Checked.',corrections:[]}});
+ assert.equal(fresh,1);assert.equal(ordinary,1);assert.equal(judges,2);assert.equal(result.report.base.initialUnits,4);assert.equal(result.report.base.price,45);assert.equal(result.report.base.serviceMinutes,75);assert.equal(result.report.base.cashReserve,150);assert.equal(result.review.judgeVerified,true);
+ console.log('PASS',lang,'finance bounded fresh recovery, actual calculator, locked facts');
+}

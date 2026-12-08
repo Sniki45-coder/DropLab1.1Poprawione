@@ -39,6 +39,7 @@ export async function createCloudBridge(){
  async function request(endpoint,opts){const r=await authed('/api/platform/'+endpoint,opts);const body=await r.json().catch(()=>({}));if(!r.ok)throw Error(body.error||`HTTP ${r.status}`);return body;}
  const loaded=await request('projects/'+id);
  const project=loaded.project;
+ if(project?.id!==id||project?.user_id&&project.user_id!==session.user?.id)throw Error('PROJECT_IDENTITY_MISMATCH');
  const storedLanguage=project.snapshot?.language==='en'?'en':project.snapshot?.language==='pl'?'pl':(()=>{try{return localStorage.getItem('dl_project_language_'+id)==='en'?'en':'pl';}catch{return 'pl';}})();
  let revision=project.revision;
  let finalized=project.status==='finalized';
@@ -83,8 +84,8 @@ export async function createCloudBridge(){
  // Pending backups survive interrupted autosaves; confirmed backups survive successful saves.
  const backup=readJSON(pendingKey)||(await idbBackup('read'));
  const confirmed=(await idbBackup('read',null,'confirmed:'+id))||readJSON('dl_cloud_confirmed_'+id);
- const legacy=readJSON(legacyKey); // Legacy backup is used only if project+idea match.
- const candidates=[backup?.snapshot,confirmed?.snapshot,legacy].filter(x=>x?.version==='2.2');
+ // A global guest-mode snapshot must never be recovered into a cloud project.
+ const candidates=[backup?.snapshot,confirmed?.snapshot].filter(x=>x?.version==='2.2');
  if(snapshot){
   for(const candidate of candidates){
    if(shouldRecover(snapshot,candidate)){

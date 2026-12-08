@@ -73,7 +73,7 @@ export class DropLabPlatform{
  async getProject(user,id){
   if(!/^[0-9a-f-]{36}$/i.test(id))return null;
   const p=await this.select('dl_projects',`select=*&id=eq.${encodeURIComponent(id)}&user_id=eq.${encodeURIComponent(user)}&limit=1`);
-  return p?.[0]||null;
+  const row=p?.[0];return row?.id===id&&row?.user_id===user?row:null;
  }
  async ownerForApi(req,res){const user=await this.auth(req);if(!user){send(res,401,{error:'Zaloguj się, aby korzystać z DROP LAB.'});return null;}return user;}
  async authorizePaid(req,res){

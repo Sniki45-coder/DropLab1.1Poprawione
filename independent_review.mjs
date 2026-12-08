@@ -67,8 +67,15 @@ export function normaliseStageVerdict(raw,{single=false}={}){
 }
 export function stageRevisionFeedback(verdict){
  const notes=(verdict.corrections||[]).map(c=>[c.path?`Location hint (not an address): ${c.path}`:'',c.issue,c.evidence?`Evidence: ${c.evidence}`:''].filter(Boolean).join(' — '));
- return `Independent review: ${verdict.reason||''}\n${notes.join('\n')}\nReturn the complete original schema with only the required substantive changes. Keep unaffected content, confirmed customer facts, approved decisions, source evidence and currency. No invented facts or financial arithmetic.`;
+ return `Independent review: ${verdict.reason||''}\n${notes.join('\n')}\nReturn the complete original schema with only the required substantive changes. Keep unaffected content, confirmed customer facts, approved decisions, source evidence and currency. No invented facts or financial arithmetic. If evidence is insufficient, remove the unsupported statement or clearly express it as a hypothesis with a verification action. Do not invent a substitute fact.`;
 }
+/** One distinct recovery strategy after ordinary corrections fail. A conservative
+ * fresh draft is not approval; it must pass the original schema, gates and judge. */
+export const conservativeStageRules='Use confirmed customer facts and calculator outputs as the authoritative baseline. In prose, omit optional unsupported factual assertions; express necessary unknowns explicitly as hypotheses or estimates with a specific check to validate it. Do not invent exact competitor prices, demand, suppliers, commitments or permissions. Do not present a proposed purchase, partner, resource or customer as already confirmed. Keep the existing required schema and useful practical actions. For finance, retain approved inputs and use the original calculator; unconfirmed planning estimates must be identified as estimates, not deleted to fabricate feasibility.';
+export function stageRecoveryFeedback(verdict){
+ return 'FRESH CONSERVATIVE RECOVERY — discard the rejected draft and generate a different, simpler complete answer from the original project context. '+conservativeStageRules+' Resolve these review findings without repeating the rejected assertions: '+(verdict?.reason||'')+'\n'+(verdict?.corrections||[]).slice(0,12).map(c=>`${c.path||'Stage'}: ${c.issue||''}`).join('\n');
+}
+export function stageRecoveryBlocked(error){const message=String(error?.message||error||'');const code=String(error?.code||'');return [401,402,403,408,413,429,500,502,503,504].includes(Number(error?.status))||/(?:\bHTTP[ _-]*(?:401|402|403|408|413|429|500|502|503|504)\b|billing|quota|circuit.open|limit zapytań|limit wywołań|limit dostępnych|brak środków|timeout|aborted|missing.*api.key|brak.*api.key)/i.test(message+' '+code)||/^(?:AbortError|TimeoutError)$/.test(error?.name||'');}
 const PROHIBITED=new Set(['__proto__','prototype','constructor']);
 const numericKey=/^(?:price|quantity|unitcost|startup|fixed|cashreserve|cost|amount|currency|growth|factors|initialunits|scenarios|capacitypermonth|serviceminutes)$/i;
 /** Judge-requested patching of prose only. Numeric financial changes require

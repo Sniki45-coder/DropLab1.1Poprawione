@@ -3177,6 +3177,9 @@ function blueprintReportSource(){
   marketing:getMarketing(),finance:getFinance(),launch:getLaunch(),deepStages:data.deepStages||{}
  };
 }
+function assertPreparedProject(payload){
+ if(window.DLCloud&&(payload?.projectId!==window.DLCloud.id||window.DLCloud.id!==new URLSearchParams(location.search).get('project')))throw Error(tr('Serwer zwrócił plik innego projektu. Pobieranie zatrzymano.','The server returned a file for a different project. Download stopped.'));
+}
 async function prepareFinalJudgeDialog(explicitRetry=false){
  if(finalV2Busy||finalV2Ready||!window.DLCloud||!finalJudgeV2Enabled)return;
  finalV2Busy=true;
@@ -3198,6 +3201,7 @@ async function prepareFinalJudgeDialog(explicitRetry=false){
    try{const r=await post('status=1'),p=await r.json().catch(()=>({}));if([502,503,504].includes(r.status)&&!p.code&&!p.failureCode&&transient++<2)continue;response=r;payload=p;transient=0;}catch(e){if(++transient>=3)throw e;}
   }
   if(response.status!==200||!/^\/api\/report\/download\/[A-Za-z0-9_-]{43}$/.test(payload.downloadUrl||''))throw Error(payload.code||'FINAL_V2_NOT_READY');
+  assertPreparedProject(payload);
   finalV2Ready=true;overlay.classList.remove('dl-final-v2-running');download.hidden=false;newProject.hidden=false;showFinishDialog();
  }catch(error){
   console.warn('[DROP LAB FINAL V2 UI]',String(error.message||error).slice(0,120));overlay.classList.remove('dl-final-v2-running');
@@ -3239,12 +3243,13 @@ async function downloadBlueprintPDF(button=$('#bl-final-pdf'),status=$('#bl-fina
    throw Error(detail.error||`Błąd eksportu HTTP ${response.status}`);
   }
   const prepared=await response.json().catch(()=>({}));
+  assertPreparedProject(prepared);
   if(!/^\/api\/report\/download\/[A-Za-z0-9_-]{43}$/.test(prepared.downloadUrl||''))
    throw Error(tr('Serwer nie udostępnił prawidłowego linku do pliku PDF.','The server did not provide a valid PDF download link.'));
   // Ordinary browser navigation to a Content-Disposition attachment is more reliable
   // than an async Blob URL click. Keep a visible manual download link as fallback.
   const link=document.createElement('a');
-  link.href=prepared.downloadUrl;link.download='DROP_LAB_Complete_Business_Blueprint.pdf';
+  link.href=prepared.downloadUrl;link.download=typeof prepared.filename==='string'&&/^DROP_LAB_[A-Za-z0-9_-]+\.pdf$/.test(prepared.filename)?prepared.filename:'DROP_LAB_Complete_Business_Blueprint.pdf';
   link.textContent=tr('Kliknij tutaj, aby pobrać PDF','Click here to download the PDF');
   link.style.cssText='color:#f5d490;text-decoration:underline;font-weight:800;display:inline-block;margin-top:8px';
   status.replaceChildren(document.createTextNode(tr(`PDF gotowy (${Math.round((prepared.bytes||0)/1024)} KB). Jeśli pobieranie nie zacznie się automatycznie: `,`PDF ready (${Math.round((prepared.bytes||0)/1024)} KB). If the download does not start automatically: `)),link);
@@ -3551,7 +3556,7 @@ async function init(){
    window.DLCloud=await createCloudBridge();
    if(!window.DLCloud)return;
    if(window.DLCloud.snapshot?.version==='2.2'&&Array.isArray(window.DLCloud.snapshot.questions))data=window.DLCloud.snapshot;
-   else data=blank();
+   else data={...blank(),id:'drop-'+window.DLCloud.id};
    data.language=window.DLCloud.projectLanguage==='en'?'en':(data.language==='en'?'en':'pl');
    // Legacy browser data belongs to an old project, never let it override the cloud project.
    if(window.DLCloud.finalized())data.finalizedAt=data.finalizedAt||new Date().toISOString();

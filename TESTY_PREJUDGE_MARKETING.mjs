@@ -133,3 +133,18 @@ await test('Judge revision cannot re-introduce false booking; pre-judge rechecks
  assert.equal(rounds,2);assert.equal(prejudgeFixes,1);assert.equal(output.review.judgeVerified,true);
 });
 console.log(`PASS all ${count} deterministic pre-judge tests.`);
+// A fresh conservative draft after an identical rejected marketing revision.
+{
+ const first=doc(),second=structuredClone(first);second.acquisition='Before launch, test interest with an educational post and document inquiries; do not imply operating availability.';
+ let fresh=0,ordinary=0,judges=0;
+ const result=await compareStage({stage:'marketing',context,apiKey:'fixture',primaryModel:'first',secondaryModel:'second',reserve:()=>true,
+  queryOverrides:{marketing:{system:'stub',prompt:()=>'',normalize:v=>v,query:async c=>{
+   if(c.__dlJudgeRepair?.includes('FRESH CONSERVATIVE RECOVERY')){fresh++;assert.equal(c.__dlPreviousDraft,undefined);return{report:structuredClone(second)};}
+   if(c.__dlJudgeRepair)ordinary++;return{report:structuredClone(first)};
+  }}},judgeOverride:async()=>{
+   // Marketing packets may be reviewed independently; only the initial draft is rejected.
+   judges++;return fresh?{winner:'A',decision:'accept',critical:false,reason:'Reviewed conditional marketing.',corrections:[]}:{winner:'A',decision:'revise',critical:true,reason:'Clarify the outreach plan.',corrections:[{path:'acquisition',issue:'Make the test actionable.'}]};
+  }});
+ assert.equal(fresh,1);assert.equal(ordinary,1);assert.equal(result.report.acquisition,second.acquisition);assert.equal(result.review.judgeVerified,true);assert.ok(judges>=2);
+ console.log('PASS marketing bounded fresh recovery, same original schema and review');
+}

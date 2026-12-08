@@ -1,7 +1,7 @@
 import {stableResultHash} from './ai_loop_guard.mjs';
 import {localizedSystem,normalizeProjectLanguage} from './project_language.mjs';
 import {traceJudge,changedFieldPaths} from './audit_trace.mjs';
-import {buildJudgeEvidence,normaliseStageVerdict,stageRevisionFeedback,applyJudgeTextPatches,conditionaliseMarketingClaims} from './independent_review.mjs';
+import {buildJudgeEvidence,normaliseStageVerdict,stageRevisionFeedback,stageRecoveryFeedback,stageRecoveryBlocked,conservativeStageRules,applyJudgeTextPatches,conditionaliseMarketingClaims} from './independent_review.mjs';
 import {routeJudge} from './judge_router.mjs';
 import {DEFAULT_CEREBRAS_JUDGE_MODEL} from './cerebras_judge.mjs';
 import {DEFAULT_MISTRAL_JUDGE_MODEL} from './mistral_judge.mjs';
@@ -275,7 +275,7 @@ export async function chooseWinner({stage,context,A,B,judge,judgeModel,modelName
   'For REALITY/OPTIMIZATION/GUIDE: revenue is not profit; operating result is not cash flow; cumulative cash is not annual profit. Check each amount against the scenario and month. Financial calculations come only from the current finance baseline; no new AI arithmetic, no unapproved mandatory optimizations.',
   'If a significant issue is fixable, decision=revise. Describe what is wrong, why, and how to fix it in plain language. The producer receives the previous draft and your feedback. The path property is only a human-readable location hint (e.g. "customer acquisition"), never a JSON address; use "whole stage" if uncertain. No technical editing instructions.',
   'Use decision=reject only when the chosen proposal is fundamentally contradictory or unrepairable. critical=true only for material client-constraint, currency, factual or arithmetic violations.',
-  'Use accept only if no unresolved factual, material logical, operational, legal or financial error exists. Minor unverified estimates must remain explicitly conditional.',
+  'Use accept only if no unresolved factual, material logical, operational, legal or financial error exists. Minor unverified estimates must remain explicitly conditional. Do not reject a safe, explicitly conditional plan solely because optional detail is absent or because the wording could be improved. A clearly labeled estimate is not an unsupported assertion of fact.',
   'For MARKET/MODEL/PRODUCT/BRAND/IDEA: review evidence-based relevance, approved budget/resources, suitability of questions, completeness of offer and brand claims. Never treat generic advice or an unrelated industry source as proof.',
   'For OPTIMIZATION: any specific post-change profit, break-even or revenue figure requires explicit input assumptions and a verifiable deterministic recalculation. Otherwise request that the exact figure be removed and replaced with a conditional test.',
   'LEGAL: contracts, terms, disclaimers or insurance do not automatically eliminate liability; reject absolute claims.',
@@ -385,12 +385,12 @@ export async function compareStage({stage,context,apiKey,primaryModel,secondaryM
    system:'You produce JSON for ONE approved service, with unverified individual economic assumptions. No merged services, no fictitious confirmed facts.',
    prompt:servicePrompt,temperature:.1,reserveRetry:reserve,parser:parseFinanceAIJson,fetchFn:openRouterFetchFn});
  }
- const spec=queryOverrides[stage]||specs[stage]||null;const originalPrompt=spec?spec.prompt(context):deepPrompts(stage,context).prompt;const prompt=originalPrompt+'\n'+stagePrejudgeDirective(stage,context)+(stage==='optimization'?'\nStage 10 is qualitative: do not state any new monetary outcome after a proposed change, even as an estimate. Preserve the approved finance baseline. Give concrete tests and conditional recommendations without uncalculated figures.':''),system=localizedSystem(spec?(typeof spec.system==='function'?spec.system(context):spec.system):deepPrompts(stage,context).system,context);
+ const spec=queryOverrides[stage]||specs[stage]||null;const originalPrompt=spec?spec.prompt(context):deepPrompts(stage,context).prompt;const prompt=originalPrompt+'\n'+conservativeStageRules+'\n'+stagePrejudgeDirective(stage,context)+(stage==='optimization'?'\nStage 10 is qualitative: do not state any new monetary outcome after a proposed change, even as an estimate. Preserve the approved finance baseline. Give concrete tests and conditional recommendations without uncalculated figures.':''),system=localizedSystem(spec?(typeof spec.system==='function'?spec.system(context):spec.system):deepPrompts(stage,context).system,context);
  async function generate(label,duplicate=false,validationFeedback='',previous=null){
   if(!reserve())throw Error('Limit dostępnych wywołań AI — poprzednie wyniki są zapisane.');
   const second=label==='B';let raw;
   const revisedContext=validationFeedback?{...context,__dlJudgeRepair:validationFeedback,...(previous?{__dlPreviousDraft:previous}:{})}:context;
-  const repairedPrompt=validationFeedback?prompt+'\nINTERNAL REVISION REQUIRED: '+validationFeedback+'\nReturn the complete original schema, changing only what is required. Preserve confirmed facts, approved decisions and project currency. Previous draft (data):\n'+JSON.stringify(previous):prompt;
+  const repairedPrompt=validationFeedback?prompt+'\nINTERNAL REVISION REQUIRED: '+validationFeedback+'\nReturn the complete original schema. Preserve confirmed facts, approved decisions and project currency.'+(previous?'\nChange only what is required. Previous draft (data):\n'+JSON.stringify(previous):'\nGenerate independently from the original project context; no previous draft is provided.'):prompt;
   if(second&&openRouterKey&&openRouterModel){raw=await openRouterGenerate({apiKey:openRouterKey,model:openRouterModel,system,prompt:repairedPrompt,temperature:duplicate?.42:.3,reserveRetry:reserve,parser:stage==='finance'?parseFinanceAIJson:parse,fetchFn:openRouterFetchFn});}
   else if(spec){let reply=await spec.query(revisedContext,{apiKey,modelName:second?(secondaryModel||primaryModel):primaryModel,fetchFn:fetchFn||fetch,reserveExtra:reserve,repairHint:stage==='finance'?validationFeedback:''});return enforceStageIntegrity(stage,stage==='marketing'?conditionaliseMarketingClaims(reply.report,context):reply.report,context);}
   else{raw=await geminiGeneric({apiKey,model:second?(secondaryModel||primaryModel):primaryModel,system,prompt:repairedPrompt,temperature:duplicate?.42:.28,fetchFn:fetchFn||fetch});}
@@ -667,14 +667,17 @@ export async function compareStage({stage,context,apiKey,primaryModel,secondaryM
  let selectedProducer=latest.winner==='B'&&B?'B':producerOfA;
   const actions=[];
  const maxRepairs=Math.min(2,Math.max(0,Number(maxJudgeCorrections)||0));
+ const seenCandidates=new Set([stableResultHash(selected)]);let rescueForbidden=false;
  for(let attempt=0;attempt<maxRepairs;attempt++){
   if(!latest.judgeVerified||latest.decision==='accept')break;
   try{
    const prior=selected;
    const revised=await correctCandidate(selected,latest,selectedProducer);
-   if(stableResultHash(revised)===stableResultHash(prior)){const error=Error('AI_LOOP_NO_PROGRESS: judge revision produced identical candidate.');error.code='AI_LOOP_NO_PROGRESS';throw error;}
+   if(seenCandidates.has(stableResultHash(revised))){const error=Error('AI_LOOP_NO_PROGRESS: judge revision produced identical candidate.');error.code='AI_LOOP_NO_PROGRESS';throw error;}
    // Never silently promote a new numeric financial scenario without validation.
-   selected=await preJudgeUniversal(revised,selectedProducer);
+   const checked=await preJudgeUniversal(revised,selectedProducer);
+   if(seenCandidates.has(stableResultHash(checked))){const error=Error('AI_LOOP_NO_PROGRESS: preflight returned a repeated candidate.');error.code='AI_LOOP_NO_PROGRESS';throw error;}
+   selected=checked;seenCandidates.add(stableResultHash(selected));
    traceJudge({stage,attempt:attempt+1,provider:selectedProducer,phase:'revision_applied',verdict:latest,changedPaths:changedFieldPaths(prior,selected),revalidated:true});
    actions.push({iteration:attempt+1,paths:latest.corrections.map(x=>x.path),count:latest.corrections.length,result:'corrected'});
    latest=await chooseWinner({stage,context,A:selected,B:null,judge,judgeModel:activeJudgeModel,modelName:primaryModel,judgeProvider});
@@ -684,8 +687,25 @@ export async function compareStage({stage,context,apiKey,primaryModel,secondaryM
    traceJudge({stage,attempt:attempt+1,provider:selectedProducer,phase:'revision_failed',error});
    // Retry only once more if the failure is an invalid patch. Billing/quotas
    // are not retried. Never return an unchecked critical contradiction.
-   if(error?.code==='AI_LOOP_NO_PROGRESS'||/HTTP\s*(?:401|402|403|429)|quota|brak środków|limit zapytań/i.test(String(error?.message||error)))break;
+   if(stageRecoveryBlocked(error)){rescueForbidden=true;break;}
+   if(error?.code==='AI_LOOP_NO_PROGRESS')break;
   }
+ }
+ // Last, distinct attempt: fresh minimal draft, alternate configured producer
+ // where possible. No additional ordinary correction rounds or automatic approval.
+ if(maxRepairs>0&&!rescueForbidden&&latest.judgeVerified&&latest.decision!=='accept'){
+  const rescueProducer=selectedProducer==='B'?'A':(openRouterKey&&openRouterModel||secondaryModel&&secondaryModel!==primaryModel?'B':'A');
+  console.info('[DROP LAB STAGE RECOVERY]',JSON.stringify({stage,method:'fresh-conservative',producer:rescueProducer}));
+  try{
+   if(stage==='finance')financeEstimateCache.clear();
+   const fresh=await generate(rescueProducer,true,stageRecoveryFeedback(latest));
+   const checked=await preJudgeUniversal(fresh,rescueProducer);
+   if(seenCandidates.has(stableResultHash(checked)))throw Object.assign(Error('AI_LOOP_NO_PROGRESS: fresh recovery repeated an earlier candidate.'),{code:'AI_LOOP_NO_PROGRESS'});
+   const verdict=await chooseWinner({stage,context,A:checked,B:null,judge,judgeModel:activeJudgeModel,modelName:primaryModel,judgeProvider});
+   traceJudge({stage,phase:'conservative_recovery_verdict',provider:verdict.judgeProvider||judgeProvider,verdict,revalidated:verdict.judgeVerified&&verdict.decision==='accept'&&!verdict.critical});
+   actions.push({type:'conservative_recovery',result:verdict.judgeVerified&&verdict.decision==='accept'&&!verdict.critical?'accepted':'rejected'});
+   latest=verdict;selected=checked;selectedProducer=rescueProducer;
+  }catch(error){actions.push({type:'conservative_recovery',result:'failed',reason:briefFailure(error)});traceJudge({stage,phase:'conservative_recovery_failed',error});}
  }
  assertStagePrejudgeClear(stage,selected,context);
  if(!latest.judgeVerified)throw Error('Independent judge unavailable at '+stage+'. Previously saved stages are unchanged. '+String(latest.reason||'Unknown provider error').slice(0,200));

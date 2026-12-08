@@ -54,6 +54,35 @@ for(const [stage,draft] of Object.entries({launch,reality,optimization:opt,guide
  },judgeOverride:async()=>++reviewed===1?reject:accept});
  assert.equal(revised,1,stage);assert.equal(reviewed,2,stage);assert.equal(result.report[field],next[field]);assert.equal(result.review.judgeVerified,true);pass('Original producer + original stage validator '+stage);
 }
+// v55: early-stage conservative recovery gets a fresh context, no rejected draft.
+for(const lang of ['pl','en'])for(const stage of ['market','model','product','brand']){
+ const t=lang==='en'?['Demand is guaranteed without evidence.','Test actual demand by contacting prospective customers before making an investment.']:['Popyt jest gwarantowany bez dowodów.','Zweryfikuj rzeczywisty popyt przez rozmowy z potencjalnymi klientami przed inwestycją.'];
+ let produced=0,reviewed=0;
+ const result=await superviseStructuredStage({stage,context:{language:lang},validate:()=>{},produce:async(feedback,previous)=>{
+  produced++;if(produced===3){assert.match(feedback,/FRESH CONSERVATIVE RECOVERY/);assert.equal(previous,null);return {report:{summary:t[1]}};}
+  return {report:{summary:t[0]}};
+ },review:async()=>({...((++reviewed===1)?reject:accept),judgeVerified:true})});
+ assert.equal(produced,3);assert.equal(reviewed,2);assert.equal(result.report.summary,t[1]);assert.ok(result.review.corrections.some(a=>a.type==='conservative_recovery'));pass('Fresh conservative recovery '+lang+' '+stage);
+}
+// All ordinary stages using the real deep normalizers and Gemini transport.
+for(const [stage,draft] of Object.entries({launch,reality,optimization:opt,guide})){
+ const next=structuredClone(draft);const field=stage==='launch'?'startingAdvice':'summary';next[field]='Check available tools and record the confirmed equipment list before proceeding.';
+ let fresh=0,reviewed=0,ordinary=0;
+ const result=await compareStage({stage,context:ctx,apiKey:'fixture',primaryModel:'stub',reserve:()=>true,fetchFn:async(_url,options)=>{
+  const prompt=JSON.parse(options.body).contents[0].parts[0].text;
+  const recovering=prompt.includes('FRESH CONSERVATIVE RECOVERY');
+  if(recovering){fresh++;assert.ok(!prompt.includes('Generic advice about service planning.'));}
+  else if(prompt.includes('missing.imaginary.path'))ordinary++;
+  return Response.json({candidates:[{finishReason:'STOP',content:{parts:[{text:JSON.stringify(recovering?next:draft)}]}}]});
+ },judgeOverride:async()=>++reviewed===1?reject:accept});
+ assert.equal(fresh,1,stage);assert.equal(ordinary,1,stage);assert.equal(reviewed,2,stage);assert.equal(result.report[field],next[field]);assert.equal(result.review.judgeVerified,true);pass('Fresh recovery through original normalizer '+stage);
+}
+// Recovery remains a validation path, not a way around failed reviews.
+let recoveryReviews=0,recoveryCalls=0;
+await assert.rejects(superviseStructuredStage({stage:'model',context:{language:'en'},validate:()=>{},produce:async()=>({report:{summary:'The same unsupported claim.'}}),review:async()=>{recoveryReviews++;return{...reject,judgeVerified:true};}}),/AI_LOOP_NO_PROGRESS/);
+assert.equal(recoveryReviews,1);pass('Repeated draft is never charged a second review');
+await assert.rejects(superviseStructuredStage({stage:'model',context:{language:'en'},validate:()=>{},produce:async()=>{recoveryCalls++;return{report:{summary:'A different draft '+recoveryCalls}};},review:async()=>({...reject,judgeVerified:true})}),/did not approve/);
+assert.equal(recoveryCalls,4);pass('Persistent critical rejection still fails closed after one fresh attempt');
 // Marketing and finance use real producer transport in TESTY_PROVIDENCE_SLOT8 and TESTY_FINANCE_SERVICE_INCREMENTAL.
 let tries=0;
 await assert.rejects(superviseStructuredStage({stage:'idea',context:ctx,maxCorrections:2,validate:()=>{},produce:async()=>({report:{done:false,questions:[{prompt:'Repeated generic question?'}]}}),review:async()=>{tries++;return{...reject,judgeVerified:true};}}),/AI_LOOP_NO_PROGRESS/);
