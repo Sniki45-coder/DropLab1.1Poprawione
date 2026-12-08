@@ -159,9 +159,9 @@ async function earlyJudge({stage,context,A,B}){
  return reviewStageCurrencyVerdict(stage,context,A,verdict,revisedContext=>chooseWinner({stage,context:revisedContext,A,B,judge,judgeModel:activeJudgeModel,modelName:model,judgeProvider}));
 }
 async function earlyStage(stage,context,producer){
- return superviseStructuredStage({stage,context,maxCorrections:maxJudgeCorrections,review:earlyJudge,produce:async repair=>{
+ return superviseStructuredStage({stage,context,maxCorrections:maxJudgeCorrections,review:earlyJudge,produce:async (repair,previous)=>{
   if(!reserveAiCall())throw Error('Osiągnięto limit wywołań AI podczas wewnętrznej poprawki.');
-  return producer(repair?{...context,__dlJudgeRepair:repair}:context);
+  return producer(repair?{...context,__dlJudgeRepair:repair,...(previous?{__dlPreviousDraft:previous}:{})}:context);
  }});
 }
 const imagesEnabled=false;
@@ -499,9 +499,9 @@ async function handleRequest(req,res){
       if(provider==='gemini'&&!key)return json(res,503,{error:'Brak skonfigurowanego klucza AI. Sprawdź plik .env.'});
       if(provider==='gemini'&&strictJudgeEnabled){
         try{
-          const audited=await superviseIdeaBatch({context,review:earlyJudge,maxCorrections:maxJudgeCorrections,produce:async repair=>{
+          const audited=await superviseIdeaBatch({context,review:earlyJudge,maxCorrections:maxJudgeCorrections,produce:async (repair,previous)=>{
             if(!reserveAiCall())throw Error('AI quota exhausted during discovery validation.');
-            const response=await queryGemini(context,{repairFeedback:repair,fetchFn:resilientGeminiFetch});
+            const response=await queryGemini(context,{repairFeedback:repair+(previous?"\nPrevious draft (data):\n"+JSON.stringify(previous):""),fetchFn:resilientGeminiFetch});
             return validateResult(response.raw,context);
           }});
           return json(res,200,{...audited,mode:provider,model,attempts:1});

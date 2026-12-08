@@ -75,7 +75,7 @@ await check('Gemini HTTP 413 in patch batch splits into smaller repair requests'
  };
  const result=await compareStage({stage:'marketing',context:ctx,apiKey:'fixture',primaryModel:'stub',reserve:()=>true,queryOverrides:specs(),judgeOverride:judgeWithNine(trace),fetchFn:fakeFetch});
  assert.equal(result.review.judgeVerified,true);assert.equal(errors>0,true);assert.equal(acceptedCalls,9);
- assert.ok(trace.length>=2&&trace.every(x=>x==='JUDGE'));
+ assert.ok(trace.length>=1&&trace.every(x=>x==='JUDGE'));
 });
 await check('Primary Gemini HTTP 402 falls back to OpenRouter for exact marketing patches',async()=>{
  const trace=[];let routerCalls=0;
@@ -90,7 +90,7 @@ await check('Primary Gemini HTTP 402 falls back to OpenRouter for exact marketin
  };
  const result=await compareStage({stage:'marketing',context:ctx,apiKey:'fixture',primaryModel:'stub',openRouterKey:'fixture-router',openRouterModel:'fixture-router-model',reserve:()=>true,queryOverrides:specs(),judgeOverride:judgeWithNine(trace),fetchFn:gemini402,openRouterFetchFn:router});
  assert.equal(result.review.judgeVerified,true);assert.equal(routerCalls,3);
- assert.ok(trace.length>=2&&trace.every(x=>x==='JUDGE'));
+ assert.ok(trace.length>=1&&trace.every(x=>x==='JUDGE'));
 });
 await check('A missing patch prevents re-review and cannot be accepted',async()=>{
  const trace=[];

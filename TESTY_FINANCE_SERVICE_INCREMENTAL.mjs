@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import {readFileSync} from 'node:fs';
 import {financeContext,normalizeFinanceOutput} from './finance_ai.mjs';
-import {collectSeparateFinanceEstimates,validateServiceEstimate,invalidateJudgedServiceEstimates} from './finance_service_estimates.mjs';
+import {collectSeparateFinanceEstimates,validateServiceEstimate,rawFinanceInputsFromReport} from './finance_service_estimates.mjs';
 import {compareStage} from './comparative_ai.mjs';
 let tests=0;async function test(label,fn){await fn();console.log('PASS',++tests,label);}
 const input={language:'en',project:{currency:'USD',answers:{first_offer:{informationStatus:'confirmed',value:'Services: Brass polishing (55 USD, 45 min), Wood refinishing (140 USD, 150 min)'}}},product:{approved:true,draft:{name:'Restoration workshop',description:'Original customer offer'}},model:{selected:'solo',sections:{},budget:'Known',team:'Solo'},brand:{approved:true,name:'Providence workshop'},marketing:{completed:true,plan:{slots:[],channels:[],setup:[]}}};
@@ -47,10 +47,11 @@ await test('Missing unit cost breakdown does not become an invented zero-cost or
  assert.throws(()=>validateServiceEstimate({...brass,unitCostBreakdown:undefined},{id:'SVC-001',name:'Brass polishing',price:55,serviceMinutes:45},'USD'),/COST_BREAKDOWN_MISSING/);
  assert.throws(()=>validateServiceEstimate({...brass,unitCostBreakdown:{purchase:10,other:10}},{id:'SVC-001',name:'Brass polishing',price:55,serviceMinutes:45},'USD'),/add up/);
 });
-await test('Judge only invalidates challenged service; unrelated service preserved',async()=>{
- const cache=new Map([['SVC-001',brass],['SVC-002',wood]]);
- const removed=invalidateJudgedServiceEstimates(cache,ctx,[{path:'base.streams.0.unitCost',issue:'Check Brass polishing materials cost'}]);
- assert.deepEqual(removed,['SVC-001']);assert.equal(cache.has('SVC-002'),true);
+await test('Rehydrate original calculator inputs for a semantic producer revision, not derived cashflow',async()=>{
+ const doc=await collectSeparateFinanceEstimates({draft:{...base(),streams:[{...brass,name:'Brass polishing'},{...wood,name:'Wood refinishing'}]},context:ctx,ask:async()=>{throw Error('Valid rows should not be requested again');}});
+ const report=normalizeFinanceOutput(doc,ctx);const raw=rawFinanceInputsFromReport(report,ctx);
+ assert.deepEqual(raw.streams.map(x=>[x.name,x.price,x.serviceMinutes]),[['Brass polishing',55,45],['Wood refinishing',140,150]]);
+ assert.equal(raw.currency,'USD');assert.equal(Object.hasOwn(raw,'scenarios'),false);
 });
 await test('Integrated: Gemini invalid JSON, OpenRouter good wood/bad brass, one targeted repair, judge acceptance',async()=>{
  let gemini=0,router=0,judge=0;
@@ -67,7 +68,7 @@ await test('Integrated: Gemini invalid JSON, OpenRouter good wood/bad brass, one
  assert.equal(result.review.judgeVerified,true);
  assert.deepEqual(result.report.base.streams.map(x=>[x.name,x.price,x.serviceMinutes,x.unitCost]),[['Brass polishing',55,45,11],['Wood refinishing',140,150,40]]);
 });
-await test('Judge revision changes only challenged brass economics, not wood or unrelated costs',async()=>{
+await test('Full producer revision changes challenged brass economics, not wood or unrelated costs',async()=>{
  let gemini=0,router=0,judge=0;
  const fakeGemini=async()=>{gemini++;return {ok:true,status:200,json:async()=>({candidates:[{finishReason:'STOP',content:{parts:[{text:'{"streams":['}]}}]})};};
  const asked=[];
@@ -78,13 +79,13 @@ await test('Judge revision changes only challenged brass economics, not wood or 
   const svc=match?JSON.parse(match[1]):null;
   let response;
   if(svc){asked.push(svc.id);response={estimate:econ(svc.id,svc.id==='SVC-001'?(asked.length===1?11:13):40)};}
-  else response={...base(),streams:[{name:'Brass polishing',unit:'service',unitCost:11,initialUnits:3,growth:.02},{...wood,name:'Wood refinishing'}]};
+  else {if(router>2){assert.match(prompt,/Previous draft/);assert.match(prompt,/Brass polishing materials cost/);}response={...base(),streams:[{name:'Brass polishing',unit:'service',unitCost:11,initialUnits:3,growth:.02},{...wood,name:'Wood refinishing'}]};}
   return {ok:true,status:200,headers:{get:()=>null},json:async()=>({choices:[{message:{content:JSON.stringify(response)}}]})};
  };
  const result=await compareStage({stage:'finance',context:ctx,apiKey:'fixture',primaryModel:'gemini',openRouterKey:'fixture',openRouterModel:'fake-openrouter',reserve:()=>true,fetchFn:fakeGemini,openRouterFetchFn:fakeRouter,judgeOverride:async()=>{
   judge++;return judge===1?{winner:'A',decision:'revise',critical:false,reason:'Revise the brass material cost.',corrections:[{path:'base.streams.0.unitCost',issue:'Brass polishing materials cost needs a refined estimate.',evidence:'Fixture'}]}:{winner:'A',decision:'accept',critical:false,reason:'Accepted.',corrections:[]};
  }});
- assert.equal(judge,2);assert.equal(router,3);assert.deepEqual(asked,['SVC-001','SVC-001']);
+ assert.equal(judge,2);assert.equal(router,4);assert.deepEqual(asked,['SVC-001','SVC-001']);
  assert.deepEqual(result.report.base.streams.map(x=>x.unitCost),[13,40]);
  assert.deepEqual(result.report.base.streams.map(x=>x.price),[55,140]);
  assert.deepEqual(result.report.base.streams.map(x=>x.serviceMinutes),[45,150]);

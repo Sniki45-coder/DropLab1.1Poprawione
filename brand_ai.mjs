@@ -97,7 +97,7 @@ export async function queryBrandGemini(context,{apiKey,modelName='gemini-3-flash
   const ac=new AbortController(),timeout=setTimeout(()=>ac.abort(),85000);
   let body;
   try{
-   const instruction=brandPrompt(context)+(context.__dlJudgeRepair?'\nINDEPENDENT REVIEW CORRECTIONS (must resolve internally):\n'+String(context.__dlJudgeRepair).slice(0,2500):'')+(attempt?`\n\nPoprzednia odpowiedź nie spełniła warunków: ${trim(lastQualityError?.message,220)}. Wygeneruj CAŁĄ poprawną odpowiedź od nowa, z różnymi kierunkami i czytelnymi kolorami.`:'');
+   const instruction=brandPrompt(context)+(context.__dlJudgeRepair?'\nINDEPENDENT REVIEW CORRECTIONS (must resolve internally):\n'+String(context.__dlJudgeRepair):'')+(attempt?`\n\nPoprzednia odpowiedź nie spełniła warunków: ${trim(lastQualityError?.message,220)}. Wygeneruj CAŁĄ poprawną odpowiedź od nowa, z różnymi kierunkami i czytelnymi kolorami.`:'');
    const r=await fetchFn(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelName)}:generateContent`,{
     method:'POST',signal:ac.signal,headers:{'x-goog-api-key':apiKey,'Content-Type':'application/json'},
     body:JSON.stringify({systemInstruction:{parts:[{text:localizedSystem(BRAND_SYSTEM,context)}]},contents:[{role:'user',parts:[{text:instruction}]}],generationConfig:{temperature:attempt?0.35:0.5,responseMimeType:'application/json',maxOutputTokens:6500}})

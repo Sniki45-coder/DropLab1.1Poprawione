@@ -1,6 +1,6 @@
 /** DROP LAB v5.26.11 — exact eighth-post repair & judge JSON resilience. */
 import assert from 'node:assert/strict';
-import {marketingAuditPrompts,reconcileMarketingPacketCorrections} from './marketing_judge_packets.mjs';
+import {marketingAuditPrompts} from './marketing_judge_packets.mjs';
 import {compareStage,chooseWinner} from './comparative_ai.mjs';
 import {normalizeMarketingOutput} from './marketing_ai.mjs';
 const ctx={language:'en',currency:'USD',businessCountry:'United States',answers:[{question:'Current status',answer:'Not open; no appointments or booking system currently available.',status:'client_answer'}],__dlHardConstraints:{noOperatingShop:true,noBookingsBeforeReady:true},brand:{name:'Providence Wheel Lab'},product:{name:'Wheel truing'},market:{region:'Providence, Rhode Island',audience:'Local cyclists'}};
@@ -14,17 +14,16 @@ const initial={
 };
 const resultData=()=>normalizeMarketingOutput(structuredClone(initial),ctx);
 let count=0;async function test(label,fn){await fn();console.log('PASS',++count,label);}
-await test('Publication 8 is labelled SLOT-008 and canonical slots.7, not slots.8',()=>{
- const packets=marketingAuditPrompts(ctx,resultData());
- const full=packets.join('\n');
- assert.ok(full.includes('"publicationId":"SLOT-008"'));
- assert.ok(full.includes('"fieldPaths":["slots.7.'));
- assert.ok(full.includes('"publicationNumber":8'));
+await test('Publication 8 is labelled SLOT-008 without exposing executable JSON paths',()=>{
+ const full=marketingAuditPrompts(ctx,resultData()).join('\n');
+ assert.ok(full.includes('"publicationId":"SLOT-008"'));assert.ok(full.includes('"publicationNumber":8'));assert.ok(!full.includes('"fieldPaths"'));assert.match(full,/human-readable location hint/);
 });
-await test('Off-by-one judge path with explicit publication #8 is deterministically redirected to slots.7',()=>{
- const report=resultData();const packet=marketingAuditPrompts(ctx,report).find(p=>p.includes('"publicationId":"SLOT-008"'));
- const corrected=reconcileMarketingPacketCorrections(packet,{corrections:[{path:'slots.8.caption',issue:'Material nr 8 incorrectly promises immediate bookings.',evidence:'Service not yet open.'}]},report);
- assert.equal(corrected.corrections[0].path,'slots.7.caption');
+await test('All campaign and slot content is supplied without guessing a field address',()=>{
+ const report=resultData();const packets=marketingAuditPrompts(ctx,report,{maxBytes:8000,compact:true});
+ const units=packets.flatMap(p=>JSON.parse(p.slice(p.lastIndexOf('{"parts":'))).parts);
+ assert.deepEqual(units.filter(u=>u.section==='campaign').map(u=>u.data),report.campaigns);
+ assert.deepEqual(units.filter(u=>u.section==='slot').map(u=>u.data),report.slots);
+ assert.equal(units.find(u=>u.section==='strategy').data.acquisition,report.acquisition);
 });
 await test('Judge receives corrected eighth publication on a new full audit; ninth stays untouched',async()=>{
  let repairCount=0,reviewedAfterRepair=false,seenBad=false,seenGood=false;
@@ -63,44 +62,42 @@ await test('Repeated malformed JSON cannot approve the stage',async()=>{
  const outcome=await chooseWinner({stage:'marketing',context:ctx,A:resultData(),B:null,judge:async()=>{calls++;throw Error('Groq: nieprawidłowy JSON sędziego.');}});
  assert.equal(outcome.judgeVerified,false);assert.equal(calls,2);
 });
-await test('Unrelated out-of-packet correction is rejected even if the target path exists elsewhere',async()=>{
+await test('Out-of-packet hint is retained as a substantive finding, not executed or treated as provider failure',async()=>{
  const report=resultData();for(const slot of report.slots){slot.script+=' '.repeat(940);slot.caption+=' '.repeat(790);}let calls=0;
  const outcome=await chooseWinner({stage:'marketing',context:ctx,A:report,B:null,judge:async({prompt})=>{
   calls++;if(prompt.includes('"publicationId":"SLOT-008"'))return {winner:'A',decision:'revise',critical:true,reason:'Unrelated target',corrections:[{path:'slots.0.caption',issue:'Unverified claim',evidence:'No support'}]};
   return {winner:'A',decision:'accept',critical:false,reason:'Reviewed part',corrections:[]};
  }});
- assert.equal(outcome.judgeVerified,false);assert.ok(calls>=2);
+ assert.equal(outcome.judgeVerified,true);assert.equal(outcome.decision,'revise');assert.ok(outcome.corrections.some(c=>c.issue==='Unverified claim'));assert.ok(calls>=2);
 });
-await test('Eugene: packet-local parts.1.data.copy and parts.2.data.copy map to existing campaign fields',()=>{
- const report=resultData();const packet=marketingAuditPrompts(ctx,report).find(p=>p.includes('"section":"campaign"'));
- const units=JSON.parse(packet.slice(packet.lastIndexOf('{"parts":'))).parts;
- for(const i of [1,2]){
-  assert.equal(units[i].section,'campaign');
-  const result=reconcileMarketingPacketCorrections(packet,{corrections:[{path:`parts.${i}.data.copy`,issue:'Correct unverified copy',evidence:'Not open'}]},report);
-  assert.equal(result.corrections[0].path,`campaigns.${units[i].index}.copy`);
- }
- assert.throws(()=>reconcileMarketingPacketCorrections(packet,{corrections:[{path:'parts.999.data.copy',issue:'Invalid'}]},report),/not present/);
- assert.throws(()=>reconcileMarketingPacketCorrections(packet,{corrections:[{path:'parts.1.data.nonexistent',issue:'Invalid'}]},report),/not present/);
+await test('A report with several ambiguous location hints cannot be auto-approved',async()=>{
+ const outcome=await chooseWinner({stage:'marketing',context:ctx,A:resultData(),B:null,judge:async()=>({winner:'A',decision:'revise',critical:true,reason:'Revise the acquisition plan.',corrections:[{path:'parts.999.data.copy',issue:'Make acquisition actionable.',evidence:'Client requires concrete actions.'}]})});
+ assert.equal(outcome.decision,'revise');assert.equal(outcome.judgeVerified,true);assert.equal(outcome.critical,true);
 });
-await test('Packet-local slot alias maps to global slot index; contradictory ordinal is rejected',()=>{
- const report=resultData();const packet=marketingAuditPrompts(ctx,report,{maxBytes:8000,compact:true}).find(p=>p.includes('"publicationId":"SLOT-008"'));
- const units=JSON.parse(packet.slice(packet.lastIndexOf('{"parts":'))).parts;
- const i=units.findIndex(u=>u.section==='slot'&&u.index===7);assert.ok(i>=0);
- const path=`parts[${i}].data.caption`;
- assert.equal(reconcileMarketingPacketCorrections(packet,{corrections:[{path,issue:'Unverified claim'}]},report).corrections[0].path,'slots.7.caption');
- assert.throws(()=>reconcileMarketingPacketCorrections(packet,{corrections:[{path,issue:'Publication 9 contains unverified claim'}]},report),/contradicts/);
+await test('Contradictory acceptance with outstanding findings cannot pass',async()=>{
+ const outcome=await chooseWinner({stage:'marketing',context:ctx,A:resultData(),B:null,judge:async()=>({winner:'A',decision:'accept',critical:false,reason:'Accepted',corrections:[{path:'strategy.acquisition',issue:'Unresolved error',evidence:'Fixture'}]})});
+ assert.equal(outcome.judgeVerified,false);
 });
-await test('A genuinely missing packet path triggers an explicit bounded re-audit, not a bypass',async()=>{
- let retries=0; const result=await chooseWinner({stage:'marketing',context:ctx,A:resultData(),B:null,judge:async({prompt,system,formatRetry})=>{
+await test('Eugene: all three bad path hints are retained as feedback and the original producer revises the complete plan',async()=>{
+ const clean=structuredClone(initial);clean.slots[7].caption='Educational material about safe wheel inspection; the proposed service is conditional on confirming the workspace and processes.';
+ clean.acquisition='Use a generic outreach plan before the workshop is confirmed ready, without any promises of availability.';
+ const revised=structuredClone(clean);revised.acquisition='Share educational posts in prepared channels; invite local cyclists to ask questions, and measure useful replies before opening.';
+ let producerCalls=0,revisionCalls=0,judgeFindings=0,acceptedCalls=0;
+ const fakeFetch=async(_url,options)=>{
+  const prompt=JSON.parse(options.body).contents[0].parts[0].text;producerCalls++;
+  const isRevision=prompt.includes('__dlJudgeRepair');
+  if(isRevision){revisionCalls++;assert.match(prompt,/__dlPreviousDraft/);assert.match(prompt,/Use a generic outreach plan/);assert.match(prompt,/strategy\.acquisition/);assert.match(prompt,/parts\.1\.data\.copy/);assert.match(prompt,/parts\.2\.data\.copy/);assert.match(prompt,/measure useful replies/);assert.doesNotMatch(prompt,/TARGET FIELDS/);}
+  return Response.json({candidates:[{finishReason:'STOP',content:{parts:[{text:JSON.stringify(isRevision?revised:clean)}]}}]});
+ };
+ const outcome=await compareStage({stage:'marketing',context:ctx,apiKey:'fixture',primaryModel:'stub',reserve:()=>true,fetchFn:fakeFetch,judgeOverride:async({prompt})=>{
+  assert.doesNotMatch(prompt,/Cite only the EXACT canonical fieldPath/);
   const parts=JSON.parse(prompt.slice(prompt.lastIndexOf('{"parts":'))).parts;
-  if(parts.some(u=>u.section==='campaign')&&!retries){
-   if(!formatRetry)return {winner:'A',decision:'revise',critical:true,reason:'Bad path',corrections:[{path:'parts.999.data.copy',issue:'Copy issue',evidence:'Not open'}]};
-   assert.match(system,/Previous verdict cited an invalid/); retries++;
-   const idx=parts.findIndex(u=>u.section==='campaign');
-   return {winner:'A',decision:'revise',critical:true,reason:'Fix copy',corrections:[{path:`parts.${idx}.data.copy`,issue:'Copy issue',evidence:'Not open'}]};
+  if(parts.some(u=>u.section==='strategy'&&u.data.acquisition===clean.acquisition)){
+   judgeFindings++;
+   return {winner:'A',decision:'revise',critical:true,reason:'Make the customer acquisition plan actionable.',corrections:['parts.1.data.copy','parts.2.data.copy','strategy.acquisition'].map(path=>({path,issue:'Specify educational posts, prepared channels and measure useful replies.',evidence:'Client has no operating shop.'}))};
   }
-  return {winner:'A',decision:'accept',critical:false,reason:'Reviewed assigned items',corrections:[]};
+  acceptedCalls++;return {winner:'A',decision:'accept',critical:false,reason:'Reviewed assigned items',corrections:[]};
  }});
- assert.equal(retries,1);assert.equal(result.judgeVerified,true);assert.equal(result.decision,'revise');assert.match(result.corrections[0].path,/^campaigns\.\d+\.copy$/);
+ assert.equal(revisionCalls,1);assert.equal(judgeFindings,1);assert.ok(acceptedCalls>=1);assert.equal(outcome.review.judgeVerified,true);assert.equal(outcome.report.acquisition,revised.acquisition);assert.deepEqual(outcome.report.slots.map(x=>x.caption),clean.slots.map(x=>x.caption));
 });
 console.log(`PASS all ${count} Providence slot 8 tests.`);

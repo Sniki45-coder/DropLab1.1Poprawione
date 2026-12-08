@@ -120,31 +120,7 @@ export async function collectSeparateFinanceEstimates({draft,context,ask,cache=n
  // calculator, pre-judge and judge. This is not a shortcut around validation.
  return assembled;
 }
-export function invalidateJudgedServiceEstimates(cache,context,corrections=[]){
- const services=approvedFinanceServices(context);
- if(services.length<2)return [];
- const deleted=[];
- for(const c of corrections){
-  const issue=String(c?.issue||'')+' '+String(c?.path||'');
-  if(!/(?:cost|unitcost|material|price|margin|demand|volume|sales|growth|koszt|marż|popyt|cennik|cena)/i.test(issue))continue;
-  const path=String(c?.path||'').match(/(?:^|\.)streams\.(\d+)(?:\.|$)/);
-  const pathService=path?services[Number(path[1])]:null;
-  const byId=services.filter(s=>issue.includes(s.id));
-  const normalizedIssue=clean(issue);
-  const byName=services.filter(s=>normalizedIssue.includes(clean(s.name)));
-  const byStem=services.filter(s=>tokens(s.name).some(t=>tokens(issue).includes(t)));
-  // Authoritative path/ID takes precedence. A generic word such as 'refined'
-  // must not accidentally match 'wood refinishing' and erase valid economics.
-  const matches=pathService?[pathService]:byId.length===1?byId:byName.length===1?byName:byStem.length===1?byStem:[];
-  // An unscoped financial challenge invalidates all service assumptions;
-  // a scoped challenge invalidates ONLY the explicitly identified service.
-  for(const s of matches.length===1?matches:services)if(cache.delete(s.id))deleted.push(s.id);
- }
- return [...new Set(deleted)];
-}
-
-/** Rehydrate ONLY verified calculator inputs after a judge challenges a
- * particular per-service estimate. Derived revenue/cashflow is never copied:
+/** Rehydrate ONLY verified calculator inputs before a complete producer revision. Derived revenue/cashflow is never copied:
  * normaliseFinanceOutput reruns all deterministic financial checks afterward.
  */
 export function rawFinanceInputsFromReport(report,context){
@@ -154,6 +130,6 @@ export function rawFinanceInputsFromReport(report,context){
  const raw={currency:context.currency,startup:base.startup.map(([name,amount])=>({name,amount})),fixed:base.fixed.map(([name,amount])=>({name,amount})),
   streams:structuredClone(base.streams),price:base.price,unitCost:base.unitCost,initialUnits:base.initialUnits,growth:base.growth,unit:base.unit,
   scenarioFactors:structuredClone(report.scenarioFactors),assumptions:[...report.assumptions],checks:[...report.checks],rationale,assetAdvice:base.assetAdvice};
- for(const field of ['cashReserve','seasonality','inventory','monthsBeforeFirstSale','serviceMinutes'])if(Object.hasOwn(base,field))raw[field]=structuredClone(base[field]);
+ for(const field of ['cashReserve','seasonality','inventory','monthsBeforeFirstSale','serviceMinutes','unitCostBreakdown'])if(Object.hasOwn(base,field))raw[field]=structuredClone(base[field]);
  return raw;
 }

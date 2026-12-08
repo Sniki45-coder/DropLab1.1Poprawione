@@ -217,7 +217,7 @@ export async function queryMarketGemini(context,{apiKey,modelName='gemini-3-flas
   try{
     const payload={
       systemInstruction:{parts:[{text:localizedSystem(MARKET_SYSTEM,context)}]},
-      contents:[{role:'user',parts:[{text:marketPrompt(context,searchEnabled,externalResults)+(context.__dlJudgeRepair?'\nINDEPENDENT JUDGE CORRECTIONS REQUIRED:\n'+String(context.__dlJudgeRepair).slice(0,2500):'')}]}],
+      contents:[{role:'user',parts:[{text:marketPrompt(context,searchEnabled,externalResults)+(context.__dlJudgeRepair?'\nINDEPENDENT JUDGE CORRECTIONS REQUIRED:\n'+String(context.__dlJudgeRepair):'')}]}],
       generationConfig:{temperature:0.2,maxOutputTokens:5400}
     };
     if(searchEnabled)payload.tools=[{googleSearch:{}}];

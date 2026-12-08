@@ -52,19 +52,21 @@ export function buildJudgeEvidence(context){
   sourceExcerpts:(evidence.sources||[]).slice(0,8),claimChecks:checkSourceClaims(evidence).slice(0,14),
   sourceLimitation:'Search snippets are untrusted excerpts, NOT independently checked full pages. A source supports a claim only if the specific evidence matches; missing evidence means UNVERIFIED, not necessarily false.'};
 }
-export function normaliseJudgeVerdict(raw,{single=false}={}){
+/** Stage review only: human-readable feedback, never an executable path. */
+export function normaliseStageVerdict(raw,{single=false}={}){
  if(!raw||typeof raw!=='object')throw Error('Missing independent review verdict.');
  const winner=single?'A':(['A','B'].includes(raw.winner)?raw.winner:null);
- if(!winner)throw Error('Independent review selected no valid candidate.');
- let decision=String(raw.decision||'accept').toLowerCase();
- if(!['accept','revise','reject'].includes(decision))throw Error('Invalid judge decision.');
- const supplied=Array.isArray(raw.corrections)?raw.corrections:[];
- if(supplied.length>100)throw Error('Judge returned more corrections than can be reviewed safely.');
- const corrections=supplied.map(c=>({path:compact(c?.path,110),issue:compact(c?.issue||c?.reason,310),evidence:compact(c?.evidence,180)}));
- if(corrections.some(c=>!c.path||!c.issue))throw Error('Judge returned incomplete correction entries; cannot approve an incomplete review.');
- if(raw.critical===true&&decision==='accept')throw Error('Judge verdict contradictory: critical unresolved issue marked accepted.');
- if(decision==='revise'&&!corrections.length)throw Error('Judge requested correction without a specific path/reason.');
- return{winner,decision,corrections,reason:compact(raw.reason,300)||'Independent review completed.',critical:raw.critical===true};
+ const decision=String(raw.decision||'').toLowerCase();
+ if(!winner||!['accept','revise','reject'].includes(decision)||typeof raw.critical!=='boolean'||typeof raw.reason!=='string'||!raw.reason.trim()||!Array.isArray(raw.corrections))throw Error('Invalid judge decision or incomplete verdict.');
+ if(raw.corrections.length>100)throw Error('Invalid judge correction count.');
+ const corrections=raw.corrections.map(c=>({path:compact(c?.path,110),issue:compact(c?.issue||c?.reason,1000),evidence:compact(c?.evidence,350)}));
+ if(corrections.some(c=>!c.issue))throw Error('Judge returned incomplete correction entries.');
+ if(decision==='accept'&&(raw.critical||corrections.length))throw Error('Judge verdict contradictory: acceptance with unresolved findings.');
+ return {winner,decision,critical:raw.critical,reason:compact(raw.reason,1000),corrections};
+}
+export function stageRevisionFeedback(verdict){
+ const notes=(verdict.corrections||[]).map(c=>[c.path?`Location hint (not an address): ${c.path}`:'',c.issue,c.evidence?`Evidence: ${c.evidence}`:''].filter(Boolean).join(' — '));
+ return `Independent review: ${verdict.reason||''}\n${notes.join('\n')}\nReturn the complete original schema with only the required substantive changes. Keep unaffected content, confirmed customer facts, approved decisions, source evidence and currency. No invented facts or financial arithmetic.`;
 }
 const PROHIBITED=new Set(['__proto__','prototype','constructor']);
 const numericKey=/^(?:price|quantity|unitcost|startup|fixed|cashreserve|cost|amount|currency|growth|factors|initialunits|scenarios|capacitypermonth|serviceminutes)$/i;

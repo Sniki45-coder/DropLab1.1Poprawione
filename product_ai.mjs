@@ -100,7 +100,7 @@ export async function queryProductGemini(context,{apiKey,modelName='gemini-3-fla
  try{
   const response=await fetchFn(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelName)}:generateContent`,{
    method:'POST',signal:ac.signal,headers:{'x-goog-api-key':apiKey,'Content-Type':'application/json'},
-   body:JSON.stringify({systemInstruction:{parts:[{text:localizedSystem(PRODUCT_SYSTEM,context)}]},contents:[{role:'user',parts:[{text:productPrompt(context)+(context.__dlJudgeRepair?'\nINDEPENDENT JUDGE CORRECTIONS REQUIRED:\n'+String(context.__dlJudgeRepair).slice(0,2500):'')}]}],generationConfig:{temperature:0.25,responseMimeType:'application/json',maxOutputTokens:7600}})
+   body:JSON.stringify({systemInstruction:{parts:[{text:localizedSystem(PRODUCT_SYSTEM,context)}]},contents:[{role:'user',parts:[{text:productPrompt(context)+(context.__dlJudgeRepair?'\nINDEPENDENT JUDGE CORRECTIONS REQUIRED:\n'+String(context.__dlJudgeRepair):'')}]}],generationConfig:{temperature:0.25,responseMimeType:'application/json',maxOutputTokens:7600}})
   });
   const body=await response.json().catch(()=>({}));
   if(!response.ok)throw Error('Dostawca AI: '+clean(body?.error?.message||`HTTP ${response.status}`,220));
