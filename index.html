@@ -3181,7 +3181,7 @@ async function downloadBlueprintPDF(button=$('#bl-final-pdf'),status=$('#bl-fina
   });
   if(response.status===202){
    const started=Date.now();
-   status.textContent=tr('Trwa końcowa kontrola raportu. Możesz ponownie otworzyć projekt bez ponownego generowania etapów.','Final review is running. You can reopen the project without regenerating stages.');
+   status.textContent=tr('Trwa przygotowywanie PDF. Możesz ponownie otworzyć projekt bez ponownego generowania etapów.','Your PDF is being prepared. You can reopen the project without regenerating stages.');
    let transient=0;
    while(response.status===202&&Date.now()-started<15*60*1000){
     const pending=await response.json().catch(()=>({}));
@@ -3190,13 +3190,13 @@ async function downloadBlueprintPDF(button=$('#bl-final-pdf'),status=$('#bl-fina
      if([502,503,504].includes(response.status)){const detail=await response.clone().json().catch(()=>({}));if(!detail.code&&!detail.failureCode){if(++transient<3)response=new Response('{}',{status:202});}else transient=0;}else transient=0;
     }catch(e){if(++transient>=3)throw e;response=new Response('{}',{status:202});}
    }
-   if(response.status===202)throw Error(tr('Audyt nadal trwa. Otwórz projekt ponownie, aby sprawdzić wynik.','Review is still running. Reopen the project to check the result.'));
+   if(response.status===202)throw Error(tr('PDF nadal jest przygotowywany. Otwórz projekt ponownie, aby sprawdzić wynik.','PDF preparation is still running. Reopen the project to check the result.'));
   }
   if(!response.ok){
    const detail=await response.json().catch(()=>({}));
+   console.warn('DROP LAB PDF server response:',JSON.stringify({http:response.status,code:detail.failureCode||detail.code||null,diagnosticId:detail.diagnosticId||null,retryAfterSeconds:detail.retryAfterSeconds??null,error:String(detail.error||'').slice(0,350),issues:Array.isArray(detail.issues)?detail.issues.slice(0,12).map(x=>({code:x.code,stage:x.stage,path:x.path})):undefined}));
    if(projectLanguage()==='en'){
-    console.warn('DROP LAB PDF server response:',JSON.stringify({http:response.status,code:detail.failureCode||detail.code||null,diagnosticId:detail.diagnosticId||null,retryAfterSeconds:detail.retryAfterSeconds??null,error:String(detail.error||'').slice(0,350)}));
-    throw Error(`The server could not prepare the PDF (HTTP ${response.status}).`);
+    throw Error(detail.code==='FINAL_DETERMINISTIC_BLOCK'?`The report contains a verified consistency error (HTTP ${response.status}). Your saved work and credit are preserved.`:`The server could not prepare the PDF (HTTP ${response.status}).`);
    }
    throw Error(detail.error||`Błąd eksportu HTTP ${response.status}`);
   }
@@ -3226,7 +3226,7 @@ async function downloadBlueprintPDF(button=$('#bl-final-pdf'),status=$('#bl-fina
    ?tr('↧ Pobierz PDF','↧ Download PDF'):tr('↧ Pobierz gotowy PDF','↧ Download completed PDF');}
 }
 async function openBlueprintReport(){
- if(window.DLCloud){notify(tr('PDF jest dostępny po końcowym audycie.','PDF is available after final review.'));return;}
+ if(window.DLCloud){notify(tr('PDF jest dostępny po przygotowaniu raportu.','PDF is available after report preparation.'));return;}
  if(!canExportBlueprint()){notify(blueprintExportBlockMessage());return;}
  const preview=window.open('','_blank');
  if(!preview){notify('Przeglądarka zablokowała podgląd. Zezwól na wyskakujące okna dla tej strony.');return;}

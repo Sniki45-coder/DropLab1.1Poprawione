@@ -1,3 +1,4 @@
+// HISTORICAL v5.26.49 and earlier: requires active final AI audit. Superseded in production by TESTY_FINAL_STABILITY_50.mjs. Retained for the future redesigned judge.
 /** Real Chromium PDF and full HTTP flow with simulated DB and independent judge. No live credentials. */
 import assert from 'node:assert/strict';
 import http from 'node:http';
