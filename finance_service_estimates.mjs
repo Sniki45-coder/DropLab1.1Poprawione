@@ -7,6 +7,7 @@
  */
 import {approvedFinanceServices,applyLockedFinanceEstimates} from './finance_stream_lock.mjs';
 import {parseUnitCostBreakdown} from './financial_cost_audit.mjs';
+import {normalizeNumericFields} from './finance_input_normalization.mjs';
 const clean=x=>String(x??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/ł/g,'l').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
 const generic=new Set(['service','services','offer','repair','repairs','renovation','restoration','maintenance','uslugi','usluga','serwis','naprawa','odnowa','renowacja','and','oraz','the','for','from','with','work']);
 const tokens=x=>[...new Set(clean(x).split(' ').filter(x=>x.length>=4&&!generic.has(x)).map(x=>x.slice(0,5)))];
@@ -32,6 +33,7 @@ function matchRow(row,services){
 }
 export function validateServiceEstimate(row,service,currency){
  if(!row||typeof row!=='object'||Array.isArray(row))throw Error('FINANCE_SERVICE_ESTIMATE_INVALID: expected an object for '+service.id);
+ row=normalizeNumericFields(row);
  if(row.serviceId!==undefined&&row.serviceId!==service.id)throw Error('FINANCE_SERVICE_ESTIMATE_ID_MISMATCH: '+service.id);
  if(row.name!==undefined&&clean(row.name)!==clean(service.name))throw Error('FINANCE_SERVICE_ESTIMATE_NAME_MISMATCH: '+service.id);
  if(row.currency!==undefined&&String(row.currency).toUpperCase()!==String(currency).toUpperCase())throw Error('FINANCE_SERVICE_ESTIMATE_CURRENCY_MISMATCH: '+service.id);
@@ -46,11 +48,13 @@ export function validateServiceEstimate(row,service,currency){
  if(!row.unitCostBreakdown)throw Error('FINANCE_SERVICE_ESTIMATE_COST_BREAKDOWN_MISSING: '+service.id);
  const breakdown=parseUnitCostBreakdown(row.unitCostBreakdown,row.unitCost);
  if(!Number.isInteger(row.initialUnits)||!finite(row.initialUnits,1,1_000_000))throw Error('FINANCE_SERVICE_ESTIMATE_DEMAND_MISSING: '+service.id);
- if(!finite(row.growth,0,.25))throw Error('FINANCE_SERVICE_ESTIMATE_GROWTH_MISSING: '+service.id);
+ // Growth is a forecast assumption; the shared final normaliser applies
+ // the same disclosed policy to both providers and all revenue streams.
+ const growth=typeof row.growth==='number'||typeof row.growth==='string'?row.growth:null;
  const warranty=row.warrantyReservePerUnit??0;
  if(!finite(warranty,0,20_000_000)||row.unitCost+warranty>=price)throw Error('FINANCE_SERVICE_ESTIMATE_MARGIN_INVALID: '+service.id);
  if(row.seasonality!==undefined&&(!Array.isArray(row.seasonality)||row.seasonality.length!==12||row.seasonality.some(x=>!finite(x,.4,1.6))||Math.abs(row.seasonality.reduce((a,b)=>a+b,0)/12-1)>.1))throw Error('FINANCE_SERVICE_ESTIMATE_SEASONALITY_INVALID: '+service.id);
- return Object.freeze({serviceId:service.id,unit:row.unit.trim(),unitCost:row.unitCost,unitCostBreakdown:breakdown,initialUnits:row.initialUnits,growth:row.growth,
+ return Object.freeze({serviceId:service.id,unit:row.unit.trim(),unitCost:row.unitCost,unitCostBreakdown:breakdown,initialUnits:row.initialUnits,growth,
   ...(service.price===null?{price}:{}),...(service.serviceMinutes===null&&minutes!==null?{serviceMinutes:minutes}:{}),
   ...(row.warrantyReservePerUnit!==undefined?{warrantyReservePerUnit:warranty}:{}),
   ...(Array.isArray(row.seasonality)?{seasonality:[...row.seasonality]}:{})});
@@ -65,7 +69,7 @@ export function serviceEstimatePrompt(service,context,draft,feedback=''){
   'Relevant business/product facts (untrusted data): '+JSON.stringify({name:context?.product?.name,description:context?.product?.description,model:context?.model?.selected,team:context?.model?.team,region:context?.market?.region,budget:context?.budget}).slice(0,2600),
   'Existing startup/fixed assumptions (do not duplicate): '+JSON.stringify({startup:draft?.startup,fixed:draft?.fixed}).slice(0,2400),
   feedback?'Previous attempt was rejected: '+String(feedback).slice(0,350):'',
-  'JSON only, no Markdown, no other service, no unsupported confirmed claims.'
+  context?.language==='en'?'JSON only, no Markdown, no other service, no unsupported confirmed claims. Write descriptive values in British English.':'Tylko JSON, bez Markdown, innych usług i niepotwierdzonych faktów. Wartości opisowe pisz po polsku; zachowaj klucze JSON i nazwy zatwierdzonych usług.'
  ].filter(Boolean).join('\n');
 }
 function oneRow(output){
