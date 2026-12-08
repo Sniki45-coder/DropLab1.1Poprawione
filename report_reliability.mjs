@@ -1,3 +1,4 @@
+import {declaredResourceStatements} from './resource_readiness.mjs';
 import {isValidStartupBudget,parseBudgetEstimate} from './budget_policy.mjs';
 /** DROP LAB v5.22: conservative, read-only coverage audit of a completed guide.
  * Missing inputs produce warnings, never invented business facts or silent changes.
@@ -18,14 +19,15 @@ export function auditReliability(project){
   !/^(?:preliminary|unknown|unconfirmed|to_be_determined|needs_review)$/i.test(String(row?.informationStatus||''))).map(([,row])=>String(row?.value??row??''));
  // A confirmed resource in stage 01 must not turn into 'unknown' in the annex
  // merely because the optional free-text model.assets field was left blank.
- const confirmedEquipment=founderAssetAnswers.some(v=>{
+ const ownership=declaredResourceStatements(p);
+ const confirmedEquipment=ownership.length>0||founderAssetAnswers.some(v=>{
   const t=clean(v);
   if(/^(?:none|no|brak|nie mam|nie posiadam|unknown|do ustalenia)/.test(t))return false;
   return /(?:(?:i|we) (?:already )?(?:have|own)|mam|posiadam|dysponuje|na stanie|nasze wyposażenie)/.test(t)
    &&/(?:machine|equipment|tools?|printer|laser|vehicle|van|maszyn|sprzet|narzedzi|urzadzen|samochod|auto)/.test(t);
  });
  if(unknown(m.assets)&&!confirmedEquipment)issues.push(warning('B001_assets_not_confirmed','model.assets','Nie potwierdzono posiadanych zasobów. Nie wolno odejmować hipotetycznego wyposażenia od kosztów uruchomienia.'));
- const confirmedAssets=clean(founderAssetAnswers.join(' '));
+ const confirmedAssets=clean([...founderAssetAnswers,...ownership.map(x=>x.text)].join(' '));
  const claimedAssets=clean(JSON.stringify({model:m.sections,product:p.product?.draft||p.productDevelopment?.draft,guide:p.deepStages?.guide?.report}));
  if(/(?:posiadasz|posiadamy|masz juz|wlasn\w*|dostepn\w*)\s+(?:samochod|auto|bus|furgonetk)/.test(claimedAssets) &&
     !/(?:mam|posiadam|wlasn\w*|dysponuj\w*)\s+(?:samochod|auto|bus|furgonetk)/.test(confirmedAssets))

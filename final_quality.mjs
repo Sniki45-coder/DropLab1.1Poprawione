@@ -1,3 +1,4 @@
+import {declaredResourceStatements} from './resource_readiness.mjs';
 import {costLedger,auditIncrementalSpending} from './final_funding_facts.mjs';
 import {auditFinanceCosts} from './financial_cost_audit.mjs';
 import './capacity_engine.js';
@@ -29,7 +30,8 @@ export function auditScenarioCapacity(project){
  const confirmed=declaredSources.length>0;
  const minimum=values=>values.length?Math.min(...values):null;
  const limit=key=>minimum(declaredSources.map(x=>Number(x[key])).filter(x=>Number.isFinite(x)&&x>0));
- const unitsLimit=limit('unitsPerMonth');
+ const weeklyUnits=limit('unitsPerWeek');
+ const unitsLimit=minimum([limit('unitsPerMonth'),weeklyUnits===null?null:weeklyUnits*4].filter(x=>x!==null));
  const weeklyLimit=minimum(declaredSources.map(x=>Number(x.minutesPerWeek)>0?Number(x.minutesPerWeek):Number(x.staffHoursPerWeek)>0?Number(x.staffHoursPerWeek)*60:null).filter(x=>x!==null));
  const monthlyLimit=minimum(declaredSources.map(x=>Number(x.minutesPerMonth)>0?Number(x.minutesPerMonth):Number(x.staffHoursPerMonth)>0?Number(x.staffHoursPerMonth)*60:null).filter(x=>x!==null));
  const minutesLimit=minimum([monthlyLimit,weeklyLimit===null?null:weeklyLimit*4].filter(x=>x!==null));
@@ -55,6 +57,9 @@ export function auditScenarioCapacity(project){
   let missingTime=false;
   for(const row of rows){
    const path=`scenarios.${name}.monthly[${row.month}]`;
+   if(weeklyUnits!==null){const first=Number(base.firstSaleWeek),month=Number(row.month),active=Number.isInteger(first)&&first>0?(month<Math.ceil(first/4)?0:month===Math.ceil(first/4)?4-((first-1)%4):4):4;
+    if(row.units>weeklyUnits*active)issues.push(issue('B_capacity_weekly_units_exceeded','blocking',path,`Sales ${row.units} exceed the confirmed ${weeklyUnits}-unit weekly limit over ${active} active weeks.`));
+   }
    if(unitsLimit!==null&&row.units>unitsLimit)issues.push(issue('B_capacity_exceeded','blocking',path,`Monthly sales ${row.units} exceed customer-confirmed maximum ${unitsLimit}.`));
    const lines=Array.isArray(row.streams)?row.streams:[];
    if(lines.length){
@@ -78,12 +83,12 @@ export function auditScenarioCapacity(project){
     if(weeklyLimit!==null){
      // A monthly arithmetic sum is not enough: a 300-minute individual job
      // cannot be packed twice into the same 480-minute week.
-     const bins=[0,0,0,0];let packed=true;
+     const bins=[0,0,0,0],binCounts=[0,0,0,0];let packed=true;
      const jobs=lines.flatMap((line,index)=>Array.from({length:Math.max(0,Math.floor(Number(line.units)||0))},()=>timeByName.get(String(line.name))??(streams.length===1?Number(base.serviceMinutes)||single?.serviceMinutes||null:Number(streams[index]?.serviceMinutes)||null))).sort((a,b)=>b-a);
      for(const minutes of jobs){
-      const available=bins.map((spent,k)=>({k,spent})).filter(x=>x.spent+minutes<=weeklyLimit+1e-8).sort((a,b)=>a.spent-b.spent||a.k-b.k);
+      const available=bins.map((spent,k)=>({k,spent})).filter(x=>x.spent+minutes<=weeklyLimit+1e-8&&(weeklyUnits===null||binCounts[x.k]<weeklyUnits)).sort((a,b)=>a.spent-b.spent||a.k-b.k);
       if(!available.length){packed=false;break;}
-      bins[available[0].k]+=minutes;
+      bins[available[0].k]+=minutes;binCounts[available[0].k]++;
      }
      if(!packed)issues.push(issue('B_capacity_weekly_schedule','blocking',path,`Monthly service mix cannot be allocated across four weeks at the confirmed ${weeklyLimit}-minute weekly limit.`));
     }
@@ -150,12 +155,12 @@ export function auditDeclaredResources(project){
  const answers=project?.answers||project?.idea?.answers||{};
  // Only explicit founder answers count as confirmed ownership; AI-produced
  // business-model assets must never promote a hypothesis into a customer fact.
- const own=String(answers?.existing_resources?.value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+ const own=[...declaredResourceStatements(project).map(x=>x.text),...(answers?.existing_resources?.informationStatus&&!/^(?:confirmed|confirmed_by_user|customer_confirmed)$/i.test(answers.existing_resources.informationStatus)?[]:[String(answers?.existing_resources?.value||'')])].join('; ').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
  const generated=strings({model:project?.businessModel?.sections||project?.model?.sections,product:project?.productDevelopment?.draft||project?.product?.draft,launch:project?.launch?.plan,guide:project?.deepStages?.guide?.report});
  const categories=[
   ['vehicle',/(?:samochod|pojazd|van|car|vehicle|delivery van)/,/(?:mam|posiadam|wlasn|dysponuj|already have|own|available)/],
   ['premises',/(?:lokal|warsztat|premises|workshop|shop space)/,/(?:mam|posiadam|wlasn|dysponuj|already have|own|available)/],
-  ['equipment',/(?:sprzet|narzedzia|maszyn|equipment|tools|machinery)/,/(?:mam|posiadam|wlasn|dysponuj|already have|own|available)/]
+  ['equipment',/(?:sprzet|narzedzia|maszyn|equipment|tools|machinery|scanner|computer|skaner|komputer)/,/(?:mam|posiadam|wlasn|dysponuj|already have|own|available)/]
  ];
  const issues=[];
  for(const [key,term,affirm] of categories){

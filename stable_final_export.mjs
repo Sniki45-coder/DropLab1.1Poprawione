@@ -4,6 +4,7 @@ import {clarifyNewSpending,costLedger,fundingAmounts} from './final_funding_fact
 import {snapshotWithProjectMemory} from './project_memory.mjs';
 import {stableResultHash} from './ai_loop_guard.mjs';
 import {deterministicFinalGate,reportSourceFromSnapshot} from './final_pdf_judge.mjs';
+import {reconcileFinalContent} from './final_content_consistency.mjs';
 import {repairOptimizationNarrative} from './semantic_guards.mjs';
 const scenarios=['pessimistic','realistic','optimistic'];
 const metricKeys=['revenue','operating','cashFlow','cumulative','netAfterStartup'];
@@ -38,6 +39,7 @@ export function prepareStableFinal(saved){
  }
  const clarified=clarifyNewSpending(snapshot);snapshot=clarified.snapshot;
  if(snapshot.deepStages?.optimization?.report){const opt=snapshot.deepStages.optimization.report;const revised=repairOptimizationNarrative(opt,{finance:snapshot.financialPlanning?.plan,language:en(snapshot)?'en':'pl'});if(stableResultHash(opt)!==stableResultHash(revised))snapshot={...snapshot,deepStages:{...snapshot.deepStages,optimization:{...snapshot.deepStages.optimization,report:revised}}};}
+ snapshot=reconcileFinalContent(snapshot);
  const changed=snapshot!==saved;
  if(changed)snapshot=snapshotWithProjectMemory(snapshot,{previous:saved});
  const gate=deterministicFinalGate(snapshot);

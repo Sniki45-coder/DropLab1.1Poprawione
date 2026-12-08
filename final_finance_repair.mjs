@@ -10,7 +10,7 @@ import {stableResultHash} from './ai_loop_guard.mjs';
 const same=(a,b)=>stableResultHash(a)===stableResultHash(b);
 const scenarios=['pessimistic','realistic','optimistic'];
 const questionTexts=s=>Object.fromEntries((s.questions||[]).map(q=>[q.id,q.prompt||q.question||q.text]));
-export function confirmedFinanceInputs(s){const p=s.financialPlanning?.plan||{},b=p.base||{},cap=globalThis.DLCapacity.resolveConfirmedCapacity([b.confirmedCapacity,s.operationalCapacity,s.businessModel?.capacity],s.answers,questionTexts(s));const one=globalThis.DLCapacity.singleServiceFromAnswers(s.answers,p.currency);const availability=globalThis.DLCapacity.capacityFromAnswers(s.answers,questionTexts(s));if(cap&&availability?.adminMinutesPerWeek!=null)cap.adminMinutesPerWeek=availability.adminMinutesPerWeek;return {cap,one};}
+export function confirmedFinanceInputs(s){const p=s.financialPlanning?.plan||{},b=p.base||{},cap=globalThis.DLCapacity.resolveConfirmedCapacity([b.confirmedCapacity,s.operationalCapacity,s.businessModel?.capacity],s.answers,questionTexts(s));const one=globalThis.DLCapacity.singleServiceFromAnswers(s.answers,p.currency);const availability=globalThis.DLCapacity.capacityFromAnswers(s.answers,questionTexts(s));if(cap&&availability?.adminMinutesPerWeek!=null)cap.adminMinutesPerWeek=Math.min(cap.adminMinutesPerWeek??Infinity,availability.adminMinutesPerWeek);return {cap,one};}
 export function recalculateFinalFinance(s,report=s.financialPlanning?.plan){
  if(!report?.base||!report.scenarioFactors||!scenarios.every(k=>report.scenarioFactors[k]))throw Error('FINAL_FINANCE_ASSUMPTIONS_MISSING');
  const prior=s.financialPlanning.plan, budget=budgetForSnapshot(s),currency=prior.currency;
@@ -21,10 +21,15 @@ export function recalculateFinalFinance(s,report=s.financialPlanning?.plan){
  // Keep the original customer-fact provenance ID (legacy snapshots use question text).
  const locked=prior.base.confirmedProtectedReserve;if(locked?.confirmed===true){if(base.cashReserve!==locked.amount||base.cashReserveFloor!==locked.amount||locked.currency!==currency)throw Error('FINAL_FINANCE_RESERVE_LOCK');base.confirmedProtectedReserve=structuredClone(locked);}
  if(one){if(Array.isArray(base.streams)&&base.streams.length>1)throw Error('FINAL_FINANCE_SINGLE_OFFER_CONFLICT');base.price=one.price;base.serviceMinutes=one.serviceMinutes;base.confirmedSingleService=one;}
- if(cap)base.confirmedCapacity=cap;
+ // Preserve the previously enforced limit even when a repair omits its metadata.
+ const retained=globalThis.DLCapacity.resolveConfirmedCapacity([prior.base.confirmedCapacity,cap],s.answers,questionTexts(s));
+ if(retained)base.confirmedCapacity={...retained,...(cap?.adminMinutesPerWeek!=null?{adminMinutesPerWeek:cap.adminMinutesPerWeek}:{})};
+ if(!one&&prior.base.confirmedSingleService?.confirmed){const locked=prior.base.confirmedSingleService;base.price=locked.price;base.serviceMinutes=locked.serviceMinutes;base.confirmedSingleService=structuredClone(locked);}
+ if(!one&&!Array.isArray(prior.base.streams)&&prior.base.serviceMinutes>0)base.serviceMinutes=prior.base.serviceMinutes;
  if(prior.base.serviceContract)base.serviceContract=structuredClone(prior.base.serviceContract);
  if(prior.base.firstSaleWeek!==undefined)base.firstSaleWeek=prior.base.firstSaleWeek;
  if(prior.base.monthsBeforeFirstSale!==undefined)base.monthsBeforeFirstSale=prior.base.monthsBeforeFirstSale;
+ if(Number.isInteger(base.firstSaleWeek)&&base.firstSaleWeek>0)base.monthsBeforeFirstSale=Math.max(Number(base.monthsBeforeFirstSale)||0,Math.floor((base.firstSaleWeek-1)/4));
  const computed=Object.fromEntries(scenarios.map(k=>[k,computeFinanceScenario(base,k,report.scenarioFactors[k])]));
  const amount=budget?.amount??prior.financialGuard?.budget??null,reserve=Math.max(0,Number(base.cashReserve)||0,Number(base.cashReserveFloor)||0);
  const financialGuard={budget:amount,budgetMode:prior.financialGuard?.budgetMode||'known',currency,protectedReserve:reserve,availableAfterReserve:Number.isFinite(amount)?Math.max(0,amount-reserve):null,scenarios:{}};

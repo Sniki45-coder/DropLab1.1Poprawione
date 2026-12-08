@@ -48,5 +48,6 @@ for(const [lang,currency,idea] of [['en','USD',en],['pl','PLN',pl]]){
 }
 assert.match(html,/if\(data\.activeStage!==5\+i\)\{data\.activeStage=5\+i;persist\(\);\}/);
 assert.match(fs.readFileSync(new URL('./render.yaml',import.meta.url),'utf8'),/key: DROP_LAB_FINAL_JUDGE_V2\s+value: "1"/);
-assert.match(html,/financial_contract\.js\?v=52656/);
+// Require a cache-busted module from the reserve fix or any newer release.
+assert.ok(Number(html.match(/financial_contract\.js\?v=(\d+)/)?.[1])>=52656);
 console.log('PASS explicit reserve binding USD/PLN/GBP/EUR, true conflict and currency block, stage retry avoids unnecessary write, final Judge enabled.');

@@ -132,7 +132,7 @@ async function renderCDPPdf(executable,{html,profileDir,expectedChapters,timeout
   // Measure tall cards in print media so they can break at their fields rather than clip.
   await cdp.call('Emulation.setEmulatedMedia',{media:'print'});
   await cdp.call('Runtime.evaluate',{expression:`(() => {
-    const pageBodyPx = 900; // Conservative usable A4 content height at 96 CSS px/in.
+    const pageBodyPx = 820; // Conservative usable A4 content height at 96 CSS px/in.
     document.querySelectorAll('.content-card,.week,.field,.quad>.panel,.chapter-insight,.scenario-visual,.breakeven').forEach(el => {
       if(el.getBoundingClientRect().height > pageBodyPx) el.classList.add('pdf-oversized');
     });
