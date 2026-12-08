@@ -1,6 +1,6 @@
 {
-  "version": "5.26.59",
-  "description": "Recognize redundant currency labels in customer-confirmed reserve amounts; preserve Gemini judge and enabled final judge deployment defaults.",
+  "version": "5.26.60",
+  "description": "Build hotfix: legacy provider test expects Gemini deployment default; all application code unchanged from 5.26.59.",
   "requiredFiles": [
     "TESTY_AI_LOOP_GUARD_29.mjs",
     "TESTY_AI_LOOP_HTTP_29.mjs",
@@ -195,7 +195,7 @@
     "TESTY_MADISON_MARKET_02.mjs": "7f3d078668bf8ef444c1605ede385d865f3aadeb83d1896bdc62f165e78ac7ea",
     "TESTY_MADISON_PDF_11.mjs": "fdfb76f7add7ff56057303338d4f67a00d76fc75e674b6dfa663b24afff6c01e",
     "TESTY_MARKETING_CAPTION_REPAIR.mjs": "2fea116b346847589f7148e3be809338fc0e2f5eb1cead75becd3f7dbd3cd9ff",
-    "TESTY_MISTRAL_JUDGE_28.mjs": "9bbc1e74c11a970be3c128e2221cae842c5ab0e77d29d6fc7c826d4d6e4859fb",
+    "TESTY_MISTRAL_JUDGE_28.mjs": "5016f7f50d8c690fa26868144f452eb954c0d5f341a5a9b58a267415ee302070",
     "TESTY_OPTIMIZATION_41.mjs": "47b3512963333a2499a99f0d66c46af666357cfe3942f5d95fb30a16eac29342",
     "TESTY_PREJUDGE_ALL_STAGES.mjs": "c42f150a55f36a45e06f25522f651f5286160b3b30bf7fea2dcfe4cc2cc94b53",
     "TESTY_PREJUDGE_MARKETING.mjs": "b584a56e43b0880b117332ed48ea697b77ff4ba326b6df7639f58d3938272f27",
@@ -264,7 +264,7 @@
     "mistral_judge.mjs": "4d40ee4101f1a9668aeb95e8e7bbdfa68823766c493e007b50404e7ee9c7ea3a",
     "model_ai.mjs": "a9ec436b9df9f9a2598cc186a587351885fa03723dc0818b3f85a5fac2ddbaed",
     "offer_integrity.js": "060ab8dcacb4318ee5aa725f83ac21eb81727d6eb315a20f2571b617c373bd99",
-    "package.json": "3d9bfafb205f3df1084d34d308b9f7dc93a3cc04f9c16081e84ad4fa6a439ede",
+    "package.json": "0521a6b91b650f98ad404c999aceffa3d814b1a620a4ac9747cbbc20959d2814",
     "pdf_toc.mjs": "c233ea888f9c1209226ca329c0dd5868a7448bb811d5b11b5e2ecd2efbea0c04",
     "platform.css": "ac567958a0601392af8471f354f78f47a7d19cf4c919493d76ac1edeedc21cbf",
     "platform_api.mjs": "a0adc5a077b3f593cb964a6b8cce1d5310959cd269f34ddebefdeb8ba563e5b4",
