@@ -7,6 +7,7 @@ import {DEFAULT_CEREBRAS_JUDGE_MODEL} from './cerebras_judge.mjs';
 import {DEFAULT_MISTRAL_JUDGE_MODEL} from './mistral_judge.mjs';
 import {withFactLedger,enforceStageIntegrity,correctRealityClassification} from './integrity_engine.mjs';
 import {enforceRealityFinance} from './finance_semantics.mjs';
+import {financingNeed} from './burlington_audit.mjs';
 import {marketingSelectionPrompt,marketingAuditPrompts} from './marketing_judge_packets.mjs';
 import {marketingCorrectionBatches,marketingCorrectionPrompt,assertCompleteMarketingPatches} from './marketing_revision_batches.mjs';
 import {auditMarketingPrejudge,assertMarketingPrejudgeClear} from './marketing_prejudge.mjs';
@@ -145,7 +146,7 @@ function validateGuideLogic(steps,checkpoints){
   if(guideDuplicate(checkpoints[i],checkpoints[j]))throw Error('Powtórzony punkt kontrolny.');
  }
 }
-export function validateDeep(stage,raw,language='pl'){
+export function validateDeep(stage,raw,language='pl',context=null){
  if(!raw||typeof raw!=='object'||Array.isArray(raw))throw Error('Pusty raport audytu.');
  const text=(v,n)=>{const t=String(v??'').trim();if(t.length<9||t.length>1400)throw Error('Niepełne pole '+n);return t;};
  const arr=(v,label,min,max,fn)=>{if(!Array.isArray(v)||v.length<min||v.length>max)throw Error('Niepełna lista '+label);return v.map((x,i)=>fn(x,label+'.'+i));};
@@ -161,13 +162,40 @@ export function validateDeep(stage,raw,language='pl'){
  if(stage==='optimization')return{...core,levers:arr(raw.levers,'levers',3,7,(x,n)=>({change:text(x.change,n+'.change'),why:text(x.why,n+'.why'),test:text(x.test,n+'.test'),tradeoff:text(x.tradeoff,n+'.tradeoff')})),profitability:text(raw.profitability,'profitability'),constraints:arr(raw.constraints,'constraints',3,7,text)};
  if(stage==='guide'){
   const steps=arr(raw.steps,'steps',6,12,(x,n)=>({title:text(x.title,n+'.title'),how:text(x.how,n+'.how'),result:text(x.result,n+'.result'),dependsOn:dependency(x.dependsOn,n+'.dependsOn')}));
-  const firstAction=text(raw.firstAction,'firstAction');
+  let firstAction=String(raw.firstAction??'').trim();
   // A brand slogan is not a task: require a verb-led, actionable first step
   // for short single-sentence answers. Longer instructions still undergo QA.
-  const actionVerb=/^(?:check|test|prepare|create|write|draft|compare|measure|contact|list|confirm|research|set up|build|document|calculate|validate|collect|run|book|request|identify|plan|launch|ask|visit|outline|arrange|find|audit|call|buy|define|register|schedule|recruit|obtain|conduct|review|verify|choose|start|assess|sprawdź|przetestuj|przygotuj|zapisz|porównaj|zmierz|skontaktuj|stwórz|ustal|zbierz|oblicz|zweryfikuj|przeprowadź|opracuj|wypisz|wyślij)(?=\s|[,.!?:;]|$)/i;
-  if(!actionVerb.test(firstAction))throw Error('firstAction must be a concrete first task with an actionable verb, not a tagline.');
+  const actionVerb=/^(?:check|test|prepare|create|write|draft|compare|measure|contact|list|confirm|research|set up|build|document|calculate|validate|collect|run|book|request|identify|plan|launch|ask|visit|outline|arrange|find|audit|call|buy|define|register|schedule|recruit|obtain|conduct|review|verify|choose|start|assess|sprawdź|przetestuj|przygotuj|zapisz|porównaj|zmierz|skontaktuj|stwórz|ustal|zbierz|oblicz|zweryfikuj|przeprowadź|opracuj|wypisz|wyślij|uzupełnij|zapytaj|skontroluj|skonfiguruj|zarejestruj|oceń|wybierz|zamów|zorganizuj|określ|potwierdź|gather|inspect|ensure|establish|secure|inventory|record|compile|draft|map|survey|evaluate|obtain|organize|organise|design|locate|complete|wykonaj)(?=\s|[,.!?:;]|$)/i;
+  // Direct schema validation retains the original strict firstAction diagnostic.
+  if(!context){firstAction=text(firstAction,'firstAction');if(!actionVerb.test(firstAction))throw Error('firstAction must be a concrete first task with an actionable verb, not a tagline.');}
   const checkpoints=arr(raw.checkpoints,'checkpoints',3,7,text);
   validateGuideLogic(steps,checkpoints);
+  // Repair a redundant firstAction from the actual first task, not a later
+  // task that may depend on it. The independent judge still checks meaning.
+  const gap=context?financingNeed(context.finance):null;
+  if(gap>0){
+   const currency=context.finance?.currency||context.currency;
+   if(!['USD','PLN','GBP','EUR'].includes(currency))throw Error('EXECUTION_GUIDE_FUNDING_CURRENCY_UNKNOWN');
+   const money=(language==='en'?gap.toFixed(2):gap.toFixed(2).replace('.',','))+' '+currency;
+   const gate=language==='en'?`Confirm funding for the calculated pre-sale gap of ${money}, or obtain an approved lower-cost plan with recalculated finances, before financial commitments or the first paid job.`:`Potwierdź finansowanie wyliczonej luki przed pierwszą sprzedażą: ${money}, albo uzyskaj zgodę na tańszy plan z przeliczonymi finansami przed zobowiązaniami finansowymi lub pierwszym płatnym zleceniem.`;
+   const prefix=(value,n)=>text(value.startsWith(gate)?value:gate+' '+value,n);
+   // Keep the original instructions; place the mandatory gate before them.
+   // Reserve protection is separate so it cannot hide unsafe original text
+   // from the existing reserve validator's negative-language checks.
+   core.summary=prefix(core.summary,'summary');
+   steps[0].how=prefix(steps[0].how,'steps.0.how');
+   firstAction=gate+(language==='en'?' Protect the cash reserve.':' Chroń rezerwę gotówkową.');
+   console.info('[DROP LAB GUIDE PREFLIGHT] '+JSON.stringify({fundingGap:gap,currency,method:'calculator'}));
+  }else if(context&&(!actionVerb.test(firstAction)||firstAction.length<9||firstAction.length>1400)){
+   const strip=s=>s.replace(/^\s*(?:(?:step|task|krok|zadanie)\s*)?\d{1,2}[).:\s-]+/i,'').trim();
+   const replacement=[strip(steps[0].title),strip(steps[0].how)].find(s=>s.length>=9&&actionVerb.test(s));
+   // Non-imperative task headings are common. Quote the actual task and let
+   // the unchanged stage judge evaluate its substance; never invent a task.
+   firstAction=replacement||(language==='en'?'Complete the first task: ':'Wykonaj pierwsze zadanie: ')+strip(steps[0].title);
+   console.info('[DROP LAB GUIDE PREFLIGHT] {"firstAction":"derived-from-first-step"}');
+  }
+  firstAction=text(firstAction,'firstAction');
+  if(!actionVerb.test(firstAction))throw Error('firstAction must be a concrete first task with an actionable verb, not a tagline.');
   return {...core,steps,firstAction,checkpoints};
  }
  throw Error('Nieznany etap');
@@ -376,7 +404,7 @@ export async function compareStage({stage,context,apiKey,primaryModel,secondaryM
    const normalised=spec.normalize(raw,context);
    return enforceStageIntegrity(stage,stage==='marketing'?conditionaliseMarketingClaims(normalised,context):normalised,context);
   }
-  const validated=validateDeep(stage,raw,context.language);
+  const validated=validateDeep(stage,raw,context.language,context);
   return enforceStageIntegrity(stage,stage==='reality'?checkRealityPriceConflicts(correctRealityClassification(validated,context),context):validated,context,{repairOptimization:stage==='optimization'});
  }
  const [a,b]=await Promise.allSettled([generate('A'),generate('B')]);
@@ -539,7 +567,7 @@ export async function compareStage({stage,context,apiKey,primaryModel,secondaryM
     if(!raw.effort&&Array.isArray(raw.budget))raw.effort=Object.fromEntries(['content','relations','website','testing'].map((k,i)=>[k,raw.budget[i]?.[1]]));
     return enforceStageIntegrity(stage,conditionaliseMarketingClaims(spec.normalize(raw,context),context),context);
    }
-   const checked=spec?spec.normalize(revised,context):validateDeep(stage,revised,context.language);
+   const checked=spec?spec.normalize(revised,context):validateDeep(stage,revised,context.language,context);
    return enforceStageIntegrity(stage,stage==='reality'?checkRealityPriceConflicts(correctRealityClassification(checked,context),context):checked,context,{repairOptimization:stage==='optimization'});
   }
   try{return await generate(preferred,true,feedback,previous);}

@@ -41,20 +41,30 @@ export function auditRevenueIdentities(project){
  }
  return issues;
 }
-function financingNeed(finance){
+export function financingNeed(finance){
  const f=finance||{},sc=f.scenarios?.realistic||{};
- const b=Number(f.budgetAmount),reserve=Number(f.cashReserve||0),capital=Number(sc.preSaleCapital??sc.minimumCapital);
- const guard=f.financialGuard?.scenarios?.realistic;
- if(Number.isFinite(Number(guard?.preSaleFundingShortfall)))return Number(guard.preSaleFundingShortfall);
- return Number.isFinite(b)&&b>0&&Number.isFinite(capital)?Math.max(0,Math.round((capital+reserve-b)*100)/100):null;
+ const number=x=>x==null||x===''||!Number.isFinite(Number(x))?null:Number(x);
+ const guard=number(f.financialGuard?.scenarios?.realistic?.preSaleFundingShortfall);
+ if(guard!==null&&guard>=0)return Math.round(guard*100)/100;
+ const b=number(f.budgetAmount),reserve=number(f.cashReserve)??0,capital=number(sc.preSaleCapital);
+ return b!==null&&b>=0&&capital!==null?Math.max(0,Math.round((capital+reserve-b)*100)/100):null;
+}
+// Preserve decimal punctuation when verifying the actual amount. The old norm()
+// converted 148.75 into "148 75", which could reject a correctly written gap.
+function containsAmount(text,amount){
+ const forms=new Set([String(amount),amount.toFixed(2),...['en-US','pl-PL','de-DE'].flatMap(locale=>[new Intl.NumberFormat(locale,{maximumFractionDigits:2}).format(amount),new Intl.NumberFormat(locale,{minimumFractionDigits:2,maximumFractionDigits:2}).format(amount)])]);
+ const canonical=x=>String(x).replace(/[\u00a0\u202f]/g,' ');
+ const source=canonical(text);
+ return [...forms].some(form=>{
+  const escaped=canonical(form).replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+  return new RegExp('(?<![0-9.,])(?<![0-9] )'+escaped+'(?![0-9]|[.,][0-9])').test(source);
+ });
 }
 export function auditGuideFunding(guide,context){
  const gap=financingNeed(context?.finance);if(gap===null||gap<=0||!guide)return [];
- const combined=norm([guide.summary,guide.firstAction,...(guide.steps||[]).flatMap(x=>[x.title,x.how,x.result]),...(guide.checkpoints||[])].join(' '));
- const gapName=/(?:funding|financ|capital|shortfall|gap|deficit|brak.*kapital|niedobor|luka)/.test(combined);
- const amount=String(gap).replace(/\.00$/,'');
- const precise=combined.includes(amount)||/(?:specific|identified|calculated|confirmed).{0,30}(?:shortfall|gap|deficit|niedobor)/.test(combined);
- if(gapName&&precise)return [];
+ const fields=[guide.summary,guide.firstAction,...(guide.steps||[]).flatMap(x=>[x.title,x.how,x.result,x.dependsOn]),...(guide.checkpoints||[])];
+ const precise=fields.some(value=>/(?:funding|financ|finans|capital|shortfall|gap|deficit|brak.*kapital|niedobor|luk[ai])/.test(norm(value))&&containsAmount(value,gap));
+ if(precise)return [];
  return [{code:'B_GUIDE_FUNDING_GAP_OMITTED',path:'guide.steps',message:`Execution Guide must address the calculated ${gap} funding gap before the first sale, and mark optimization ideas as conditional.`}];
 }
 export function auditAdminWorkload(project){
