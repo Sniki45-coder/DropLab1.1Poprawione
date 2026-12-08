@@ -125,11 +125,11 @@ export async function collectSeparateFinanceEstimates({draft,context,ask,cache=n
  */
 export function rawFinanceInputsFromReport(report,context){
  const base=report?.base;
- if(!base||!Array.isArray(base.streams)||!Array.isArray(base.startup)||!Array.isArray(base.fixed)||!report?.scenarioFactors)throw Error('FINANCE_REVISION_INPUT_MISSING: Cannot reconstruct validated financial assumptions.');
+ if(!base||!Array.isArray(base.startup)||!Array.isArray(base.fixed)||!report?.scenarioFactors)throw Error('FINANCE_REVISION_INPUT_MISSING: Cannot reconstruct validated financial assumptions.');
  const rationale=String(report.rationale||'').split(/ Revenue mix \(estimated\): | Wewnętrzny podział sprzedaży: /)[0];
  const raw={currency:context.currency,startup:base.startup.map(([name,amount])=>({name,amount})),fixed:base.fixed.map(([name,amount])=>({name,amount})),
-  streams:structuredClone(base.streams),price:base.price,unitCost:base.unitCost,initialUnits:base.initialUnits,growth:base.growth,unit:base.unit,
+  ...(Array.isArray(base.streams)?{streams:structuredClone(base.streams)}:{}),price:base.price,unitCost:Array.isArray(base.streams)?base.unitCost:Math.round((base.unitCost-(base.warrantyReservePerUnit||0))*100)/100,initialUnits:base.initialUnits,growth:base.growth,unit:base.unit,
   scenarioFactors:structuredClone(report.scenarioFactors),assumptions:[...report.assumptions],checks:[...report.checks],rationale,assetAdvice:base.assetAdvice};
- for(const field of ['cashReserve','seasonality','inventory','monthsBeforeFirstSale','serviceMinutes','unitCostBreakdown'])if(Object.hasOwn(base,field))raw[field]=structuredClone(base[field]);
+ for(const field of ['cashReserve','seasonality','inventory','monthsBeforeFirstSale','serviceMinutes','unitCostBreakdown','warrantyReservePerUnit'])if(Object.hasOwn(base,field))raw[field]=structuredClone(base[field]);
  return raw;
 }

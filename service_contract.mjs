@@ -149,8 +149,9 @@ export function buildServiceContract(input){
   if(fromAnswers.length>=2)items=fromAnswers;
   else{
    const named=(Array.isArray(draft.approvedRevenueTypes)?draft.approvedRevenueTypes:Array.isArray(draft.revenueStreams)?draft.revenueStreams:approvedNames(customer));
-   if(Array.isArray(named)&&named.length>=2)items=named.map(x=>normaliseItem(x,'approved:offer',currency)).filter(Boolean);
+   if(Array.isArray(named)&&named.length>=1)items=named.map(x=>normaliseItem(x,'approved:offer',currency)).filter(Boolean);
   }
+  if(!items.length&&fromAnswers.length===1&&/^client:.*(?:first_offer|services|offer|product)/i.test(fromAnswers[0].source))items=fromAnswers;
  }
  // A clearly declared single service with a price and a measured duration
  // must not lose its time merely because streams[] is omitted by design.

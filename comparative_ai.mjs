@@ -16,7 +16,7 @@ import {collectSeparateFinanceEstimates,rawFinanceInputsFromReport} from './fina
 import {logRateEvent,responseRetryAfterMs} from './provider_rate_control.mjs';
 /** DROP LAB TEST 2.0. Independent candidate generation, validation, judge. No hidden model downgrade. */
 import {MARKETING_SYSTEM,marketingPrompt,normalizeMarketingOutput,queryMarketingGemini,repairMarketingScripts} from './marketing_ai.mjs';
-import {FINANCE_SYSTEM,financeSystemForContext,financePrompt,normalizeFinanceOutput,queryFinanceGemini,parseFinanceAIJson,financePatchTargets} from './finance_ai.mjs';
+import {FINANCE_SYSTEM,financeSystemForContext,financePrompt,normalizeFinanceOutput,queryFinanceGemini,parseFinanceAIJson} from './finance_ai.mjs';
 import {launchSystem,launchPrompt,normalizeLaunchOutput,queryLaunchGemini} from './launch_ai.mjs';
 const specs={
  marketing:{system:MARKETING_SYSTEM,prompt:marketingPrompt,normalize:normalizeMarketingOutput,query:queryMarketingGemini},
@@ -371,15 +371,7 @@ export async function compareStage({stage,context,apiKey,primaryModel,secondaryM
    if(stage==='finance'&&second&&approvedFinanceServices(context).length>=2){
     raw=await collectSeparateFinanceEstimates({draft:raw,context,cache:financeEstimateCache,ask:params=>queryOneService({...params,prompt:params.prompt+(validationFeedback?"\nStage revision feedback (apply only where relevant to this service):\n"+validationFeedback:"")})});
    }
-   let normalised;
-   try{normalised=spec.normalize(raw,context);}
-   catch(error){
-    // Existing bounded repairs remain for non-service schema errors. Multi-
-    // service economics are NEVER re-requested as one all-or-nothing batch.
-    const targets=stage==='finance'&&second?financePatchTargets(raw,context,error.message):[];
-    if(!targets.includes('streams'))throw error;
-    throw Error('FINANCE_SERVICE_ESTIMATE_NORMALIZE: '+error.message);
-   }
+   const normalised=spec.normalize(raw,context);
    return enforceStageIntegrity(stage,stage==='marketing'?conditionaliseMarketingClaims(normalised,context):normalised,context);
   }
   const validated=validateDeep(stage,raw,context.language);
@@ -400,7 +392,7 @@ export async function compareStage({stage,context,apiKey,primaryModel,secondaryM
   // Never repair figures by guessing/relabeling currency or altering a client's
   // confirmed inputs. API billing/auth/quota failures are not retried.
   const reason=String(a.reason?.message||a.reason||'');
-  if(!a.reason?.financePatchAttempted && !/\b(?:HTTP\s*)?(?:401|402|403|429)\b|\b(?:billing|credit|quota|limit zapytań|brak środków)\b/i.test(reason)){
+  if(!/\b(?:HTTP\s*)?(?:401|402|403|429)\b|\b(?:billing|credit|quota|limit zapytań|brak środków)\b/i.test(reason)){
    console.warn('[DROP LAB finance] Retrying invalid finance assumptions once:',briefFailure(a.reason));
    A=await generate('A',true,reason.slice(0,200)).catch(err=>{
     console.warn('[DROP LAB finance] Recovery failed:',briefFailure(err));
@@ -415,7 +407,7 @@ export async function compareStage({stage,context,apiKey,primaryModel,secondaryM
   const reason=String(b.reason?.message||b.reason||'');
   if(!/\b(?:HTTP\s*)?(?:401|402|403|429)\b|\b(?:billing|credit|quota|brak środków)\b/i.test(reason)){
    console.warn('[DROP LAB finance] Retrying rejected secondary finance proposal:',briefFailure(b.reason));
-   B=await generate('B',true,reason.slice(0,600)+' Separate each customer-approved revenue service into its own stream with independent price, variable cost, demand and service minutes.').catch(e=>{console.warn('[DROP LAB finance] Secondary recovery failed:',briefFailure(e));return null;});
+   B=await generate('B',true,reason.slice(0,600)+(approvedFinanceServices(context).length>=2?' Separate each customer-approved revenue service into its own stream with independent price, variable cost, demand and service minutes.':' Return a complete financial draft with numeric price, unit cost, demand and service time in the original schema.')).catch(e=>{console.warn('[DROP LAB finance] Secondary recovery failed:',briefFailure(e));return null;});
   }
  }
  if(!A&&!B&&!['finance','launch'].includes(stage)){
