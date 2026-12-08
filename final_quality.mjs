@@ -1,3 +1,4 @@
+import {costLedger,auditIncrementalSpending} from './final_funding_facts.mjs';
 import {auditFinanceCosts} from './financial_cost_audit.mjs';
 import './capacity_engine.js';
 import {auditFinanceSemantics,auditRealityFinancialClaims} from './finance_semantics.mjs';
@@ -98,10 +99,11 @@ export function auditFinanceArithmetic(project){
  if(!plan?.scenarios)return issues;
  const match=assertCurrencyMatchesBudget(plan,project);
  if(!match.valid)issues.push(issue('B016_currency_mismatch','blocking','financialPlanning.plan.currency',`Budget: ${match.budget.currency}; financial model: ${match.actual}. Amounts cannot be re-labelled or converted silently.`));
- const base=plan.base||{},fixed=total(base.fixed);
+ const base=plan.base||{},fixed=total(base.fixed),ledger=costLedger(plan);
  for(const row of auditFinanceCosts(base))if(row.code==='COST_BREAKDOWN_TOTAL_MISMATCH')issues.push(issue('B_VARIABLE_COMPONENTS_TOTAL','blocking','financialPlanning.plan.base.unitCostBreakdown',row.message));
  for(const name of ['pessimistic','realistic','optimistic']){
   const scenario=plan.scenarios[name];if(!scenario)continue;
+  for(const [key,group] of [['start',ledger.oneTimeStartup],['fixed',ledger.monthlyFixed]])if(group&&n(scenario[key])!==null&&Math.abs(scenario[key]-group.total)>=.005)issues.push(issue('B_FINANCE_COST_TOTAL_MISMATCH','blocking',`scenarios.${name}.${key}`,'Calculated cost total differs from its itemized cost category. Recalculate without changing the source cost entries.'));
   const rows=scenario.monthly;
   if(!Array.isArray(rows)||rows.length!==12){issues.push(issue('finance_months_mismatch','blocking',`scenarios.${name}.monthly`,'Scenariusz finansowy nie zawiera kompletu 12 miesięcy.'));continue;}
   let revenue=0,operating=0,valid=true;
@@ -281,6 +283,6 @@ export function auditFundingComparisonBasis(project){
 export function auditFinalQuality(project){
  const semanticIssues=auditFinanceSemantics(project?.financialPlanning?.plan||project?.finance?.plan||{}).map(e=>issue(e.code,'blocking',e.path,'Financial calculation is inconsistent with its underlying revenue, cost or cash-flow rows.'));
  const realityIssues=project?.deepStages?.reality?.report?auditRealityFinancialClaims(project.deepStages.reality.report,project?.financialPlanning?.plan||project?.finance).map(e=>issue(e.code,'blocking',e.path,'Reality Check contains an unvalidated or mislabeled financial claim.')):[];
- const issues=[...semanticIssues,...realityIssues,...auditHardClientConstraints(project),...auditFinanceArithmetic(project),...auditScenarioCapacity(project),...auditLaunchOrder(project),...auditConditionalMarketing(project),...auditMarketingCalendar(project),...auditFinancialCoverage(project),...auditFundingComparisonBasis(project),...auditDeclaredResources(project),...auditReliability(project),...auditBurlingtonFinal(project)];
+ const issues=[...semanticIssues,...realityIssues,...auditHardClientConstraints(project),...auditFinanceArithmetic(project),...auditScenarioCapacity(project),...auditLaunchOrder(project),...auditConditionalMarketing(project),...auditMarketingCalendar(project),...auditFinancialCoverage(project),...auditFundingComparisonBasis(project),...auditIncrementalSpending(project),...auditDeclaredResources(project),...auditReliability(project),...auditBurlingtonFinal(project)];
  return {issues,blocking:issues.filter(x=>x.severity==='blocking').length,warnings:issues.filter(x=>x.severity==='warning').length};
 }

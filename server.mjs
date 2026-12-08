@@ -1,3 +1,5 @@
+import {clarifyNewSpending} from './final_funding_facts.mjs';
+import {snapshotWithProjectMemory} from './project_memory.mjs';
 import {reconcileConfirmedFinance,reviseFinalFinance,FINAL_FINANCE_REPAIR_SYSTEM,FINAL_FINANCE_REPAIR_RESPONSE_SCHEMA} from './final_finance_repair.mjs';
 import {repairGate,acceptedRepair} from './targeted_repair.mjs';
 import {loadFinalPDF,commitFinalPDF} from './immutable_pdf.mjs';
@@ -336,15 +338,18 @@ async function handleRequest(req,res){
           if(state?.status==='running'&&Date.parse(state.lease_until)>Date.now())return json(res,202,{code:'FINAL_JUDGE_RUNNING',retryAfterSeconds:8});
           return json(res,state?.status==='diagnostics'?423:state?.last_http_status===409?409:503,{code:'FINAL_JUDGE_NOT_READY',error:'Final review did not complete. Saved work and credit are preserved.'});
          }
-         const snapshot=reconcileConfirmedFinance(savedProjectSnapshot);
+         const financeSnapshot=reconcileConfirmedFinance(savedProjectSnapshot);
+         const clarified=clarifyNewSpending(financeSnapshot);
+         const snapshot=clarified.paths.length?snapshotWithProjectMemory(clarified.snapshot,{previous:financeSnapshot}):financeSnapshot;
+         if(clarified.paths.length)console.info('[DROP LAB FINAL FUNDING PREFLIGHT]',JSON.stringify({paths:clarified.paths}));
          const preflightChanged=snapshot!==savedProjectSnapshot;
          const gate=preflightChanged?repairGate(snapshot):deterministicFinalGate(snapshot);
-         if(preflightChanged)console.info('[DROP LAB FINAL FINANCE PREFLIGHT]',JSON.stringify({recalculated:true}));
+         if(financeSnapshot!==savedProjectSnapshot)console.info('[DROP LAB FINAL FINANCE PREFLIGHT]',JSON.stringify({recalculated:true}));
          const deterministicIssues=gate.issues.filter(i=>i.severity==='blocking');
          const canRepairGate=gate.blocked&&key&&deterministicIssues.every(i=>finalIssueStage(i)>=6);
          if(gate.blocked&&!canRepairGate){console.warn('[DROP LAB FINAL DETERMINISTIC BLOCK]',JSON.stringify(gate.issues.filter(i=>i.severity==='blocking').slice(0,20).map(i=>({code:i.code,stage:i.stage}))));return json(res,409,{error:'Final report requires internal correction. Saved work and credit are preserved.',code:'FINAL_DETERMINISTIC_BLOCK',issues:gate.issues.filter(i=>i.severity==='blocking')});}
          const expectedRevision=paidOwner.project.revision;
-         const job=await aiLoopGuard.acquire({userId:paidOwner.user.id,projectId:paidOwner.project.id,route:'/api/report/final-judge',revision:expectedRevision,body:'immutable-v47-bounded-audit'});
+         const job=await aiLoopGuard.acquire({userId:paidOwner.user.id,projectId:paidOwner.project.id,route:'/api/report/final-judge',revision:expectedRevision,body:'immutable-v48-cost-ledger'});
          if(job.state!=='acquired'){
           const issued=await loadFinalPDF(platform,paidOwner.user.id,paidOwner.project.id);
           if(issued)return json(res,200,{downloadUrl:rememberPDF(issued),bytes:issued.length,expiresInSeconds:300,finalAudit:'approved'});
@@ -364,7 +369,7 @@ async function handleRequest(req,res){
            const packet=pdf?finalAuditPacket(snapshot,gate,await readRenderedPDF(pdf)):null;
            if(packet)console.info('[DROP LAB FINAL AUDIT INPUT]',JSON.stringify({parts:packet.parts.length,bytes:packet.bytes,maxPartBytes:packet.maxPartBytes}));
            const auditCache=new Map();let totalJudgments=0,totalRepairs=0;
-           const auditOptions={cache:auditCache,onProgress:p=>console.info('[DROP LAB FINAL AUDIT PROGRESS]',JSON.stringify(p))};
+           const auditOptions={cache:auditCache,onProgress:p=>console.info('[DROP LAB FINAL AUDIT PROGRESS]',JSON.stringify(p)),onAdjudication:d=>console.info('[DROP LAB FINAL ADJUDICATION]',JSON.stringify(d))};
            const askJudge=async(packet,system=FINAL_SYSTEM,phase='final-pdf-judge')=>{
             if(job.lease.lost||++totalJudgments>36||!reserveAiCall())throw Error('FINAL_JUDGE_QUOTA_OR_LEASE');
             return routeJudge({provider:judgeProvider,cerebrasApiKey,cerebrasModel:cerebrasJudgeModel,mistralApiKey,mistralModel:mistralJudgeModel,system,prompt:packet.prompt,reserveRetry:reserveAiCall,phase,geminiFallback:judgeGeminiFallback,allowFallbackCall:reserveAiCall,geminiCall:()=>geminiGeneric({apiKey:key,model:judgeModel,system,prompt:packet.prompt,temperature:.1,fetchFn:resilientGeminiFetch,judgeMode:true})});
@@ -372,7 +377,7 @@ async function handleRequest(req,res){
            const produce=async(prompt,system=FINAL_STAGE_REPAIR_SYSTEM)=>{
             if(job.lease.lost||++totalRepairs>18||!reserveAiCall())throw Error('FINAL_REPAIR_QUOTA_OR_LEASE');
             const result=await geminiGeneric({apiKey:key,model,system,prompt,temperature:.1,fetchFn:resilientGeminiFetch,responseSchema:system===FINAL_STAGE_REPAIR_SYSTEM?FINAL_STAGE_REPAIR_RESPONSE_SCHEMA:system===FINAL_FINANCE_REPAIR_SYSTEM?FINAL_FINANCE_REPAIR_RESPONSE_SCHEMA:null});
-            if(system===FINAL_FINANCE_REPAIR_SYSTEM&&!Array.isArray(result?.changes))throw Error('FINAL_FINANCE_REPAIR_SHAPE');
+            if(system===FINAL_FINANCE_REPAIR_SYSTEM&&!Array.isArray(result?.changes)){console.warn('[DROP LAB FINAL REPAIR FORMAT]',JSON.stringify({stage:7,rootType:Array.isArray(result)?'array':typeof result,hasChanges:Object.hasOwn(result||{},'changes'),changesType:Array.isArray(result?.changes)?'array':typeof result?.changes,fieldCount:result&&typeof result==='object'?Object.keys(result).length:0}));throw Error('FINAL_FINANCE_REPAIR_SHAPE');}
             return result;
            };
            const review=async(candidate,gate)=>{
@@ -569,7 +574,7 @@ async function handleRequest(req,res){
     }
     if(req.method!=='GET')return json(res,405,{error:'Metoda niedozwolona.'});
     const requested=platform.enabled?(url.pathname==='/'?'/portal.html':url.pathname==='/studio'?'/index.html':url.pathname):(url.pathname==='/'?'/index.html':url.pathname);
-    if(!['/index.html','/portal.html','/portal.mjs','/studio_i18n.js','/capacity_engine.js','/constraints_policy.mjs','/report_i18n.mjs','/cloud_bridge.mjs','/snapshot_recovery.mjs','/currency_policy.mjs','/budget_policy.mjs','/report_reliability.mjs','/final_quality.mjs','/burlington_audit.mjs','/service_contract.mjs','/offer_integrity.js','/finance_semantics.mjs','/financial_cost_audit.mjs','/platform.css','/landing.css','/favicon.ico','/report_print.mjs','/project_memory.mjs','/provenance_map.mjs','/stage_facts.mjs','/independent_review.mjs','/assets/drop-lab-logo.png','/assets/drop-lab-mark.png','/assets/favicon.png','/assets/premium-architecture.png'].includes(requested)){return json(res,404,{error:'Nie znaleziono.'});}
+    if(!['/index.html','/portal.html','/portal.mjs','/studio_i18n.js','/capacity_engine.js','/constraints_policy.mjs','/report_i18n.mjs','/cloud_bridge.mjs','/snapshot_recovery.mjs','/currency_policy.mjs','/budget_policy.mjs','/report_reliability.mjs','/final_quality.mjs','/final_funding_facts.mjs','/burlington_audit.mjs','/service_contract.mjs','/offer_integrity.js','/finance_semantics.mjs','/financial_cost_audit.mjs','/platform.css','/landing.css','/favicon.ico','/report_print.mjs','/project_memory.mjs','/provenance_map.mjs','/stage_facts.mjs','/independent_review.mjs','/assets/drop-lab-logo.png','/assets/drop-lab-mark.png','/assets/favicon.png','/assets/premium-architecture.png'].includes(requested)){return json(res,404,{error:'Nie znaleziono.'});}
     const file=path.join(root,requested.slice(1));
     if(!fs.existsSync(file))return json(res,404,{error:'Plik nie istnieje.'});
     res.writeHead(200,{'Content-Type':requested.endsWith('.html')?'text/html; charset=utf-8':(/\.(?:mjs|js)$/.test(requested))?'text/javascript; charset=utf-8':requested.endsWith('.css')?'text/css; charset=utf-8':requested.endsWith('.png')?'image/png':'image/x-icon','X-Content-Type-Options':'nosniff','Cache-Control':'no-store','Referrer-Policy':'no-referrer'});

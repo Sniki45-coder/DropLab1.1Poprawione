@@ -48,6 +48,8 @@ export function mergeFinanceRepair(raw,proposal){
  return next;
 }
 export async function reviseFinalFinance(s,issues,produce){
+ // A deterministic total mismatch needs recalculation, not an AI cost edit.
+ if(issues.length&&issues.every(i=>i.code==='B_FINANCE_COST_TOTAL_MISMATCH'))return recalculateFinalFinance(s);
  const p=s.financialPlanning.plan,ctx=financeContext({language:s.language,project:{...s,currency:p.currency,questionTexts:questionTexts(s)},market:s.marketIntelligence,model:s.businessModel,product:s.productDevelopment,brand:s.brandDevelopment,marketing:s.marketingStrategy});
  const raw=rawFinanceInputsFromReport(p,ctx);const prompt=JSON.stringify({stage:'S07',issues:issues.map(i=>({reason:i.reason,evidence:i.evidence})),facts:{currency:p.currency,answers:s.answers,language:s.language,approvedServiceCatalog:ctx.product.approvedServiceCatalog,calculated:{budget:p.financialGuard?.budget,protectedReserve:p.financialGuard?.protectedReserve,spendableBudget:p.financialGuard?.availableAfterReserve,startupCost:p.scenarios?.realistic?.start,fixedMonthly:p.scenarios?.realistic?.fixed,scenarios:Object.fromEntries(Object.entries(p.scenarios||{}).map(([k,v])=>[k,{minimumCapital:v.minimumCapital,firstMonthCumulative:v.monthly?.[0]?.cumulative,firstMonthSpendableBalance:Number.isFinite(p.financialGuard?.availableAfterReserve)&&Number.isFinite(v.monthly?.[0]?.cumulative)?p.financialGuard.availableAfterReserve+v.monthly[0].cumulative:null,fundingGap:p.financialGuard?.scenarios?.[k]?.fundingGap}]))}},assumptions:raw});
  if(Buffer.byteLength(prompt)>26000)throw Error('FINAL_FINANCE_REPAIR_INPUT_LIMIT');

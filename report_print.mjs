@@ -1,3 +1,4 @@
+import {costLedger,financeTotalsLabels,newSpendingLimit} from './final_funding_facts.mjs';
 import {translateReportChrome} from './report_i18n.mjs';
 import {auditReliability} from './report_reliability.mjs';
 import {auditScenarioCapacity} from './final_quality.mjs';
@@ -274,7 +275,9 @@ function makeSections(p){
   const x=scenarios[key];if(!Array.isArray(x?.monthly))return '';
   return block('12 miesięcy · '+name,table(['Mies.','Sprzedaż','Przychód','Koszt zmienny','Koszt stały','Wynik',(currentReportLocale.startsWith('en')?'Cumulative net cash flow*':'Skumul. przepływ netto*')],x.monthly.map(m=>[m.month,fmt(m.units),money(m.revenue),money(m.variable),money(m.fixed),money(m.operating),money(m.cumulative)]),'numeric'));
  }).join('');
- const costRows=a=>(Array.isArray(a)?a:[]).map(([name,cost])=>[name,money(cost)]);
+ const ledger=costLedger(fp),labels=financeTotalsLabels(currentReportLocale);
+ const exactMoney=v=>Number.isFinite(v)?new Intl.NumberFormat(currentReportLocale,{style:'currency',currency:currentReportCurrency,minimumFractionDigits:0,maximumFractionDigits:2}).format(v):money(v);
+ const costRows=(group,label)=>group?[...group.items.map(({name,amount})=>[name,exactMoney(amount)]),[label,exactMoney(group.total)]]:[];
  const c7=chapter(7,'FINANCIAL PLANNING','Uproszczona symulacja 12 miesięcy, trzy scenariusze i jawne założenia.',
   (currentReportLocale.startsWith('en')?`<div class="warning">BETA: Financial figures below use ${esc(currentReportCurrency)}. Changing the report language does not convert values or apply country-specific taxes, legal rules or financial assumptions. Verify locally before investing.</div>`:'')+
   (()=>{const budget=budgetForSnapshot(d),heldReserve=Math.max(0,Number(base.cashReserve)||0,Number(base.cashReserveFloor)||0);if(!budget)return '';
@@ -321,7 +324,9 @@ function makeSections(p){
   })()+
   block('Parametry obliczeń',genericPair(field('Jednostka sprzedaży',base.unit)+field('Cena średnia / jednostka',money(base.price))+field('Koszt zmienny / jednostka',money(base.unitCost)),field('Sprzedaż w miesiącu 1',fmt(base.initialUnits))+field('Założony miesięczny wzrost',notEmpty(base.growth)?(Number(base.growth)*100).toFixed(1)+'%':'—')+field('Wyjaśnienie',fp.rationale)))+
   `<p class="fineprint">${esc(currentReportLocale.startsWith('en')?'One-time startup expenses total: ':'Łączne jednorazowe koszty uruchomienia: ')}${esc(money(scenarios.realistic?.start))}. ${esc(currentReportLocale.startsWith('en')?'Monthly fixed overhead (separate): ':'Koszty stałe miesięczne (osobno): ')}${esc(money(scenarios.realistic?.fixed))}.</p>`+
-  genericPair(block('Koszty uruchomienia',table(['Pozycja','Kwota'],costRows(base.startup))),block('Stałe koszty miesięczne',table(['Pozycja','Kwota'],costRows(base.fixed))))+
+  block('Koszty uruchomienia',table(['Pozycja','Kwota'],costRows(ledger.oneTimeStartup,labels.start)))+
+  block('Stałe koszty miesięczne',table(['Pozycja','Kwota'],costRows(ledger.monthlyFixed,labels.fixed)))+
+  (()=>{const limit=newSpendingLimit(fp);if(limit===null)return '';const en=currentReportLocale.startsWith('en');return `<p class="fineprint">${esc(en?`Maximum additional spending after planned startup: ${exactMoney(limit)}. Upper bound before other obligations; verify actual available cash before committing to any new expenditure.`:`Maksymalny dodatkowy wydatek po planowanych kosztach startowych: ${exactMoney(limit)}. Górna granica przed innymi zobowiązaniami; sprawdź rzeczywiste dostępne saldo przed nowym wydatkiem.`)}</p>`;})()+
   scenarioVisual(scenarios)+
   breakevenVisual(base)+
   block('Porównanie scenariuszy',table(['Scenariusz','Przychód / rok','Wynik operacyjny','Min. kapitał*',(currentReportLocale.startsWith('en')?'Cumulative net cash flow*':'Skumul. przepływ netto*')],finRows,'numeric'))+
