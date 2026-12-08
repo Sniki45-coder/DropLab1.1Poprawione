@@ -7,19 +7,19 @@
  const clean=x=>String(x??'').replace(/\s+/g,' ').trim();
  const norm=x=>clean(x).normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/ł/g,'l').toLowerCase();
  const accepted=status=>!status||/^(confirmed|confirmed_by_user|customer_confirmed|approved)$/i.test(String(status));
- const reserveWord=/(?:\b(?:cash\s+reserve|protected\s+reserve|emergency\s+fund|cash\s+buffer|set\s+aside|keep\s+(?:back|untouched|aside)|ring[ -]?fenc(?:e|ed)|reserve\s+funds?|reserve\s+of|reserve)\b|\brezerw\w*\b|\bodloz\w*\b|\bnietykaln\w*\b|\bbezpieczn\w*\s+bufor)/i;
+ const reserveWord=/(?:\b(?:cash\s+reserve|protected\s+reserve|emergency\s+fund|cash\s+buffer|set\s+aside|keep\s+(?:back|untouched|aside|[^.!?;]{1,45}\b(?:untouched|aside))|ring[ -]?fenc(?:e|ed)|reserve\s+funds?|reserve\s+of|reserve)\b|\brezerw\w*\b|\bodloz\w*\b|\bnietykaln\w*\b|\bbezpieczn\w*\s+bufor)/i;
  const moneyRe=/(?:\b(USD|GBP|PLN|EUR)\s*|([$£€])\s*)(\d{1,9}(?:[ ,.\u00a0]\d{3})*(?:[.,]\d{1,2})?)\b|\b(\d{1,9}(?:[ ,.\u00a0]\d{3})*(?:[.,]\d{1,2})?)\s*(USD|GBP|PLN|EUR)\b/gi;
- function parseMoney(text,currency,bare=false){
+ function parseMoney(text,currency,bare=false,positions=false){
   const out=[];for(const m of clean(text).matchAll(moneyRe)){
    const sign=m[1]||m[2]||m[5];const c={ '$':'USD','£':'GBP','€':'EUR'}[sign]||String(sign).toUpperCase();
    let raw=String(m[3]||m[4]).replace(/[\s\u00a0]/g,'');
    const last=raw.lastIndexOf('.'),comma=raw.lastIndexOf(',');
    if(last>=0&&comma>=0)raw=comma>last?raw.replace(/\./g,'').replace(',','.'):raw.replace(/,/g,'');
    else if(/[.,]/.test(raw)){const sep=last>=0?'.':',';const bits=raw.split(sep);raw=bits.length===2&&bits[1].length<=2?raw.replace(',','.'):raw.replace(/[.,]/g,'');}
-   const amount=Number(raw);if(Number.isFinite(amount)&&amount>=0)out.push({amount,currency:c});
+   const amount=Number(raw);if(Number.isFinite(amount)&&amount>=0)out.push({amount,currency:c,...(positions?{start:m.index,end:m.index+m[0].length}:{})});
   }
   if(!out.length&&bare&&/^\d{1,9}(?:[.,]\d{1,2})?$/.test(clean(text))){
-   out.push({amount:Number(clean(text).replace(',','.')),currency});
+   out.push({amount:Number(clean(text).replace(',','.')),currency,...(positions?{start:0,end:clean(text).length}:{})});
   }
   return out;
  }
@@ -39,23 +39,62 @@
   }
   return result.filter(r=>r.value);
  }
+ // Bind money to an explicit reserve label, not a +/-100 character window.
+ // Multiple unrelated amounts often occur in a single discovery answer.
+ function reserveAmounts(value,currency,dedicated){
+  const text=clean(value), money=parseMoney(text,currency,dedicated,true);
+  if(!money.length)return [];
+  const before=/(?:\b(?:cash\s+reserve|protected\s+reserve|emergency\s+fund|cash\s+buffer|reserve|set\s+aside|keep\s+back|ring[ -]?fence|rezerw\w*(?:\s+(?:gotowkow\w*|chronion\w*|nietykaln\w*|bezpieczenstwa|finansow\w*))?|odloz\w*|zachowaj|pozostaw|nietykaln\w*\s+bufor|bufor\s+bezpieczenstwa)\s*(?:(?:of|is|at|amounts?\s+to|wynosi|to|w\s+wysokosci|minimum|at\s+least|co\s+najmniej)\s*)?[:=]?\s*)$/i;
+  const after=/^\s*(?:(?:as|for|in|na|jako|to|stanowi)\s+)?(?:(?:a|the|protected|cash|emergency|nietykaln\w*|chronion\w*|gotowkow\w*)\s+)*(?:reserve\b|emergency\s+fund\b|cash\s+buffer\b|untouched\b|aside\b|rezerw\w*\b|bufor\b)/i;
+  const chosen=new Set(),other=new Set();
+  const otherBefore=/\b(?:total\s+budget|starting\s+budget|total\s+capital|budget|spendable\s+funds|available\s+funds|budzet(?:\s+(?:calkowit\w*|startow\w*))?|dostepne\s+srodki|do\s+wydania|price|service\s+fee|cena)\s*(?:(?:of|is|wynosi|to)\s*)?[:=]?\s*$/i;
+  const otherAfter=/^\s*(?:total\b|in\s+total\b|spendable\b|available\b|for\s+spending\b|do\s+wydania\b|calkowit\w*\s+budzet|budzet\w*\b)/i;
+  for(let i=0;i<money.length;i++){
+   const m=money[i],left=norm(text.slice(Math.max(0,m.start-85),m.start)),right=norm(text.slice(m.end,m.end+85));
+   if(before.test(left)||after.test(right))chosen.add(i);
+   else if(otherBefore.test(left)||otherAfter.test(right))other.add(i);
+  }
+  // Preserve genuine ambiguity: "reserve $250 or $300", "250–300 USD"
+  // (where both amounts have currency), and directly joined alternatives.
+  const joined=/^(?:\s*(?:[,;/–—-]|or|and|lub|albo|oraz|i|to|do)\s*)+$/i;
+  let expanded=true;
+  while(expanded){expanded=false;for(let i=0;i<money.length-1;i++){
+   if(chosen.has(i)===chosen.has(i+1)||other.has(i)||other.has(i+1))continue;
+   if(joined.test(text.slice(money[i].end,money[i+1].start))){chosen.add(i);chosen.add(i+1);expanded=true;}
+  }}
+  if(chosen.size)return money.filter((_,i)=>chosen.has(i));
+  // A dedicated reserve question supplies the semantic label itself.
+  if(dedicated)return money;
+  // Unknown/missing reserve information is not inferred from unrelated prices.
+  // Preserve the legacy single-amount form only when the reserve is named in
+  // the same clause, with no explicit negation or alternative financial label.
+  if(money.length===1){const t=norm(text);if(!/(?:\bno reserve\b|\bno cash reserve\b|\bnot decided\b|\bunknown\b|brak rezerw|nie ustal|nie wiem)/i.test(t)&&reserveWord.test(t)&&!/(?:\bbudget\b|budzet|spendable|available funds|dostepne srodki|service fee|unit price|cena uslugi)/i.test(t))return money;}
+  // No strong label but several amounts in an explicit reserve statement:
+  // never select one by position/size. Conflicting values require clarification.
+  if(money.length>1&&reserveWord.test(norm(text)))throw Error('PROTECTED_RESERVE_AMBIGUOUS: label the protected reserve separately from the total budget and other amounts.');
+  return [];
+ }
  function confirmedReserve(context){
   const currency=String(context?.currency||context?.project?.currency||context?.finance?.currency||'').toUpperCase();
-  const prior=context?.finance?.protectedReserve||context?.financialPlanning?.plan?.base?.confirmedProtectedReserve;
-  const priorConfirmed=prior?.confirmed===true&&String(prior?.source||'').startsWith('customer.answers.')&&prior?.currency===currency&&Number.isFinite(prior?.amount);
+  const prior=context?.confirmedProtectedReserve||context?.finance?.protectedReserve||context?.financialPlanning?.plan?.base?.confirmedProtectedReserve;
+  const priorConfirmed=prior?.confirmed===true&&String(prior?.source||'').startsWith('customer.answers.')&&prior?.currency===currency&&Number.isFinite(prior?.amount)&&prior.amount>=0;
+  // The financial context may contain truncated excerpts. Its explicitly typed
+  // reserve comes from full discovery answers before compaction; use that fact.
+  // When complete project answers exist, cross-check them instead.
+  if(context?.reserveParsedFromFullAnswers===true&&Array.isArray(context.answers)&&!context?.project?.answers&&!context?.idea?.answers){
+   if(context.confirmedProtectedReserve===null)return null;
+   if(!priorConfirmed)throw Error('PROTECTED_RESERVE_CONTEXT_INVALID: invalid full-answer reserve fact.');
+   return Object.freeze({...prior});
+  }
   const matches=[];const seen=new Set();
   for(const row of rows(context)){
    const question=norm((row.question+' '+row.key).replace(/[_-]/g,' ')),value=norm(row.value);
    const dedicated=reserveWord.test(question);
    if(!dedicated&&!reserveWord.test(value))continue;
-   const money=parseMoney(row.value,currency,dedicated);
-   for(const candidate of money){
+   for(const candidate of reserveAmounts(row.value,currency,dedicated)){
     const key=row.key+'|'+candidate.amount+'|'+candidate.currency;
     if(seen.has(key))continue;seen.add(key);
-    // Avoid a non-reserve $ number in a long user sentence unless it is near the word.
-    if(!dedicated){const lower=norm(row.value);const marker=lower.search(reserveWord);const amt=String(candidate.amount);
-     const at=lower.indexOf(amt);if(marker<0||at<0||Math.abs(marker-at)>100)continue;}
-    matches.push({...candidate,source:'customer.answers.'+row.key});
+    matches.push({amount:candidate.amount,currency:candidate.currency,source:'customer.answers.'+row.key});
    }
   }
   if(!matches.length)return priorConfirmed?Object.freeze({...prior}):null;

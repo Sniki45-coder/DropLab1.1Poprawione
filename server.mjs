@@ -430,7 +430,7 @@ async function handleRequest(req,res){
       const origin=req.headers.origin;
       if(origin&&!sameOrigin(req))return json(res,403,{error:'Nieprawidłowe pochodzenie zapytania.'});
       let body='';for await(const chunk of requestChunks(req)){body+=chunk.toString('utf8');if(body.length>120000)return json(res,413,{error:'Projekt jest za duży.'});}
-      let context;try{context=withProjectMemory(withFactLedger((input=>({...financeContext(input),language:normalizeProjectLanguage(input.language)}))(JSON.parse(body))),savedProjectSnapshot,'finance');}catch(e){return json(res,400,{error:String(e.message||e).slice(0,230)});}
+      let context;try{context=withProjectMemory(withFactLedger((input=>({...financeContext(input,savedProjectSnapshot),language:normalizeProjectLanguage(input.language)}))(JSON.parse(body))),savedProjectSnapshot,'finance');}catch(e){return json(res,400,{error:String(e.message||e).slice(0,230)});}
       try{return json(res,200,{...await compare('finance',context),model});}
       catch(e){const id=logStageFailure('finance',e);return json(res,502,{error:'Nie udało się przygotować założeń finansowych: '+String(e.message||e).slice(0,280),failureCode:stageFailureCode(e),diagnosticId:id});}
     }
