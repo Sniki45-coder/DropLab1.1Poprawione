@@ -219,12 +219,29 @@ export function auditConditionalMarketing(project){
  ];
  return assertions.filter(([re])=>re.test(copy)).map(([,label])=>issue('B_marketing_claim_unconfirmed','warning','marketingStrategy.plan',`${label} must be supported by confirmed facts and local rules before publication.`));
 }
-/** Reject using a requirement INCLUDING protected reserve against funds AFTER
- * excluding reserve. These are inconsistent bases, not two alternative gaps. */
+/** Recognise separately written monetary amounts, including suffix ISO codes
+ * and Polish spacing/decimal conventions. A single token must never satisfy
+ * both roles of a comparison, even if the calculator values happen to match. */
+function fundingMoney(text,currency){
+ const codes={USD:'USD|\\$',PLN:'PLN|zł',GBP:'GBP|£',EUR:'EUR|€'};
+ const c=codes[currency]||codes.USD;
+ const amount=String.raw`(?:\d{1,3}(?:[ ,.'’\u00a0\u202f]\d{3})+|\d+)(?:[.,]\d{1,2})?`;
+ const re=new RegExp(`(?:(${c})\\s*(${amount})|(${amount})\\s*(${c}))`,'gi');
+ return [...text.matchAll(re)].map(m=>{let raw=(m[2]||m[3]).replace(/[\s'’]/g,'');const decimal=raw.match(/[.,](\d{1,2})$/);const value=decimal?Number(raw.slice(0,decimal.index).replace(/[.,]/g,'')+'.'+decimal[1]):Number(raw.replace(/[.,]/g,''));return {value,index:m.index,end:m.index+m[0].length};}).filter(m=>Number.isFinite(m.value));
+}
+const fundingNeed=/(?:requires?|needed|capital|funding|requirement|wymaga|potrzeb|kapitał|kapital|zapotrzebowan|including (?:the )?(?:protected )?reserve|z rezerwą|z uwzględnieniem rezerwy)/i;
+const fundingAvailable=/(?:available|spendable|after (?:the )?reserve|dost[eę]pn|do dyspozycji|po odliczeniu rezerw)/i;
+const comparison=/(?:\bversus\b|\bvs\.?\s|\bagainst\b|\bcompared (?:to|with)\b|\bbut\b|\bwhile\b|\bwobec\b|w porównaniu (?:z|do)|w stosunku do|\bale\b|\bnatomiast\b)/gi;
+const excludesReserve=/(?:excluding (?:the )?(?:protected )?reserve|without (?:the )?(?:protected )?reserve|bez (?:chronionej )?rezerwy|z wyłączeniem rezerwy)/i;
+/** Block an actual comparison of gross requirement against net funds. A mere
+ * mention of an available budget is not a comparison. Ambiguous prose is
+ * still independently assessed by the final judge; no numeric gate is waived. */
 export function auditFundingComparisonBasis(project){
  const plan=project?.financialPlanning?.plan||{},guard=plan.financialGuard;
- const budget=Number(guard?.budget),reserve=Number(guard?.protectedReserve),free=Number(guard?.availableAfterReserve);
+ const budget=guard?.budget,reserve=guard?.protectedReserve,free=guard?.availableAfterReserve;
  if(!Number.isFinite(budget)||!(reserve>0)||!Number.isFinite(free))return [];
+ const required=Object.values(guard.scenarios||{}).map(s=>s.requiredTotalCapital??s.requiredCapital).filter(Number.isFinite);
+ const matches=(a,b)=>Math.abs(a-b)<.01;
  const results=[];
  const reports=[['reality',project?.deepStages?.reality?.report],['optimization',project?.deepStages?.optimization?.report]];
  for(const [stage,report] of reports){
@@ -237,12 +254,26 @@ export function auditFundingComparisonBasis(project){
    else if(value&&typeof value==='object')for(const [k,v] of Object.entries(value))stack.push({value:v,path:path+'.'+k});
   }
   for(const {value,path} of checked){
-   if(!/(?:requires?|needed|capital|funding|requirement|wymaga|potrzeb)/i.test(value)||!/(?:available|dost[eę]pn|versus|vs\.?|compared)/i.test(value))continue;
-   const figures=[...value.matchAll(/(?:USD\s*|\$\s*)(\d{1,3}(?:[, ]\d{3})*(?:\.\d{1,2})?)/g)]
-    .map(x=>Number(x[1].replace(/[, ]/g,''))).filter(Number.isFinite);
-   const includesFullRequirement=Object.values(guard.scenarios||{}).some(s=>Number.isFinite(Number(s.requiredTotalCapital))&&figures.some(v=>Math.abs(v-Number(s.requiredTotalCapital))<1));
-   if(includesFullRequirement&&figures.some(v=>Math.abs(v-free)<1)&&!figures.some(v=>Math.abs(v-budget)<1))
-    results.push(issue('B_RESERVE_DOUBLE_COUNTED_IN_COMPARISON','blocking',path,'The calculation compares capital including the protected reserve against funds excluding that same reserve. Use one consistent basis: full requirement vs total budget OR excluding-reserve requirement vs available funds.'));
+   const wrong=value.split(/(?<=[.!?])\s+(?=[A-ZĄĆĘŁŃÓŚŹŻ])|[;\n]/).some(sentence=>{
+    const figures=fundingMoney(sentence,plan.currency||guard.currency||'USD');
+    if(figures.length<2||!fundingNeed.test(sentence)||!fundingAvailable.test(sentence))return false;
+    const isWrong=(need,funds,needText,fundsText)=>required.some(v=>matches(need.value,v))&&matches(funds.value,free)&&fundingNeed.test(needText)&&fundingAvailable.test(fundsText)&&!excludesReserve.test(needText)&&!/(?:total budget|full budget|cał(?:y|ego|ym) budżet|łączn(?:y|ego) budżet)/i.test(fundsText);
+    const separators=[...sentence.matchAll(comparison)];
+    for(const sep of separators){
+     const left=figures.filter(m=>m.end<=sep.index).at(-1),right=figures.find(m=>m.index>=sep.index+sep[0].length);
+     if(!left||!right)continue;
+     const a=sentence.slice(0,sep.index),b=sentence.slice(sep.index+sep[0].length);
+     if(isWrong(left,right,a,b)||isWrong(right,left,b,a))return true;
+    }
+    // Legacy implicit comparison: two different amounts and an unambiguous
+    // requirement/availability statement. Equal figures require explicit roles
+    // across a comparator rather than guessing from a coincidental amount.
+    if(!separators.length&&!excludesReserve.test(sentence)&&!figures.some(x=>matches(x.value,budget))){
+     return figures.some((a,i)=>required.some(v=>matches(a.value,v))&&figures.some((b,j)=>i!==j&&!matches(a.value,b.value)&&matches(b.value,free)));
+    }
+    return false;
+   });
+   if(wrong)results.push(issue('B_RESERVE_DOUBLE_COUNTED_IN_COMPARISON','blocking',path,'The calculation compares capital including the protected reserve against funds excluding that same reserve. Use one consistent basis: full requirement vs total budget OR excluding-reserve requirement vs available funds.'));
   }
  }
  return results.slice(0,8);
