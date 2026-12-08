@@ -21,7 +21,7 @@ export function auditScenarioCapacity(project){
  const scenarios=plan?.scenarios||{},base=plan.base||{};
  const idea=project?.idea||{};
  const answers=idea.answers||project?.answers||{};
- const questions=Object.fromEntries((idea.questions||[]).map(q=>[q.id,q.prompt]));
+ const questions=Object.fromEntries((idea.questions||project?.questions||[]).map(q=>[q.id,q.prompt||q.question||q.text]));
  const confirmedFromAnswers=globalThis.DLCapacity?.capacityFromAnswers(answers,questions);
  const declaredSources=[base.confirmedCapacity,project?.operationalCapacity,project?.businessModel?.capacity,confirmedFromAnswers]
   .filter(x=>x&&(x.confirmed===true||['customer_confirmed','confirmed_by_user'].includes(x?.status||x?.source)));

@@ -1,3 +1,4 @@
+import './capacity_engine.js';
 /** DROP LAB — confirmed offer contract shared by stages and finance.
  * Never invent a service, sale price or fulfilment duration. Preserve client
  * assertions separately from model assumptions. The examples live in tests.
@@ -155,7 +156,7 @@ export function buildServiceContract(input){
  }
  // A clearly declared single service with a price and a measured duration
  // must not lose its time merely because streams[] is omitted by design.
- const single=confirmedSingleServiceFacts(customer,currency);
+ const single=globalThis.DLCapacity.singleServiceFromAnswers(customer,currency)||confirmedSingleServiceFacts(customer,currency);
  if(single&&items.length<=1){
   if(!items.length){const title=clean(draft.name||'').slice(0,95);if(title)items=[{name:title,price:single.price,serviceMinutes:single.serviceMinutes,source:single.source}];}
   else for(const field of ['price','serviceMinutes']){

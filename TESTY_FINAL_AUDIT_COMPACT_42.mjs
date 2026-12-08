@@ -34,6 +34,6 @@ assert.equal(cerebrasCircuitState().open,false);
 await assert.rejects(queryCerebrasJudge({...base,fetchFn:async()=>Response.json({error:'minute limit'}, {status:429,headers:{'retry-after':'35'}})}),e=>e.status===429);
 assert.equal(cerebrasCircuitState().reason,'rate-cooldown');assert.ok(cerebrasCircuitState().openUntil-Date.now()<36000);
 resetCerebrasJudgeForTests();
-const source=readFileSync(new URL('./server.mjs',import.meta.url),'utf8');assert.match(source,/auditFinalPacket\(snapshot,packet,askJudge\)/);assert.match(source,/auditFinalPacket\(candidate,p,askJudge\)/);assert.match(source,/immutable-v43-stage-repair/);
+const source=readFileSync(new URL('./server.mjs',import.meta.url),'utf8');assert.match(source,/auditFinalPacket\(snapshot,packet,askJudge\)/);assert.match(source,/auditFinalPacket\(candidate,p,askJudge\)/);assert.match(source,/immutable-v44-finance-repair/);
 assert.match(readFileSync(new URL('./index.html',import.meta.url),'utf8'),/judgeProvider==='cerebras'\?'Cerebras'/);
 console.log('PASS final diagnostics, circuit isolation, real provider label, new audit fingerprint');

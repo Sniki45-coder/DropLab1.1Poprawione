@@ -3338,7 +3338,7 @@ function fpReconcileCapacityBeforeReality(){
  f.plan={...updated,capacityReconciliation:{version:1,source:'customer_confirmed',fourWeekMonth:true,recalculated:true,changedTotals,at:new Date().toISOString()}};
  // A deterministic recalculation is not a new AI generation. Keep the saved
  // stage-07 and stage-08 timestamps/fingerprints so previous work is retained.
- trace('stage_7_capacity_reconciled',{changedTotals,minutesPerWeek:cap.minutesPerWeek,minutesPerMonth:cap.minutesPerMonth});
+ trace('stage_7_capacity_reconciled',{changedTotals,minutesPerWeek:cap?.minutesPerWeek??null,minutesPerMonth:cap?.minutesPerMonth??null});
  persist();return true;
 }
 function deepContext(){const f=getFinance().plan||{},base=f.base||{},out=f.scenarios||{},r=getDeepStages();return{language:projectLanguage(),businessCountry:projectCountry()||null,
