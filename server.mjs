@@ -349,7 +349,7 @@ async function handleRequest(req,res){
          const canRepairGate=gate.blocked&&key&&deterministicIssues.every(i=>finalIssueStage(i)>=6);
          if(gate.blocked&&!canRepairGate){console.warn('[DROP LAB FINAL DETERMINISTIC BLOCK]',JSON.stringify(gate.issues.filter(i=>i.severity==='blocking').slice(0,20).map(i=>({code:i.code,stage:i.stage}))));return json(res,409,{error:'Final report requires internal correction. Saved work and credit are preserved.',code:'FINAL_DETERMINISTIC_BLOCK',issues:gate.issues.filter(i=>i.severity==='blocking')});}
          const expectedRevision=paidOwner.project.revision;
-         const job=await aiLoopGuard.acquire({userId:paidOwner.user.id,projectId:paidOwner.project.id,route:'/api/report/final-judge',revision:expectedRevision,body:'immutable-v48-cost-ledger'});
+         const job=await aiLoopGuard.acquire({userId:paidOwner.user.id,projectId:paidOwner.project.id,route:'/api/report/final-judge',revision:expectedRevision,body:'immutable-v49-s07-prose'});
          if(job.state!=='acquired'){
           const issued=await loadFinalPDF(platform,paidOwner.user.id,paidOwner.project.id);
           if(issued)return json(res,200,{downloadUrl:rememberPDF(issued),bytes:issued.length,expiresInSeconds:300,finalAudit:'approved'});
@@ -385,12 +385,12 @@ async function handleRequest(req,res){
             const pdf=await generateDirectPDF(reportSourceFromSnapshot(candidate),{imageCacheRoot});
             const p=finalAuditPacket(candidate,gate,await readRenderedPDF(pdf));
             const verdict=await auditFinalPacket(candidate,p,askJudge,auditOptions);
-            console.info('[DROP LAB FINAL RE-REVIEW]',JSON.stringify({approved:verdict.approved,parts:p.parts.length,bytes:p.bytes,issueCount:verdict.issues.length,issues:verdict.issues.slice(0,20).map(i=>({stage:i.stage,reason:i.reason}))}));
+            console.info('[DROP LAB FINAL RE-REVIEW]',JSON.stringify({approved:verdict.approved,parts:p.parts.length,bytes:p.bytes,issueCount:verdict.issues.length,issues:verdict.issues.slice(0,20).map(i=>({stage:i.stage,reason:i.reason,...(i.evidence?{evidence:String(i.evidence).slice(0,300)}:{})}))}));
             return {pdf,verdict};
            };
            const verdict=canRepairGate?{approved:false,decision:'revise',issues:deterministicIssues.map(i=>({...i,stage:finalIssueStage(i),reason:i.message,evidence:i.code}))}:await auditFinalPacket(snapshot,packet,askJudge,auditOptions);
            const onDiagnostic=event=>console.warn('[DROP LAB FINAL REPAIR]',JSON.stringify(event));
-           console.info('[DROP LAB FINAL VERDICT]',JSON.stringify({approved:verdict.approved,issueCount:verdict.issues.length,issues:verdict.issues.slice(0,20).map(i=>({stage:i.stage,reason:i.reason}))}));
+           console.info('[DROP LAB FINAL VERDICT]',JSON.stringify({approved:verdict.approved,issueCount:verdict.issues.length,issues:verdict.issues.slice(0,20).map(i=>({stage:i.stage,reason:i.reason,...(i.evidence?{evidence:String(i.evidence).slice(0,300)}:{})}))}));
            let best={approved:verdict.approved,snapshot:verdict.approved&&preflightChanged?acceptedRepair(snapshot,verdict,gate):snapshot,pdf,verdict};
            if(!best.approved&&key)best=await runFinalStageRepair({snapshot,verdict,produce,review,onDiagnostic,financeRepair:reviseFinalFinance});
            if(best.approved&&key&&process.env.DROP_LAB_FINAL_QUALITY==='1'){
@@ -400,7 +400,7 @@ async function handleRequest(req,res){
              request:async(candidate,rendered)=>{const p=finalAuditPacket(candidate,deterministicFinalGate(candidate),await readRenderedPDF(rendered));return askJudge(p.parts[qualityPart++%p.parts.length],QUALITY_SYSTEM,'final-quality');},
              });
            }
-           if(!best.approved){onDiagnostic({code:'FINAL_JUDGE_BLOCK',issueCount:best.verdict.issues.length,issues:best.verdict.issues.slice(0,20).map(i=>({stage:i.stage,reason:i.reason}))});await aiLoopGuard.finish(job.lease,{status:409,payload:{errorCode:'FINAL_JUDGE_BLOCK:'+best.verdict.issues.map(i=>i.path).sort().join(',')}});return reply(409,{error:'Final review requires internal correction. Saved work and credit are preserved.',code:'FINAL_JUDGE_BLOCK',issues:best.verdict.issues});}
+           if(!best.approved){onDiagnostic({code:'FINAL_JUDGE_BLOCK',issueCount:best.verdict.issues.length,issues:best.verdict.issues.slice(0,20).map(i=>({stage:i.stage,reason:i.reason,...(i.evidence?{evidence:String(i.evidence).slice(0,300)}:{})}))});await aiLoopGuard.finish(job.lease,{status:409,payload:{errorCode:'FINAL_JUDGE_BLOCK:'+best.verdict.issues.map(i=>i.path).sort().join(',')}});return reply(409,{error:'Final review requires internal correction. Saved work and credit are preserved.',code:'FINAL_JUDGE_BLOCK',issues:best.verdict.issues});}
            if(deterministicFinalGate(best.snapshot).blocked)throw Error('FINAL_GATE_AFTER_REPAIR');
            await commitFinalPDF(platform,{user:paidOwner.user.id,project:paidOwner.project.id,revision:expectedRevision,lease:job.lease,snapshot:best.snapshot,pdf:best.pdf,verdict:best.verdict});
            console.info('[DROP LAB FINAL ISSUED]',JSON.stringify({bytes:best.pdf.length,judgeCalls:totalJudgments,repairCalls:totalRepairs}));
