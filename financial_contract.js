@@ -8,15 +8,16 @@
  const norm=x=>clean(x).normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/ł/g,'l').toLowerCase();
  const accepted=status=>!status||/^(confirmed|confirmed_by_user|customer_confirmed|approved)$/i.test(String(status));
  const reserveWord=/(?:\b(?:cash\s+reserve|protected\s+reserve|emergency\s+fund|cash\s+buffer|set\s+aside|keep\s+(?:back|untouched|aside|[^.!?;]{1,45}\b(?:untouched|aside))|ring[ -]?fenc(?:e|ed)|reserve\s+funds?|reserve\s+of|reserve)\b|\brezerw\w*\b|\bodloz\w*\b|\bnietykaln\w*\b|\bbezpieczn\w*\s+bufor)/i;
- const moneyRe=/(?:\b(USD|GBP|PLN|EUR)\s*|([$£€])\s*)(\d{1,9}(?:[ ,.\u00a0]\d{3})*(?:[.,]\d{1,2})?)\b|\b(\d{1,9}(?:[ ,.\u00a0]\d{3})*(?:[.,]\d{1,2})?)\s*(USD|GBP|PLN|EUR)\b/gi;
+ // Consume redundant currency suffixes (e.g. $350 USD) as part of the same amount.
+ const moneyRe=/(?:\b(USD|GBP|PLN|EUR)\s*|([$£€])\s*)(\d{1,9}(?:[ ,.\u00a0]\d{3})*(?:[.,]\d{1,2})?)\b(?:\s*(USD|GBP|PLN|EUR)\b(?!\s*\d))?|\b(\d{1,9}(?:[ ,.\u00a0]\d{3})*(?:[.,]\d{1,2})?)\s*(USD|GBP|PLN|EUR)\b/gi;
  function parseMoney(text,currency,bare=false,positions=false){
   const out=[];for(const m of clean(text).matchAll(moneyRe)){
-   const sign=m[1]||m[2]||m[5];const c={ '$':'USD','£':'GBP','€':'EUR'}[sign]||String(sign).toUpperCase();
-   let raw=String(m[3]||m[4]).replace(/[\s\u00a0]/g,'');
+   const sign=m[1]||m[2]||m[6];const c={ '$':'USD','£':'GBP','€':'EUR'}[sign]||String(sign).toUpperCase();
+   let raw=String(m[3]||m[5]).replace(/[\s\u00a0]/g,'');
    const last=raw.lastIndexOf('.'),comma=raw.lastIndexOf(',');
    if(last>=0&&comma>=0)raw=comma>last?raw.replace(/\./g,'').replace(',','.'):raw.replace(/,/g,'');
    else if(/[.,]/.test(raw)){const sep=last>=0?'.':',';const bits=raw.split(sep);raw=bits.length===2&&bits[1].length<=2?raw.replace(',','.'):raw.replace(/[.,]/g,'');}
-   const amount=Number(raw);if(Number.isFinite(amount)&&amount>=0)out.push({amount,currency:c,...(positions?{start:m.index,end:m.index+m[0].length}:{})});
+   const amount=Number(raw);if(Number.isFinite(amount)&&amount>=0)out.push({amount,currency:c,...(m[4]&&m[4].toUpperCase()!==c?{currencyConflict:true}:{}),...(positions?{start:m.index,end:m.index+m[0].length}:{})});
   }
   if(!out.length&&bare&&/^\d{1,9}(?:[.,]\d{1,2})?$/.test(clean(text))){
    out.push({amount:Number(clean(text).replace(',','.')),currency,...(positions?{start:0,end:clean(text).length}:{})});
@@ -92,6 +93,7 @@
    const dedicated=reserveWord.test(question);
    if(!dedicated&&!reserveWord.test(value))continue;
    for(const candidate of reserveAmounts(row.value,currency,dedicated)){
+    if(candidate.currencyConflict)throw Error('PROTECTED_RESERVE_CURRENCY_CONFLICT: conflicting currency labels on confirmed reserve.');
     const key=row.key+'|'+candidate.amount+'|'+candidate.currency;
     if(seen.has(key))continue;seen.add(key);
     matches.push({amount:candidate.amount,currency:candidate.currency,source:'customer.answers.'+row.key});
