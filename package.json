@@ -1,7 +1,7 @@
 {
   "name": "drop-lab-platform",
   "private": true,
-  "version": "0.5.26.35-resilient-generation",
+  "version": "0.5.26.36-marketing-paths",
   "type": "module",
   "engines": {
     "node": ">=22"

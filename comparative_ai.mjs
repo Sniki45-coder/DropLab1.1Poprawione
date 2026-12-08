@@ -264,7 +264,8 @@ export async function chooseWinner({stage,context,A,B,judge,judgeModel,modelName
   let last;
   for(let n=0;n<2;n++){
    try{
-    const response=await judge({model:judgeModel||modelName,system,prompt,formatRetry:n===1});
+    const retrySystem=packet&&n===1&&/marketing packet correction path/i.test(String(last?.message||''))?system+'\nPrevious verdict cited an invalid or contradictory correction path. Re-audit the SAME packet, retaining any genuine issue; use only the exact existing canonical fieldPaths, or the real strategy field names. Never invent or guess a path.':system;
+    const response=await judge({model:judgeModel||modelName,system:retrySystem,prompt,formatRetry:n===1});
     let verdict=normaliseJudgeVerdict(response,{single});
     if(packet)verdict=reconcileMarketingPacketCorrections(prompt,verdict,report);
     traceJudge({stage,attempt:n+1,provider:response._judgeProvider||judgeProvider,model:response._judgeModel||judgeModel||modelName,phase:packet?'judge_packet':'judge_review',verdict});

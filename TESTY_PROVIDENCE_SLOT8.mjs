@@ -71,4 +71,36 @@ await test('Unrelated out-of-packet correction is rejected even if the target pa
  }});
  assert.equal(outcome.judgeVerified,false);assert.ok(calls>=2);
 });
+await test('Eugene: packet-local parts.1.data.copy and parts.2.data.copy map to existing campaign fields',()=>{
+ const report=resultData();const packet=marketingAuditPrompts(ctx,report).find(p=>p.includes('"section":"campaign"'));
+ const units=JSON.parse(packet.slice(packet.lastIndexOf('{"parts":'))).parts;
+ for(const i of [1,2]){
+  assert.equal(units[i].section,'campaign');
+  const result=reconcileMarketingPacketCorrections(packet,{corrections:[{path:`parts.${i}.data.copy`,issue:'Correct unverified copy',evidence:'Not open'}]},report);
+  assert.equal(result.corrections[0].path,`campaigns.${units[i].index}.copy`);
+ }
+ assert.throws(()=>reconcileMarketingPacketCorrections(packet,{corrections:[{path:'parts.999.data.copy',issue:'Invalid'}]},report),/not present/);
+ assert.throws(()=>reconcileMarketingPacketCorrections(packet,{corrections:[{path:'parts.1.data.nonexistent',issue:'Invalid'}]},report),/not present/);
+});
+await test('Packet-local slot alias maps to global slot index; contradictory ordinal is rejected',()=>{
+ const report=resultData();const packet=marketingAuditPrompts(ctx,report,{maxBytes:8000,compact:true}).find(p=>p.includes('"publicationId":"SLOT-008"'));
+ const units=JSON.parse(packet.slice(packet.lastIndexOf('{"parts":'))).parts;
+ const i=units.findIndex(u=>u.section==='slot'&&u.index===7);assert.ok(i>=0);
+ const path=`parts[${i}].data.caption`;
+ assert.equal(reconcileMarketingPacketCorrections(packet,{corrections:[{path,issue:'Unverified claim'}]},report).corrections[0].path,'slots.7.caption');
+ assert.throws(()=>reconcileMarketingPacketCorrections(packet,{corrections:[{path,issue:'Publication 9 contains unverified claim'}]},report),/contradicts/);
+});
+await test('A genuinely missing packet path triggers an explicit bounded re-audit, not a bypass',async()=>{
+ let retries=0; const result=await chooseWinner({stage:'marketing',context:ctx,A:resultData(),B:null,judge:async({prompt,system,formatRetry})=>{
+  const parts=JSON.parse(prompt.slice(prompt.lastIndexOf('{"parts":'))).parts;
+  if(parts.some(u=>u.section==='campaign')&&!retries){
+   if(!formatRetry)return {winner:'A',decision:'revise',critical:true,reason:'Bad path',corrections:[{path:'parts.999.data.copy',issue:'Copy issue',evidence:'Not open'}]};
+   assert.match(system,/Previous verdict cited an invalid/); retries++;
+   const idx=parts.findIndex(u=>u.section==='campaign');
+   return {winner:'A',decision:'revise',critical:true,reason:'Fix copy',corrections:[{path:`parts.${idx}.data.copy`,issue:'Copy issue',evidence:'Not open'}]};
+  }
+  return {winner:'A',decision:'accept',critical:false,reason:'Reviewed assigned items',corrections:[]};
+ }});
+ assert.equal(retries,1);assert.equal(result.judgeVerified,true);assert.equal(result.decision,'revise');assert.match(result.corrections[0].path,/^campaigns\.\d+\.copy$/);
+});
 console.log(`PASS all ${count} Providence slot 8 tests.`);
