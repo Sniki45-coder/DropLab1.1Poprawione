@@ -98,7 +98,13 @@ export async function runFinalJudgeV2({initial,render,read=readRenderedPDF,ask,r
  let current=initial,credits=0,qualityAccepted=0,judgeCalls=0,repairCalls=0,criticalRounds=0,notes=[],initialScores,chapters,packet;
  const progress=(phase,extra={})=>onProgress({phase,creditsUsed:credits,criticalRounds,judgeCalls,repairCalls,...extra});
  const guard=()=>{if(!canContinue())throw Error('FINAL_V2_EXECUTION_BUDGET');};
- const evaluate=async(phase,p,stage=null)=>{guard();judgeCalls++;const out=await ask({phase,stage,prompt:p.prompt,system:V2_SYSTEM[phase],schema:V2_SCHEMAS[phase]});if(!validV2Response(phase,out,stage))throw Error('FINAL_V2_INVALID_REVIEW');return out;};
+ const evaluate=async(phase,p,stage=null)=>{
+  for(let attempt=0;attempt<2;attempt++){
+   guard();judgeCalls++;
+   try{const out=await ask({phase,stage,prompt:p.prompt,system:V2_SYSTEM[phase]+(attempt?'\nReturn exactly the required JSON schema. Do not omit any required arrays.':''),schema:V2_SCHEMAS[phase]});if(!validV2Response(phase,out,stage))throw Error('FINAL_V2_INVALID_REVIEW');return out;}
+   catch(e){if(attempt||!['FINAL_V2_INVALID_REVIEW','JUDGE_INVALID_JSON','JUDGE_INVALID_VERDICT','JUDGE_INCOMPLETE_RESPONSE'].includes(e.code||e.message))throw e;notes.push({stage,kind:'judge-format-retry',phase});progress(phase,{stage,action:'format-retry'});}
+  }
+ };
  const packetFor=async(prepared,phase,stage=null,issues=[])=>{guard();const p=makeV2Packet(prepared.snapshot,await read(await render(prepared.source)),{phase,stage,previousIssues:issues,maxBytes});progress(phase,{stage,packetBytes:p.bytes,pages:p.pages.length});return p;};
  const checkCandidate=async(s,stage,issues,quality)=>{guard();repairCalls++;progress(quality?'quality':'critical',{action:'repair',stage,issues:issues.length});const next=await repair(s,stage,issues,{quality});if(!next||!protectedSnapshot(initial.snapshot,next)||PROVENANCE_STAGES.some(r=>r.number!==stage&&stableResultHash(stageData(s,r.number))!==stableResultHash(stageData(next,r.number))))throw Error('FINAL_V2_PROTECTED_DATA_CHANGED');return next;};
  const fail=(reason,issues)=>Object.assign(Error(reason),{code:reason,issues});
@@ -123,9 +129,10 @@ export async function runFinalJudgeV2({initial,render,read=readRenderedPDF,ask,r
    const attempted=group.map(i=>({...i,reason:i.reason+(repeats.get(sig(i)+':'+stableResultHash(stageData(current.snapshot,i.stage)))>1?' Previous attempt failed to resolve this issue; use a different focused correction.':'')}));
    const before=hash(candidate);
    try{candidate=await checkCandidate(candidate,stage,attempted,false);}catch(e){if(!canContinue()||/PROTECTED_DATA_CHANGED|HTTP (?:401|402|403|429)|QUOTA|CIRCUIT/i.test(String(e.code||e.message)))throw e;notes.push({stage,kind:'critical-producer-failed',code:String(e.code||e.message).slice(0,120)});}
-   if(hash(candidate)!==before){for(const dep of dependentStageNumbers(stage))if(dep>=2){
-    const prior=targets.get(dep)||[];targets.set(dep,[...prior,{stage:dep,reason:`Upstream stage ${stage} changed. Reconcile this stage against the updated facts and dependencies; revise only if necessary.`,evidence:'',reference:''}]);
-   }}
+   // Downstream stages are inspected by the next global critical audit,
+   // not automatically regenerated. Deterministic prepare refreshes finance
+   // and coherence first. Only actual findings trigger further producer calls.
+   if(hash(candidate)!==before)notes.push({stage,kind:'critical-stage-changed'});
   }
   let proposed=prepare(candidate);assertRepairable(proposed);
   const changed=hash(proposed.snapshot)!==hash(current.snapshot);if(changed&&seen.has(hash(proposed.snapshot)))throw fail('FINAL_V2_CRITICAL_CYCLE',actionable);

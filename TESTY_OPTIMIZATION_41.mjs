@@ -29,12 +29,13 @@ for(const language of ['pl','en']){
   const prompt=JSON.parse(options.body).contents[0].parts[0].text;assert.match(prompt,/Stage 10 is qualitative/);producerCalls++;
   return Response.json({candidates:[{finishReason:'STOP',content:{parts:[{text:JSON.stringify(draft)}]}}]});
  },judgeOverride:async({prompt})=>{judgeCalls++;return accept;}});
- assert.equal(res.review.judgeVerified,true);assert.ok(judgeCalls>0);assert.equal(producerCalls,2);assert.ok(!JSON.stringify(res.report).includes('9999'));ok(language+' real compareStage transport path, mock AI');
+ assert.equal(res.review.judgeVerified,true);assert.ok(judgeCalls>0);assert.equal(producerCalls,2);assert.equal(res.review.sources.length,1);assert.ok(!JSON.stringify(res.report).includes('9999'));ok(language+' real compareStage transport path, mock AI');
  const otherFields={...draft,summary:draft.profitability,constraints:[...draft.constraints.slice(0,2),draft.profitability],levers:draft.levers.map((x,i)=>i===1?{...x,tradeoff:draft.profitability}:x)};
  assert.equal(auditOptimizationProjections(otherFields,finance).length,5);
  const otherFixed=enforceStageIntegrity('optimization',otherFields,ctx,{repairOptimization:true});assert.equal(auditOptimizationProjections(otherFixed,finance).length,0);assert.ok(!JSON.stringify(otherFixed).includes('9999'));ok(language+' same rule covers all stage text, not just the logged paths');
- const secondary=await compareStage({stage:'optimization',context:ctx,apiKey:'fixture',primaryModel:'stub',openRouterKey:'fixture',openRouterModel:'fake',reserve:()=>true,fetchFn:async()=>{throw Error('fixture primary unavailable');},openRouterFetchFn:async()=>Response.json({choices:[{message:{content:JSON.stringify(otherFields)}}]}),judgeOverride:async()=>accept});
- assert.equal(secondary.review.judgeVerified,true);assert.ok(!JSON.stringify(secondary.report).includes('9999'));ok(language+' OpenRouter transport uses same repair');
+ let primaryFallbackCalls=0,secondaryFallbackCalls=0;
+ const secondary=await compareStage({stage:'optimization',context:ctx,apiKey:'fixture',primaryModel:'stub',openRouterKey:'fixture',openRouterModel:'fake',reserve:()=>true,fetchFn:async()=>{primaryFallbackCalls++;throw Error('fixture primary unavailable');},openRouterFetchFn:async()=>{secondaryFallbackCalls++;return Response.json({choices:[{message:{content:JSON.stringify(otherFields)}}]});},judgeOverride:async()=>accept});
+ assert.equal(secondary.review.judgeVerified,true);assert.equal(primaryFallbackCalls,1);assert.equal(secondaryFallbackCalls,1);assert.equal(secondary.review.sources.length,1);assert.ok(!JSON.stringify(secondary.report).includes('9999'));ok(language+' OpenRouter transport uses same repair');
  await assert.rejects(compareStage({stage:'optimization',context:ctx,apiKey:'fixture',primaryModel:'stub',reserve:()=>true,fetchFn:async()=>Response.json({candidates:[{finishReason:'STOP',content:{parts:[{text:JSON.stringify(draft)}]}}]}),judgeOverride:async()=>({winner:'A',decision:'reject',critical:true,reason:'Material recommendation is not feasible.',corrections:[{issue:'Material recommendation is not feasible.'}]}),maxJudgeCorrections:0}),/Independent review did not approve/);ok(language+' no bypass of independent judge');
 }
 console.log('PASS all '+count+' optimization checks.');

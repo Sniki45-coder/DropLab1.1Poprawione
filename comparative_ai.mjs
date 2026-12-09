@@ -97,7 +97,7 @@ export async function geminiGeneric({apiKey,model,system,prompt,temperature=.28,
  catch(error){if(/\bHTTP\s+413\b/i.test(String(error?.message||error)))console.warn('[DROP LAB AI 413] provider=gemini requestBytes='+Buffer.byteLength(payload,'utf8'));throw error;}
  const candidate=response.candidates?.[0]||{};
  const finishReason=candidate.finishReason||'UNSPECIFIED';
- const t=candidate.content?.parts?.filter(x=>!finalJudgeMode||!x.thought).map(x=>x.text||'').join('')||'';
+ const t=candidate.content?.parts?.filter(x=>!x.thought).map(x=>x.text||'').join('')||'';
  if(finalJudgeMode){
   if(finishReason!=='STOP'){const code=finishReason==='MAX_TOKENS'?'JUDGE_MAX_TOKENS':'JUDGE_INCOMPLETE_RESPONSE';throw Object.assign(Error(code),{code,provider:'gemini'});}
   let parsed;try{parsed=JSON.parse(t);}catch{console.warn('[DROP LAB final judge response]',JSON.stringify({provider:'gemini',code:'JUDGE_INVALID_JSON',responseChars:t.length}));throw Object.assign(Error('JUDGE_INVALID_JSON'),{code:'JUDGE_INVALID_JSON',provider:'gemini'});}
@@ -456,13 +456,14 @@ export async function compareStage({stage,context,apiKey,primaryModel,secondaryM
   }
  }
  if(!A&&!B)throw Error(`Nie udało się zaakceptować odpowiedzi żadnego generatora. A (Gemini): ${briefFailure(a.reason)}; B (${openRouterKey&&openRouterModel?'OpenRouter':'Gemini'}): ${briefFailure(b.reason)}.`);
- // When A or B is unavailable, the available generator produces two results.
- // Stages 06/07 accept a single fully validated result if the second provider
- // is unavailable. Never regenerate valid financial assumptions just to duplicate
- // the full stage: a fresh result can introduce unrelated schema errors.
+ // Keep both independently generated drafts when both providers succeed.
+ // Do not pay for a duplicate draft merely because the other provider failed.
+ // A surviving draft still passes deterministic checks AND independent review.
  let producerOfA='A';
- if(!A){A=B;providerA=providerB;producerOfA='B';B=['marketing','finance'].includes(stage)?null:await generate('B',true).catch(()=>null);}
- else if(!B){B=['marketing','finance'].includes(stage)?null:await generate('A',true).catch(()=>null);}
+ if(!A){A=B;providerA=providerB;producerOfA='B';B=null;}
+ if(!B)console.info('[DROP LAB STAGE EFFICIENCY]',JSON.stringify({stage,method:'single-candidate',producer:producerOfA,reason:'other-candidate-unavailable'}));
+ const comparable=x=>stableResultHash(Object.fromEntries(Object.entries(x).filter(([k])=>!['createdAt','mode','version','generatedAt'].includes(k))));
+ if(A&&B&&comparable(A)===comparable(B)){B=null;console.info('[DROP LAB STAGE EFFICIENCY]',JSON.stringify({stage,method:'duplicate-candidate-removed'}));}
  const judge=judgeOverride|| (async({model,prompt,system})=>{
   if(stage==='marketing')console.info('[DROP LAB judge payload] stage=marketing provider='+judgeProvider+' bytes='+Buffer.byteLength(String(prompt),'utf8')+' systemBytes='+Buffer.byteLength(String(system),'utf8'));
   if(!reserve())throw Error('Limit zapytań — pominięto ocenę AI.');
@@ -642,15 +643,6 @@ export async function compareStage({stage,context,apiKey,primaryModel,secondaryM
   if(!A){A=B;providerA=providerB;producerOfA='B';B=null;}
  }
  if(stage==='marketing'){
-  // Two identical drafts cannot improve selection quality. Avoid charging
-  // twice for the same pre-judge repairs (metadata is not proposal content).
-  if(A&&B){
-   const comparable=x=>JSON.stringify(Object.fromEntries(Object.entries(x).filter(([k])=>!['createdAt','mode','version'].includes(k))));
-   if(comparable(A)===comparable(B)){
-    console.info('[DROP LAB pre-judge] duplicate marketing candidates; auditing one complete candidate.');
-    B=null;
-   }
-  }
   const preflight=[];
   for(const [label,candidate] of [['A',A],['B',B]]){
    if(!candidate){preflight.push(null);continue;}
@@ -718,6 +710,6 @@ export async function compareStage({stage,context,apiKey,primaryModel,secondaryM
  // A failed independent assessment is not represented as a successful review.
  const accepted=latest.judgeVerified&&latest.decision==='accept'&&!latest.critical;
  traceJudge({stage,attempt:actions.length+1,provider:latest.judgeProvider||judgeProvider,model:activeJudgeModel,phase:'final_acceptance',verdict:latest,revalidated:accepted});
- return{report:selected,review:{mode:accepted?(B?'compared_and_reviewed':'single_independently_reviewed'):(latest.judgeVerified?'review_unresolved':B?'candidates_only':'single'),winner:latest.winner,judgeVerified:accepted,judgeProvider:latest.judgeProvider,reason:latest.reason,decision:latest.decision,corrections:actions,preJudge:{checked:true,repairRounds:preJudgeActions.length,findingsProcessed:preJudgeActions.reduce((n,x)=>n+x.fields,0),rounds:preJudgeActions},sourceVerification:'saved_excerpts_only_not_full_page_verification',sources:[providerA,providerB]}};
+ return{report:selected,review:{mode:accepted?(B?'compared_and_reviewed':'single_independently_reviewed'):(latest.judgeVerified?'review_unresolved':B?'candidates_only':'single'),winner:latest.winner,judgeVerified:accepted,judgeProvider:latest.judgeProvider,reason:latest.reason,decision:latest.decision,corrections:actions,preJudge:{checked:true,repairRounds:preJudgeActions.length,findingsProcessed:preJudgeActions.reduce((n,x)=>n+x.fields,0),rounds:preJudgeActions},sourceVerification:'saved_excerpts_only_not_full_page_verification',sources:B?[providerA,providerB]:[providerA]}};
 
 }

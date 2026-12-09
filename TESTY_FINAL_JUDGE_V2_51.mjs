@@ -88,3 +88,11 @@ assert.equal(finalV2FailureCodeFromFingerprint('unknown'),null);
  assert.match(fixed.productDevelopment.draft.description,/approved service/);assert.deepEqual(fixed.answers,early.answers);assert.equal(fixed.productDevelopment.draft.name,early.productDevelopment.draft.name);
  console.log('PASS v62.1: forgotten confirmed issue blocks, forgotten unsupported issue blocks, stage 4 targeted prose repair preserves customer answers');
 }
+
+// v63: one schema retry of the same packet, no regeneration or provider fallback.
+{
+ const prepared=prepareStableFinal(fixture('en'));let calls=0,firstPrompt;
+ const result=await runFinalJudgeV2({initial:prepared,render:async src=>src,read:async src=>testRendered({deepStages:src.deepStages}),ask:async({phase,prompt})=>{assert.equal(phase,'initial');if(++calls===1){firstPrompt=prompt;throw Error('JUDGE_INVALID_JSON');}assert.equal(prompt,firstPrompt);return initialReview([]);},repair:async x=>x});
+ assert.equal(calls,2);assert.equal(result.audit.judgeCalls,2);assert.equal(result.verdict.approved,true);assert.ok(result.audit.notes.some(n=>n.kind==='judge-format-retry'));
+ console.log('PASS v63: bounded retry of identical review packet');
+}
