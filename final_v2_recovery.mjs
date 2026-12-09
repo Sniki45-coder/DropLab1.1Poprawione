@@ -10,6 +10,33 @@ export function finalReference(reference,context){
  const visit=v=>typeof v==='string'?finalEvidence(v).includes(ref):v&&typeof v==='object'?Object.values(v).some(visit):false;
  return !!visit(context);
 }
+// A reviewer may quote a PDF heading plus a field, or join real fragments
+// with ellipses/semicolons. Match literal text, never fuzzy numbers or synonyms.
+export function literalEvidence(value){return finalEvidence(value).replace(/[‐‑‒–—−]/gu,'-').replace(/"/g,"'").replace(/\s*\u2022\s*/gu,' ').replace(/\s+/gu,' ').trim();}
+export function literalContains(body,quote){
+ const b=literalEvidence(body),q=literalEvidence(quote);if(!q)return false;
+ let from=0;while(from<=b.length){const i=b.indexOf(q,from);if(i<0)return false;const end=i+q.length;
+  if(!(/[\p{L}\p{N}]/u.test(q[0])&&i>0&&/[\p{L}\p{N}]/u.test(b[i-1]))&&!(/[\p{L}\p{N}]/u.test(q.at(-1))&&end<b.length&&/[\p{L}\p{N}]/u.test(b[end])))return true;
+  from=i+1;
+ }return false;
+}
+const substantial=q=>literalEvidence(q).length>=24&&(literalEvidence(q).match(/[\p{L}\p{N}]+/gu)||[]).length>=4;
+export const evidenceParts=q=>String(q??'').split(/\.{3,}|…/u).map(x=>x.trim()).filter(Boolean);
+export function evidenceFieldMatch(field,quote){
+ // The complete field can be embedded in a rendered table/heading quotation;
+ // alternatively a literal substantive excerpt from the field is sufficient.
+ if(!substantial(field))return false;
+ return evidenceParts(quote).some(q=>substantial(q)&&(literalContains(field,q)||literalContains(q,String(field).trim().replace(/[.!?;]$/u,''))));
+}
+export function referenceMatches(reference,context,body=''){
+ const raw=String(reference??'').trim();
+ const matches=q=>literalEvidence(q).length>=5&&(literalContains(body,q)||finalReference(q,context));
+ if(matches(raw))return {verified:true,parts:[raw]};
+ const pieces=raw.split(/;|\.{3,}|…/u).map(x=>x.trim()).filter(Boolean);
+ if(pieces.length<2)return {verified:false,parts:[]};
+ const parts=pieces.filter(q=>literalEvidence(q).length>=12&&matches(q));
+ return {verified:parts.length===pieces.length,parts};
+}
 export function makeFinancialAnchors(s){
  const p=s.financialPlanning?.plan,g=p?.financialGuard,b=p?.base;if(!p||!g||!b)return [];
  const money=v=>Number.isFinite(v)?`${v} ${p.currency}`:'not confirmed';

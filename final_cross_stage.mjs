@@ -1,7 +1,7 @@
 /** Shared, role-labelled source of truth for the existing final judge and repair producer.
  * These are calculated/approved facts, not new estimates. No network calls. */
 import {costLedger,newSpendingLimit} from './final_funding_facts.mjs';
-import {finalEvidence} from './final_v2_recovery.mjs';
+import {finalEvidence,evidenceFieldMatch} from './final_v2_recovery.mjs';
 import {PROVENANCE_STAGES} from './provenance_map.mjs';
 const at=(s,p)=>p.split('.').reduce((x,k)=>x?.[k],s);
 const num=v=>typeof v==='number'&&Number.isFinite(v)?v:null;
@@ -35,7 +35,7 @@ export function evidenceOwners(snapshot,evidence){
  const q=finalEvidence(evidence);if(q.length<18||!/[\p{L}]{3}/u.test(q))return [];
  const found=[];
  for(const r of PROVENANCE_STAGES.slice(1)){
-  const walk=(v,keys)=>{if(typeof v==='string'){if(finalEvidence(v).includes(q))found.push({stage:r.number,path:keys.join('.')});return;}
+  const walk=(v,keys)=>{if(typeof v==='string'){if(finalEvidence(v).includes(q)||evidenceFieldMatch(v,evidence))found.push({stage:r.number,path:keys.join('.'),text:v});return;}
    if(Array.isArray(v))v.forEach((x,i)=>walk(x,[...keys,i]));else if(v&&typeof v==='object')for(const [k,x] of Object.entries(v))if(!skip.test(k))walk(x,[...keys,k]);};
   walk(at(snapshot,r.path),[]);
  }

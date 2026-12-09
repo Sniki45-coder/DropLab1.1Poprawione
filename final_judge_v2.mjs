@@ -10,7 +10,7 @@ import {snapshotWithProjectMemory} from './project_memory.mjs';
 import {reviseOneFinalStage,finalIssueStage,boundedFinalResearch} from './final_stage_repair.mjs';
 import {recalculateFinalFinance,reviseFinalFinance,FINAL_FINANCE_REPAIR_RESPONSE_SCHEMA} from './final_finance_repair.mjs';
 import {crossStageFacts,CROSS_STAGE_RULES,routeCrossStageFinding,evidenceOwners} from './final_cross_stage.mjs';
-import {finalEvidence,finalReference,makeFinancialAnchors,selectCriticalPages,diagnosticFinding,verifyDisclosedFundingRisk} from './final_v2_recovery.mjs';
+import {finalEvidence,literalContains,evidenceParts,referenceMatches,makeFinancialAnchors,selectCriticalPages,diagnosticFinding,verifyDisclosedFundingRisk} from './final_v2_recovery.mjs';
 const at=(s,p)=>p.split('.').reduce((x,k)=>x?.[k],s);
 const stageData=(s,n)=>at(s,PROVENANCE_STAGES[n-1].path);
 const hash=s=>stableResultHash(PROVENANCE_STAGES.map(r=>at(s,r.path)));
@@ -55,7 +55,7 @@ export function makeV2Packet(snapshot,rendered,{phase='initial',stage=null,previ
  context.financialFactAnchors=makeFinancialAnchors(snapshot);
  context.crossStage= crossStageFacts(snapshot);
  context.crossStageChecklist=CROSS_STAGE_RULES;
- if(phase!=='quality'||stage===2)context.savedResearch=boundedFinalResearch(snapshot);
+ if(phase!=='quality'||stage===2)context.savedResearch=boundedFinalResearch(snapshot,{full:phase==='critical'&&previousIssues.some(i=>i.stage===2)});
  if(phase==='quality'){
   // The actual finance pages remain in the dependency packet; do not send the same monthly rows twice.
   if(stage!==7)for(const scenario of Object.values(context.finance.scenarios))delete scenario.monthly;
@@ -73,13 +73,35 @@ export function makeV2Packet(snapshot,rendered,{phase='initial',stage=null,previ
  const prompt=safeJSON({phase,requestedStage:stage,...(phase==='critical'&&focused?{reviewScope:'existing-issues-only',totalReportPages:all.length}:{}),previousIssues:previousIssues.map(i=>({...i,issueId:sig(i)})),reference:context,pages});
  const bytes=Buffer.byteLength(prompt)+Buffer.byteLength(V2_SYSTEM[phase])+Buffer.byteLength(safeJSON(V2_SCHEMAS[phase]));
  if(bytes>maxBytes)throw Object.assign(Error('FINAL_V2_INPUT_LIMIT'),{code:'FINAL_V2_INPUT_LIMIT',bytes,maxBytes,pages:pages.length,phase});
- return {prompt,bytes,pages,context,rawPages,allPages:all,focused};
+ return {prompt,bytes,pages,context,rawPages,allPages:all,focused,snapshot};
 }
 // Evidence is used for classification, not a producer edit path. Require a real
 // excerpt plus a reference from the supplied data; ambiguous issues get a targeted
 // critical-only verification, never an automatic numeric edit.
 const normalized=finalEvidence;
-function grounded(i,packet){if(i.deterministic===true)return true;const body=normalized((packet.allPages||packet.pages).map(p=>p.text).join(' '));const ev=normalized(i.evidence),ref=normalized(i.reference);return ev.length>=12&&ref.length>=5&&body.includes(ev)&&(body.includes(ref)||finalReference(i.reference,packet.context));}
+function locateFinding(i,packet){
+ if(i.deterministic===true)return {grounded:true,actionable:true,quotes:[],paths:[],referenceParts:[]};
+ const pages=packet.allPages||packet.pages,body=pages.map(p=>p.text).join(' ');
+ const tag='S'+String(i.stage).padStart(2,'0'),chapter=pages.filter(p=>p.stages.includes(tag)).map(p=>p.text).join(' ');
+ // A section may end on a page already tagged with the following chapter.
+ // A literal saved field in the indicated stage plus the actual PDF is a
+ // stronger locator than a page tag alone.
+ const owners=evidenceOwners(packet.snapshot,i.evidence).filter(x=>x.stage===i.stage&&literalContains(body,x.text));
+ const ev=String(i.evidence||'').trim(),pieces=evidenceParts(ev);
+ // Retain original strict matching for a complete literal PDF quote. For a
+ // compound quote use actual matched saved fields, not fabricated paraphrases.
+ const exact=normalized(ev).length>=12&&literalContains(body,ev);
+ const allPieces=pieces.length>1&&pieces.every(q=>normalized(q).length>=12&&literalContains(chapter,q));
+ const quotes=owners.length?[...new Set(owners.map(x=>x.text))]:exact?[ev]:allPieces?pieces:[];
+ const ref=referenceMatches(i.reference,packet.context,body);
+ // Partial source references can be tested only against actual, editable
+ // text and at least one independently matched reference fragment. A candidate
+ // is NOT approval: explicit re-review of the corrected PDF is mandatory.
+ const grounded=quotes.length>0&&ref.verified;
+ return {grounded,actionable:grounded||(i.stage===2&&owners.length>0&&ref.parts.length>0),quotes,paths:owners.map(x=>x.path),referenceParts:ref.parts};
+}
+const grounded=(i,p)=>locateFinding(i,p).grounded;
+const actionableFinding=(i,p)=>locateFinding(i,p).actionable;
 const sig=i=>stableResultHash([i.stage,i.code||'',normalized(i.evidence),normalized(i.reference)]);
 const repairAnchor=i=>'issue:'+stableResultHash([i.stage,i.code||'',normalized(i.evidence)||normalized(i.reason)]);
 const sortedIssues=items=>[...new Map(items.map(i=>[sig(i),i])).values()];
@@ -184,7 +206,7 @@ export async function runFinalJudgeV2({initial,render,read=readRenderedPDF,ask,r
   initialScores={overall:review.overall,chapters:structuredClone(review.chapters)};chapters=structuredClone(review.chapters);issues=sortedIssues([...hardIssues(current),...disprove(review.critical,current,packet)]);
  }
  seen.add(hash(current.snapshot));
- const noteGrounded=(items,p,snapshot)=>{for(const i of items)if(!i.deterministic&&grounded(i,p)&&!evidenceLedger.has(sig(i)))evidenceLedger.set(sig(i),stableResultHash(stageData(snapshot,i.stage)));};
+ const noteGrounded=(items,p,snapshot)=>{for(const i of items){const found=locateFinding(i,p);if(!i.deterministic&&found.actionable&&!evidenceLedger.has(sig(i)))evidenceLedger.set(sig(i),{stageHash:stableResultHash(stageData(snapshot,i.stage)),quotes:found.quotes,paths:found.paths,verified:found.grounded});}};
  const checkpoint=()=>onCheckpoint({version:1,globalCriticalReviewed,originHash:hash(initial.snapshot),snapshot:current.snapshot,initialScores,issues,evidenceLedger:[...evidenceLedger],seen:[...seen],repeats:[...repeats],focusedReviewed:[...focusedReviewed]});
  noteGrounded(issues,packet,current.snapshot);
  if(!resume?.qualityState||issues.length)checkpoint();
@@ -200,9 +222,9 @@ export async function runFinalJudgeV2({initial,render,read=readRenderedPDF,ask,r
    noteGrounded(issues,packet,current.snapshot);checkpoint();
    if(!issues.length)break;
   }
-  guard();progress('critical',{issues:issues.length,findings:issues.map(i=>({...diagnosticFinding(i,sig(i)),grounded:grounded(i,packet),previouslyGrounded:evidenceLedger.has(sig(i))}))});
+  guard();progress('critical',{issues:issues.length,findings:issues.map(i=>({...diagnosticFinding(i,sig(i)),grounded:grounded(i,packet),located:actionableFinding(i,packet),previouslyGrounded:evidenceLedger.get(sig(i))?.verified===true}))});
   if(++criticalRounds>maxCriticalRounds)throw fail('FINAL_V2_CRITICAL_BUDGET',issues);
-  const actionable=issues.filter(i=>grounded(i,packet));
+  const actionable=issues.filter(i=>actionableFinding(i,packet));
   let candidate=current.snapshot;const targets=new Map();for(const i of actionable){if(!targets.has(i.stage))targets.set(i.stage,[]);targets.get(i.stage).push(i);}
   for(let stage=2;stage<=11;stage++){
    const group=targets.get(stage);if(!group)continue;
@@ -215,7 +237,7 @@ export async function runFinalJudgeV2({initial,render,read=readRenderedPDF,ask,r
    repeats.set(key,(repeats.get(key)||0)+1);
    const strategy=eligible.some(i=>(repeats.get(repairAnchor(i))||0)>0)?'contextual':'focused';
    for(const anchor of new Set(eligible.map(repairAnchor)))repeats.set(anchor,(repeats.get(anchor)||0)+1);
-   const attempted=eligible.map(i=>({...i,reason:i.reason+(strategy==='contextual'?' Previous focused repair did not resolve this issue. Locate the complete contradictory statement, preserve verified facts, and replace or remove the unsupported claim rather than repeating the previous response.':'')}));
+   const attempted=eligible.map(i=>{const f=locateFinding(i,packet);return {...i,locatedPaths:i.deterministic?[]:f.paths,...(!i.deterministic&&f.actionable&&!f.grounded?{reference:f.referenceParts.join('; ')}:{}),reason:i.reason+(!i.deterministic&&f.actionable&&!f.grounded?' Only part of the cited reference matched saved evidence. Treat unmatched claims as unverified, never copy unsupported prices or amounts; qualify or remove them.':'')+(strategy==='contextual'?' Previous focused repair did not resolve this issue. Locate the complete contradictory statement, preserve verified facts, and replace or remove the unsupported claim rather than repeating the previous response.':'')};});
    const before=hash(candidate);
    try{candidate=await checkCandidate(candidate,stage,attempted,false,strategy);}catch(e){if(!canContinue()||/PROTECTED_DATA_CHANGED|HTTP(?:_|\s+)(?:401|402|403|429)|QUOTA|CIRCUIT/i.test(String(e.code||e.message)))throw e;const code=String(e.code||e.message).slice(0,120);notes.push({stage,kind:'critical-producer-failed',code});progress('critical',{stage,action:'repair-failed',strategy,code});}
    if(hash(candidate)!==before){notes.push({stage,kind:'critical-stage-changed'});progress('critical',{stage,action:'repair-changed',strategy});}else progress('critical',{stage,action:'repair-no-change',strategy});
@@ -244,13 +266,15 @@ export async function runFinalJudgeV2({initial,render,read=readRenderedPDF,ask,r
    if(disproved(i,current,packet))return false;
    if(next.some(n=>sig(n)===sig(i)))return false;
    if(evidenceLedger.has(sig(i))){
-    const stageChanged=evidenceLedger.get(sig(i))!==stableResultHash(stageData(current.snapshot,i.stage));
-    const evidencePresent=body.includes(normalized(i.evidence));
-    const referencePresent=body.includes(normalized(i.reference))||finalReference(i.reference,packet.context);
+    const prior=evidenceLedger.get(sig(i));
+    const stageChanged=(typeof prior==='string'?prior:prior.stageHash)!==stableResultHash(stageData(current.snapshot,i.stage));
+    const targetBody=(packet.allPages||packet.pages).filter(p=>p.stages.includes('S'+String(i.stage).padStart(2,'0'))).map(p=>p.text).join(' ');
+    const evidencePresent=(prior.quotes||[i.evidence]).some(q=>literalContains(body,q)&&(!prior.paths?.length||evidenceOwners(current.snapshot,q).some(x=>x.stage===i.stage&&literalContains(x.text,q))));
+    const referencePresent=referenceMatches(i.reference,packet.context,body).verified;
     const confirmation=resolved.get(sig(i)),corrected=normalized(confirmation?.evidence);
     const correctedOwners=evidenceOwners(current.snapshot,confirmation?.evidence);
-    const correctedInTarget=!correctedOwners.length||correctedOwners.some(x=>x.stage===i.stage);
-    if(stageChanged&&(!evidencePresent||!referencePresent)&&correctedInTarget&&corrected.length>=12&&corrected!==normalized(i.evidence)&&corrected!==normalized(i.reference)&&body.includes(corrected)){notes.push({stage:i.stage,kind:'critical-verified-closed',issueId:sig(i)});return false;}
+    const correctedInTarget=correctedOwners.some(x=>x.stage===i.stage&&literalContains(x.text,corrected))||!correctedOwners.length&&literalContains(targetBody||body,corrected);
+    if(stageChanged&&(!evidencePresent||(prior.verified===true&&!referencePresent))&&correctedInTarget&&corrected.length>=12&&corrected!==normalized(i.evidence)&&corrected!==normalized(i.reference)&&literalContains(body,corrected)){notes.push({stage:i.stage,kind:'critical-verified-closed',issueId:sig(i)});return false;}
     return true;
    }
    if(!grounded(i,packet)){
@@ -264,7 +288,7 @@ export async function runFinalJudgeV2({initial,render,read=readRenderedPDF,ask,r
   });
   issues=sortedIssues([...next,...retained]);
   noteGrounded(issues,packet,current.snapshot);
-  progress('critical',{issues:issues.length,actionable:issues.filter(i=>grounded(i,packet)).length,retained:retained.length,confirmedOpen:issues.filter(i=>i.deterministic||evidenceLedger.has(sig(i))).length});
+  progress('critical',{issues:issues.length,actionable:issues.filter(i=>actionableFinding(i,packet)).length,retained:retained.length,confirmedOpen:issues.filter(i=>i.deterministic||evidenceLedger.get(sig(i))?.verified===true).length});
   checkpoint();
  }
  // The initial/critical review covered the actual full PDF; acknowledge only that version.
