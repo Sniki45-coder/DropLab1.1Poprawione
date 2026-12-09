@@ -50,7 +50,7 @@ const host=process.env.HOST||(publicMode?'0.0.0.0':'127.0.0.1');
 const accessCode=process.env.DROP_LAB_ACCESS_CODE||'';
 const directPdfEnabled=process.env.DROP_LAB_DIRECT_PDF!=='0';
 const finalJudgeV2Enabled=process.env.DROP_LAB_FINAL_JUDGE_V2==='1';
-const finalJobBody=finalJudgeV2Enabled?'immutable-v64-final-judge-v2':'immutable-v50-deterministic-only';
+const finalJobBody=finalJudgeV2Enabled?'immutable-v65-final-judge-v2':'immutable-v50-deterministic-only';
 const finalV2Progress=new Map();
 const finalV2Checkpoints=new FinalAuditCheckpointCache();
 const hourlyRateLimit=Math.max(5,Math.min(100,Number(process.env.DROP_LAB_REQUESTS_PER_HOUR||24)));
@@ -388,7 +388,7 @@ async function handleRequest(req,res){
              return queryCerebrasJudge({apiKey:cerebrasApiKey,model:cerebrasJudgeModel,prompt,system,responseSchema:schema,responseValidator:r=>validV2Response(phase,r,stage),phase:'final-v2-'+phase,reserveRetry:reserve,rateRetryCount:1,rateMaxWaitMs:60000});
             };
             const produce=async(prompt,system,responseSchema)=>{if(!reserve())throw Error('FINAL_V2_EXECUTION_BUDGET');return geminiGeneric({apiKey:key,model,system,prompt,temperature:.1,responseSchema,fetchFn:resilientGeminiFetch});};
-            prepared=await runFinalJudgeV2({initial:prepared,render:source=>generateDirectPDF(source,{imageCacheRoot}),ask,repair:(snapshot,stage,issues,options)=>repairV2Stage(snapshot,stage,issues,produce,options),canContinue,maxBytes:finalV2MaxBytes,resume:finalV2Checkpoints.get(checkpointKey),onCheckpoint:state=>{if(!job.lease.lost)finalV2Checkpoints.put(checkpointKey,state);},onProgress:state=>{const {findings,details,...publicProgress}=state;finalV2Progress.set(paidOwner.project.id,publicProgress);console.info('[DROP LAB FINAL V2 PROGRESS]',JSON.stringify(state));}});
+            prepared=await runFinalJudgeV2({initial:prepared,render:source=>generateDirectPDF(source,{imageCacheRoot}),ask,repair:(snapshot,stage,issues,options)=>repairV2Stage(snapshot,stage,issues,produce,options),canContinue,crossCheck:true,maxBytes:finalV2MaxBytes,resume:finalV2Checkpoints.get(checkpointKey),onCheckpoint:state=>{if(!job.lease.lost)finalV2Checkpoints.put(checkpointKey,state);},onProgress:state=>{const {findings,details,...publicProgress}=state;finalV2Progress.set(paidOwner.project.id,publicProgress);console.info('[DROP LAB FINAL V2 PROGRESS]',JSON.stringify(state));}});
            }
            const pdf=await generateDirectPDF(prepared.source,{imageCacheRoot});
            if(job.lease.lost)throw Error('FINAL_EXPORT_LEASE_LOST');

@@ -168,3 +168,27 @@ for(const lang of ['en','pl']){
  assert.notEqual(proposed.brandDevelopment.aiPositioning,p.snapshot.brandDevelopment.aiPositioning);assert.equal(proposed.brandDevelopment.name,p.snapshot.brandDevelopment.name);assert.equal(proposed.brandDevelopment.tagline,p.snapshot.brandDevelopment.tagline);
  console.log('PASS v64 brand positioning only; chosen identity unchanged');
 }
+
+// v65: the same judge performs a dedicated cross-stage verification before
+// quality. Even if the first scored review overlooks an inconsistency, the
+// second pass can route the exact bad clause to the correct producer.
+for(const lang of ['en','pl']){
+ const raw=fixture(lang),currency=lang==='en'?'USD':'PLN';
+ const bad=lang==='en'?'Purchase all supplies from the 600 USD budget.':'Kup wszystkie materiały z budżetu 600 PLN.';
+ const corrected=lang==='en'?'Verify purchases against the 450 USD spendable budget, excluding the reserve.':'Sprawdź zakupy względem dostępnych 450 PLN, bez chronionej rezerwy.';
+ raw.businessModel.sections.costs=bad;
+ const prep=prepareStableFinal(raw),trace=[],attempts=[];let lastCheckpoint;
+ const render=async src=>src,read=async src=>{const out=testRendered({deepStages:src.deepStages});out.pages[3].text=src.model.sections.costs;return out;};
+ const badFinding={stage:7,reason:'Generated cost narrative treats total funds as spendable.',evidence:bad,reference:`Spendable budget before startup (excluding reserve) = 450 ${currency}`};
+ const ask=async({phase,prompt})=>{trace.push(phase);const p=JSON.parse(prompt);assert.equal(p.reference.crossStage.spendableBeforeStartup,450);assert.equal(p.reference.crossStage.ledger.oneTimeStartup.total,300);assert.equal(p.reference.crossStage.ledger.monthlyFixed.total,100);assert.ok(p.reference.crossStage.anchors.includes(`Maximum additional spending after planned startup = 150 ${currency}`));
+  if(phase==='initial')return initialReview([]);
+  assert.equal(phase,'critical');
+  if(p.pages.some(x=>x.text.includes(bad)))return {critical:[badFinding],dismissed:[],resolved:[]};
+  return {critical:[],dismissed:[],resolved:p.previousIssues.map(i=>({issueId:i.issueId,reason:'Confirmed reserve excluded from purchase instructions.',evidence:corrected}))};};
+ const repair=async(s,stage,issues,{quality,strategy})=>{if(quality){attempts.push(stage);return s;}assert.equal(stage,3);assert.equal(issues[0].reportedStage,7);return repairV2Stage(s,stage,issues,async prompt=>{const p=JSON.parse(prompt);assert.equal(p.facts.finance.crossStage.ledger.oneTimeStartup.total,300);assert.ok(p.sections.some(x=>x.text===bad));return {changes:p.sections.filter(x=>x.text===bad).map(x=>({id:x.id,text:corrected}))};},{strategy});};
+ const result=await runFinalJudgeV2({initial:prep,render,read,ask,repair,crossCheck:true,onCheckpoint:x=>lastCheckpoint=structuredClone(x)});
+ assert.equal(result.snapshot.businessModel.sections.costs,corrected);assert.deepEqual(result.snapshot.answers,raw.answers);assert.equal(result.audit.globalCriticalReviewed,true);assert.deepEqual(trace,['initial','critical','critical']);assert.deepEqual(attempts,[11,11,11]);assert.equal(lastCheckpoint.qualityState.credits,3);
+ const resumed=await runFinalJudgeV2({initial:prep,render,read,ask:async()=>{throw Error('unexpected repeat judge call');},repair:async()=>{throw Error('unexpected repeat repair');},crossCheck:true,resume:lastCheckpoint});
+ assert.equal(resumed.audit.qualityCreditsUsed,3);assert.equal(resumed.snapshot.businessModel.sections.costs,corrected);assert.equal(resumed.audit.judgeCalls,0);
+ console.log('PASS v65',lang,'dedicated cross-stage review finds overlooked contradiction, exact source routing, shared financial ledger, same weakest stage, quality attempts restored');
+}
