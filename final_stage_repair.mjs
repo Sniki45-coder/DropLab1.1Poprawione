@@ -1,3 +1,4 @@
+import {extractSourceEvidence} from './independent_review.mjs';
 import {newSpendingLimit,auditIncrementalSpending,clarifyNewSpending} from './final_funding_facts.mjs';
 import {finalEvidence,makeFinancialAnchors} from './final_v2_recovery.mjs';
 /** Final-review producer: stage + semantic feedback, not AI-generated JSON paths.
@@ -10,7 +11,7 @@ import {repairGate,acceptedRepair} from './targeted_repair.mjs';
 const code=n=>`S${String(n).padStart(2,'0')}`;
 const get=(s,p)=>p.split('.').reduce((x,k)=>x?.[k],s);
 const same=(a,b)=>stableResultHash(a)===stableResultHash(b);
-const protectedKey=/^(?:__proto__|constructor|prototype|id|name|brandName|projectName|currency|country|region|language|approved|completed|generated|selected|status|timestamp|generatedAt|review|sources?|evidence|researchSources|logo.*|image.*|url|uri|price|pricing|costs?|budget|capacity|duration|quantity|amount|revenue|profit|margin|tax|reserve|hours|minutes|dependencies|dependency|dependsOn|firstSaleWeek|readinessChecklist|publicationGate|launchCondition|team|assets|resources|variants|unit|channel|platform|type|kind|mode|accent|palette|hex|color|key|token|password|secret|apiKey|base64)$/i;
+const protectedKey=/^(?:__proto__|constructor|prototype|id|name|brandName|projectName|currency|country|region|language|approved|completed|generated|selected|status|timestamp|generatedAt|review|sources?|evidence|researchSources|claimReferences|references|metadata|logo.*|image.*|url|uri|price|pricing|costs?|budget|capacity|duration|quantity|amount|revenue|profit|margin|tax|reserve|hours|minutes|dependencies|dependency|dependsOn|firstSaleWeek|readinessChecklist|publicationGate|launchCondition|team|assets|resources|variants|unit|channel|platform|type|kind|mode|accent|palette|hex|color|key|token|password|secret|apiKey|base64)$/i;
 const sensitiveKey=/source|currency|price|cost|budget|capacity|duration|quantity|revenue|profit|margin|tax|reserve|evidence|logo|image|url|uri/i;
 const markers=v=>v.match(/https?:\/\/[^\s]+|\d+(?:[.,]\d+)*|[$€£¥%]|\b(?:USD|PLN|GBP|EUR|CAD|AUD)\b/gi)||[];
 const urls=v=>v.match(/https?:\/\/[^\s]+/gi)||[];
@@ -30,6 +31,12 @@ function editableRows(root,flexible=false){const rows=[];function visit(v,keys){
  if(v&&typeof v==='object')for(const [k,x] of Object.entries(v))if((!protectedKey.test(k)&&!sensitiveKey.test(k))||(flexible&&typeof x==='string'&&/^(?:evidence|profitability|budget|capacity|costs?|pricing|revenue|profit|margin|duration|reserve)$/i.test(k)&&!/^https?:/i.test(x)))visit(x,[...keys,k]);
  }visit(root,[]);return rows;}
 // S07 numbers and cost tables belong to the calculator; only these narrative leaves are editable.
+// Saved snippets are evidence for cautious comparison, not new research. Bound
+// repeated repair packets and never expose the complete raw source payload.
+export function boundedFinalResearch(snapshot){
+ const {sources,claims}=extractSourceEvidence(snapshot);
+ return {sources:sources.map(x=>({...x,excerpt:x.excerpt.slice(0,420)})),claims:claims.map(x=>({...x,claim:x.claim.slice(0,220)})),partial:true,verifiedWebpages:false};
+}
 const S07_PROSE=[['rationale'],['assumptions'],['checks'],['base','assetAdvice']];
 const MAX_INPUT=26000,MAX_ROWS=35,MAX_CALLS=16,MAX_TEXT_BYTES=12000;
 export const FINAL_STAGE_REPAIR_RESPONSE_SCHEMA={type:'OBJECT',properties:{changes:{type:'ARRAY',items:{type:'OBJECT',properties:{id:{type:'INTEGER'},text:{type:'STRING'}},required:['id','text']}}},required:['changes']};
@@ -46,9 +53,10 @@ export function expandStageRepairResponse(rows,proposal){
 }
 function repairFormatError(e){return e instanceof SyntaxError||['FINAL_REPAIR_INVALID_JSON','FINAL_REPAIR_RESPONSE_SHAPE','FINAL_REPAIR_MAX_TOKENS'].includes(e?.code||e?.message)||/^(?:Nieprawidłowy JSON\.?|Invalid JSON\.?)$/i.test(String(e?.message||''));}
 
-function makeBatches(snapshot,stage,issues,flexible=false,targetEvidence=false){
+function makeBatches(snapshot,stage,issues,flexible=false,targetEvidence=false,quality=false){
  const r=PROVENANCE_STAGES[stage-1],root=get(snapshot,r.path);if(!root)throw Error('FINAL_REPAIR_STAGE_MISSING');
- const allRows=editableRows(root,flexible&&stage>=2).filter(r=>stage!==7||S07_PROSE.some(p=>p.every((k,i)=>r.keys[i]===k))),hints=issues.map(i=>checkedSection(stage,i)),targeted=allRows.filter(r=>hints.includes(r.keys.join('.')));
+ const qualityFields={2:['report'],3:['sections','aiAssumptions'],4:['description','delivery','benefits','tasks','unknowns'],5:['aiPositioning']};
+ const allRows=editableRows(root,flexible&&stage>=2).filter(r=>(stage!==7||S07_PROSE.some(p=>p.every((k,i)=>r.keys[i]===k)))&&(!quality||stage>=6||(qualityFields[stage]||[]).includes(r.keys[0]))&&(!quality||!r.keys.some(k=>typeof k==='string'&&/^(?:evidence|source|sources|claimReferences|reference|references|metadata)$/i.test(k)))),hints=issues.map(i=>checkedSection(stage,i)),targeted=allRows.filter(r=>hints.includes(r.keys.join('.')));
  // Once deterministic checks identify exact failing leaves, retry just those
  // leaves. For broader semantic feedback, keep the full stage context.
  const norm=finalEvidence;
@@ -57,6 +65,7 @@ function makeBatches(snapshot,stage,issues,flexible=false,targetEvidence=false){
  const rows=hints.every(Boolean)&&hints.every(h=>targeted.some(r=>r.keys.join('.')===h))?targeted:exactRows.length?exactRows:allRows;
  const f=snapshot.financialPlanning?.plan||{},b=f.base||{};
  const facts={language:snapshot.language,businessCountry:snapshot.businessCountry,brand:snapshot.brandDevelopment?.name,answers:snapshot.answers,finance:{currency:f.currency,budget:f.financialGuard?.budget,protectedReserve:f.financialGuard?.protectedReserve??b.cashReserveFloor,price:b.price,unitCost:b.unitCost,streams:b.streams?.map(x=>({name:x.name,price:x.price,unitCost:x.unitCost,serviceMinutes:x.serviceMinutes})),initialUnits:b.initialUnits,serviceMinutes:b.serviceMinutes,confirmedCapacity:b.confirmedCapacity,startupCost:f.scenarios?.realistic?.start,fixedMonthly:f.scenarios?.realistic?.fixed,scenarios:Object.fromEntries(Object.entries(f.scenarios||{}).map(([k,v])=>[k,{peakUnits:Math.max(0,...(v.monthly||[]).map(m=>m.units||0)),revenue:v.revenue,operating:v.operating,cashFlow:v.cashFlow,cumulative:v.cumulative,minimumCapital:v.minimumCapital}])),firstSaleWeek:snapshot.businessLaunch?.plan?.firstSaleWeek}};
+ if(stage===2)facts.savedResearch=boundedFinalResearch(snapshot);
  facts.finance.maxNewSpendingAfterStartup=newSpendingLimit(f);
  if(targetEvidence&&f?.financialGuard)facts.finance.factAnchors=makeFinancialAnchors(snapshot).slice(0,7);
  facts.finance.cashDefinition='Cumulative net cash flow includes startup costs; spendable cash equals available after reserve plus cumulative. Never subtract startup twice.';
@@ -164,20 +173,20 @@ export async function runFinalStageQuality({initial,reserve,request,produce,revi
 
 /** Single bounded producer pass for the new orchestration. No judge or repair loop here. */
 export async function reviseOneFinalStage(snapshot,stage,issues,produce,{quality=false,strategy='focused',onDiagnostic=()=>{}}={}){
- if(!Number.isInteger(stage)||stage<(quality?6:2)||stage>11)throw Error('FINAL_V2_PROTECTED_STAGE');
+ if(!Number.isInteger(stage)||stage<2||stage>11)throw Error('FINAL_V2_PROTECTED_STAGE');
  const next=structuredClone(snapshot),root=get(next,PROVENANCE_STAGES[stage-1].path);
- const batches=makeBatches(next,stage,issues,true,!quality&&strategy==='focused');let changes=0,unsafe=0;
+ const batches=makeBatches(next,stage,issues,true,!quality&&strategy==='focused',quality);let changes=0,unsafe=0;
  onDiagnostic({kind:'prose-targets',batches:batches.length,fields:batches.flatMap(b=>b.rows.map(r=>r.keys.join('.'))).slice(0,60)});
  if(batches.length>MAX_CALLS)throw Error('FINAL_V2_STAGE_INPUT_LIMIT');
  for(const batch of batches){
   const known=new Set(markers(JSON.stringify(batch.facts.finance))),symbol={USD:'$',GBP:'£',EUR:'€'}[batch.facts.finance.currency];if(symbol)known.add(symbol);
   let response;
   for(let attempt=0;attempt<2;attempt++)try{
-   response=expandStageRepairResponse(batch.rows,await produce(attempt?JSON.stringify({...JSON.parse(batch.prompt),formatRetry:'Return only valid JSON changes.'}):batch.prompt,FINAL_STAGE_REPAIR_SYSTEM+(quality?' Improve the practical specificity and clarity of this stage without changing financial assumptions, confirmed decisions or operational dependencies.':strategy==='contextual'?' A previous focused attempt failed. Examine the complete local context, compare the issue evidence AND reference to the supplied verified facts, and change only the offending statement; use an accurate conditional prerequisite when a commitment is unfunded. A correctly reported funding shortfall is not an error.':''),FINAL_STAGE_REPAIR_RESPONSE_SCHEMA));break;
+   response=expandStageRepairResponse(batch.rows,await produce(attempt?JSON.stringify({...JSON.parse(batch.prompt),formatRetry:'Return only valid JSON changes.'}):batch.prompt,FINAL_STAGE_REPAIR_SYSTEM+(quality?' Improve the practical specificity and clarity of this stage without changing financial assumptions, confirmed decisions or operational dependencies. Use existing research evidence only; distinguish national benchmarks from local evidence. Never fabricate citations, competitors, regulations, guarantees, or an approved brand. Keep the approved offer scope, payment method and operational limits.'+(strategy==='contextual'?' The previous quality correction was rejected or ineffective. Use the supplied failure reason to make a genuinely different targeted improvement within this same chapter.':''):strategy==='contextual'?' A previous focused attempt failed. Examine the complete local context, compare the issue evidence AND reference to the supplied verified facts, and change only the offending statement; use an accurate conditional prerequisite when a commitment is unfunded. A correctly reported funding shortfall is not an error.':''),FINAL_STAGE_REPAIR_RESPONSE_SCHEMA));break;
   }catch(e){if(attempt||!repairFormatError(e))throw e;}
   for(const [i,row] of batch.rows.entries()){
    const after=response.texts[i];if(after===row.text)continue;
-   if(!safeChange(row.text,after,true,known)){unsafe++;onDiagnostic({kind:'prose-rejected',path:row.keys.join('.'),reason:'unsafe-amount-url-or-shape'});continue;}
+   if(!safeChange(row.text,after,!(quality&&stage===2),known)){unsafe++;onDiagnostic({kind:'prose-rejected',path:row.keys.join('.'),reason:'unsafe-amount-url-or-shape'});continue;}
    const parent=row.keys.slice(0,-1).reduce((x,k)=>x[k],root);if(parent[row.keys.at(-1)]!==row.text)throw Error('FINAL_V2_STALE');parent[row.keys.at(-1)]=after;changes++;
   }
  }

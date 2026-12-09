@@ -149,3 +149,22 @@ assert.equal(finalV2FailureCodeFromFingerprint('unknown'),null);
  assert.equal(c.auditReserveActions({summary:'Use the protected reserve to cover missing financing.'},ctx,'reality').length,1);
  console.log('PASS v63.1: calculator-only arithmetic repair, narrow funding-risk disproof, literal reference verification, reserve amount binding and checkpoint isolation');
 }
+
+// v64: failed quality attempts do not skip the weakest editable chapter.
+for(const lang of ['en','pl']){
+ const raw=fixture(lang);raw.marketIntelligence.analysis.sources=[{title:'Synthetic benchmark',url:'https://example.invalid/benchmark',snippet:'A test excerpt, not verified market research.'}];raw.marketIntelligence.analysis.claimReferences=[{claim:'Synthetic benchmark only',sourceUrl:'https://example.invalid/benchmark'}];
+ const prepared=prepareStableFinal(raw),selected=[],reviews=[];
+ const result=await runFinalJudgeV2({initial:prepared,render:async src=>src,read:async src=>testRendered({deepStages:src.deepStages}),ask:async({phase,stage,prompt})=>{
+  if(phase==='initial')return {overall:8,chapters:scores().map(c=>({...c,score:c.stage===1?2:c.stage===2?4:c.stage===3?6:8})),critical:[]};
+  reviews.push(stage);const packet=JSON.parse(prompt);assert.ok(packet.reference.savedResearch.sources.length===1);const all=[...packet.pages,...packet.reference.upstreamPagesForCriticalChecks,...packet.reference.dependentPagesForCriticalChecks];assert.equal(new Set(all.map(p=>p.page)).size,all.length);assert.equal(all.length,13);
+  return {chapter:{stage,score:reviews.length===1?3:7,feedback:'Review local demand without inventing evidence.'},critical:[]};
+ },repair:async(s,stage,issues,{quality,strategy})=>{assert.equal(quality,true);selected.push([stage,strategy]);return candidate(s,stage,r=>{r.report.research.summary=selected.length===3?'Validate local demand using a small referral pilot.':'Unhelpful generic market statement.';});}});
+ assert.deepEqual(selected,[[2,'focused'],[2,'contextual'],[2,'contextual']]);assert.deepEqual(reviews,[2,2]);assert.equal(result.audit.qualityCreditsUsed,3);assert.equal(result.audit.qualityAccepted,1);assert.equal(result.audit.chapters.find(c=>c.stage===2).score,7);assert.deepEqual(result.snapshot.answers,prepared.snapshot.answers);assert.deepEqual(result.snapshot.marketIntelligence.analysis.sources,prepared.snapshot.marketIntelligence.analysis.sources);assert.deepEqual(result.snapshot.marketIntelligence.analysis.claimReferences,prepared.snapshot.marketIntelligence.analysis.claimReferences);
+ console.log('PASS v64',lang,'same weakest after rejection, duplicate candidate no judge call, full unique context, immutable sources');
+}
+{
+ const raw=fixture('en');raw.brandDevelopment.aiPositioning='General repair service.';const p=prepareStableFinal(raw);
+ const proposed=await repairV2Stage(p.snapshot,5,[{stage:5,reason:'Make positioning more concrete.'}],async prompt=>{const q=JSON.parse(prompt);assert.ok(q.sections.every(s=>s.section==='aiPositioning'));return {changes:[{id:q.sections[0].id,text:'Appointment-based repair service for local owners.'}]};},{quality:true});
+ assert.notEqual(proposed.brandDevelopment.aiPositioning,p.snapshot.brandDevelopment.aiPositioning);assert.equal(proposed.brandDevelopment.name,p.snapshot.brandDevelopment.name);assert.equal(proposed.brandDevelopment.tagline,p.snapshot.brandDevelopment.tagline);
+ console.log('PASS v64 brand positioning only; chosen identity unchanged');
+}
