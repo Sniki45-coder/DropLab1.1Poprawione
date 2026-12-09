@@ -265,12 +265,34 @@ for(const lang of ['en','pl']){
  for(const unsafe of ['Purchase stock for $999999.','Purchase stock for £750.','Purchase stock for $750. See https://example.com/new.']){
   const blocked=await repairV2Stage(prep.snapshot,8,[spendIssue],async()=>({changes:[{id:1,text:unsafe}]}));assert.equal(blocked.businessLaunch.plan.weeks[0].tasks[0],badSpend);
  }
- const rejectedPrice=await repairV2Stage(prep.snapshot,2,[marketIssues[0]],async()=>({changes:[{id:1,text:'Haunton House: Saved benchmark is $175 per hour.'}]}));assert.equal(rejectedPrice.marketIntelligence.analysis.report.research.competition[0],badMarket[0]);
+ const rejectedPrice=await repairV2Stage(prep.snapshot,2,[marketIssues[0]],async()=>({changes:[{id:1,text:'Haunton House: Saved benchmark is $175 per hour.'}]}));assert.match(rejectedPrice.marketIntelligence.analysis.report.research.competition[0],/\$65 per hour/);assert.doesNotMatch(rejectedPrice.marketIntelligence.analysis.report.research.competition[0],/\$175/);
  console.log('PASS v65.4 real monetary corrections: 65/175/200 source prices, 100/220/750/1100/350 finance amounts, changed formatting, wrong source/currency/price/URL rejected, contextual repair confined to located fields');
  let exhaustedReviews=0,exhaustedRepairs=0;
  await assert.rejects(runFinalJudgeV2({initial:prep,render:async src=>src,read,ask:async({phase})=>{exhaustedReviews++;return phase==='initial'?initialReview([findings[2]]):{critical:[findings[2]],dismissed:[],resolved:[]};},repair:async snapshot=>{exhaustedRepairs++;return snapshot;},maxCriticalAttempts:1}),e=>e.code==='FINAL_V2_CRITICAL_NO_PROGRESS');
  assert.equal(exhaustedReviews,1);assert.equal(exhaustedRepairs,1);
  console.log('PASS v65.4 exhausted located finding stops without another paid judge call');
 
+
+ // v65.5: simulate rejected mixed competitor/client comparisons from the
+ // saved Portland fields and a compound marketing quote with a masked email.
+ const actualMarket=structuredClone(prep.snapshot);
+ actualMarket.marketIntelligence.analysis.sources[0].snippet='# How Much Does Book Binding Cost? ## Repair and Rebinding Prices Many people searching for book-binding prices actually have an existing book falling apart. That is a repair question, not a printing question. '+source1+', moderate repair around $223 to $400, major repair at $423+, new binding at $300+, and leather rebinding from $360+.';
+ actualMarket.marketIntelligence.analysis.sources[1].title='The Bindery - The Rocktop Bookshop and Bindery';
+ actualMarket.marketIntelligence.analysis.sources[1].snippet='# Rock Top Bindery “Mission Statement” #### General Starting Price Points There are many factors that go into repair or rebinding projects. My prices are not based upon the inherent value of your book. They are simply based upon my hourly rate, plus materials used. Most cloth book restorations will start around $125. '+source2;
+ const reg='Register the business as a Sole Proprietorship in Maine and obtain a local Portland business license.';
+ const email='Set up a professional business email account (e.g., hello@example.com) and a simple landing page.';
+ actualMarket.marketingStrategy.plan.setup=[reg,email];
+ actualMarket.marketingStrategy.plan.calendar=[{day:2,kind:'preparation',title:reg,detail:'Complete and verify before publishing.',slotIndex:null},{day:6,kind:'preparation',title:email,detail:'Complete and verify before publishing.',slotIndex:null}];
+ const marketPrep=prepareStableFinal(actualMarket);assert.equal(marketPrep.blocked,false);
+ const emailFinding={stage:6,reason:'Registration and professional email involve paid commitments before the funding gap is resolved.',evidence:'Day 2 Preparation — '+reg+' ... Day 6 Preparation — '+email.replace('hello@example.com','[email] '),reference:'Spendable budget before startup (excluding reserve) = 750 USD; One-time startup expenses = 850 USD'};
+ const trueMarketIssues=marketIssues.map(({locatedPaths,...i})=>i);
+ assert.equal(evidenceFieldMatch(email,emailFinding.evidence),true);
+ const run=await runFinalJudgeV2({initial:marketPrep,render:generateDirectPDF,read:readRenderedPDF,maxBytes:512000,crossCheck:true,ask:async({phase,prompt,stage})=>{const packet=JSON.parse(prompt);if(phase==='initial')return initialReview([...trueMarketIssues,emailFinding]);if(phase==='quality')return {chapter:{stage,score:9,feedback:'Improve detail.'},critical:[]};if(!packet.previousIssues.length)return {critical:[],dismissed:[],resolved:[]};return {critical:[],dismissed:[],resolved:packet.previousIssues.map(i=>{assert.ok(i.currentFields?.length);if(i.stage===6){assert.equal(i.currentFields.length,4);assert.ok(i.currentFields.every(f=>f.text.includes('before any paid commitment')));}else assert.ok(i.currentFields.every(f=>f.text.includes('Saved pricing excerpt')));return {issueId:i.issueId,reason:'Current replacement checked in PDF and against saved facts.',evidence:i.currentFields[0].text};})};},repair:async(snapshot,stage,issues,options)=>options.quality?snapshot:repairV2Stage(snapshot,stage,issues,async prompt=>{const p=JSON.parse(prompt);if(stage===2)return {changes:p.sections.map(x=>({id:x.id,text:x.section.endsWith('.0')?'Haunton House: $65 per hour, minor repairs $200, compared to our $45.':'Rock Top Bindery: $175 restoration, compared to our $135.'}))};assert.equal(stage,6);assert.equal(p.sections.length,4);return {changes:[]};},options)});
+ assert.equal(run.verdict.approved,true);assert.equal(run.audit.qualityCreditsUsed,3);assert.equal(run.snapshot.marketIntelligence.analysis.report.research.competition[0].includes('$45'),false);assert.equal(run.snapshot.marketIntelligence.analysis.report.research.competition[1].includes('$135'),false);assert.deepEqual(run.snapshot.financialPlanning,marketPrep.snapshot.financialPlanning);assert.deepEqual(run.snapshot.answers,marketPrep.snapshot.answers);assert.ok(run.snapshot.marketingStrategy.plan.setup.every(t=>t.includes('before any paid commitment')));assert.ok(run.snapshot.marketingStrategy.plan.calendar.every(t=>t.title.includes('before any paid commitment')));
+ console.log('PASS v65.5 production-like rejected mixed prices, redacted compound marketing quote, four fields gated, real PDF explicit closure');
+ const {auditMarketReport}=await import('./market_ai.mjs');
+ const report=structuredClone(actualMarket.marketIntelligence.analysis.report);report.limitations||=[];report.research.competition=['Haunton House: 65 USD per hour; $200 minor repair.','Rock Top Bindery: 175 USD leather restoration.','Stanley Book Repair: $175 for leather rebinding.'];
+ const audited=auditMarketReport(report,{hasEvidence:true,evidence:actualMarket.marketIntelligence.analysis.sources,language:'en'});assert.match(audited.research.competition[0],/65 USD per hour; \$200/);assert.match(audited.research.competition[1],/175 USD/);assert.match(audited.research.competition[2],/price not confirmed/);
+ console.log('PASS v65.5 upstream market source parser handles currency prefixes and prevents cross-competitor price copying');
 
 }

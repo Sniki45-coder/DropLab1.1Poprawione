@@ -42,7 +42,7 @@ KONKRET zamiast ogólników: każda sekcja ma wynikać z branży. Dla piekarni u
 
 LOGIKA SEKCJI (bez zmiany pól):
 - research.signals: wyszukuj konkretne sygnały popytu lub jego braku; liczby i procenty dopuszczaj tylko z literalnym potwierdzeniem w źródłach, wraz z zakresem rynku; inaczej jasno oznaczone hipotezy. Nie wywodź wielkości rynku z liczby wyników wyszukiwarki.
-- research.competition: priorytet to konkretni BEZPOŚREDNI konkurenci, porównanie ich cen i funkcji na podstawie DOSTARCZONYCH stron. Nazwę firmy podawaj tylko wtedy, gdy jest obecna w źródle; cenę i funkcję tylko wtedy, gdy wprost pojawiają się w tym samym fragmencie lub wiarygodnym cenniku firmy. Nie przedstawiaj ceny produktu klienta jako ceny konkurenta. Nie traktuj reklamowego hasła jako zweryfikowanej przewagi. Jeśli brakuje dowodów, wskaż rodzaj konkurencji i wyraźnie zaznacz brak potwierdzenia cenników, zamiast wymyślać podmiot.
+- research.competition: priorytet to konkretni BEZPOŚREDNI konkurenci, porównanie ich cen i funkcji na podstawie DOSTARCZONYCH stron. Nazwę firmy podawaj tylko wtedy, gdy jest obecna w źródle; cenę i funkcję tylko wtedy, gdy wprost pojawiają się w tym samym fragmencie lub wiarygodnym cenniku firmy. W polu research.competition podawaj wyłącznie ceny danego konkurenta, a ceny klienta porównuj osobno w research.signals lub opportunity. Nie przedstawiaj ceny produktu klienta jako ceny konkurenta. Nie traktuj reklamowego hasła jako zweryfikowanej przewagi. Jeśli brakuje dowodów, wskaż rodzaj konkurencji i wyraźnie zaznacz brak potwierdzenia cenników, zamiast wymyślać podmiot.
 - customer.segments: faktycznie odróżnialne sytuacje zakupowe i potrzeby, unikaj powielania tych samych segmentów innymi słowami.
 - opportunity.directions: realne kierunki dopasowane do ograniczeń danego projektu, a nie slogany marketingowe.
 - swot: strengths/weaknesses dotyczą samego projektu i tylko znanych cech; opportunities/threats to czynniki zewnętrzne lub warunkowe. Nie traktuj planowanego zasobu jak już posiadany.
@@ -87,7 +87,7 @@ export function normalizeMarketReport(raw){
 }
 
 /** Internal quality guard: no additional output fields or external requests. */
-export function auditMarketReport(report,{hasEvidence=false,evidence=null}={}){
+export function auditMarketReport(report,{hasEvidence=false,evidence=null,language='pl'}={}){
   const values=[report.research.summary,...report.research.signals,...report.research.competition,
     report.customer.summary,...report.customer.segments.flatMap(s=>[s.name,s.need]),
     report.opportunity.summary,...report.opportunity.directions,
@@ -104,11 +104,14 @@ export function auditMarketReport(report,{hasEvidence=false,evidence=null}={}){
   // is not evidence for a market figure. Never remove unrelated user numbers.
   if(Array.isArray(evidence)){
     const snippets=evidence.map(x=>String(x?.snippet||'')+' '+String(x?.title||''));
-    const normalizeNumber=s=>String(s).replace(/[\s\u00a0]/g,'').replace(',','.');
+    const normalizeNumber=s=>{const raw=String(s).replace(/[\s'’\u00a0\u202f]/g,'');const decimal=raw.match(/[.,](\d{1,2})$/);return decimal?String(Number(raw.slice(0,decimal.index).replace(/[.,]/g,'')+'.'+decimal[1])):String(Number(raw.replace(/[.,]/g,'')));};
     const normalizeCurrency=s=>({zł:'PLN',pln:'PLN',usd:'USD','$':'USD',eur:'EUR','€':'EUR',gbp:'GBP','£':'GBP'})[String(s).toLowerCase()]||String(s).toUpperCase();
-    const money=/(\d{1,6}(?:[ \u00a0]\d{3})*(?:[,.]\d{1,2})?)\s*(zł|pln|usd|eur|gbp|£|\$|€)/gi;
-    const provenPrices=new Set(snippets.flatMap(t=>[...t.matchAll(money)].map(m=>normalizeNumber(m[1])+' '+normalizeCurrency(m[2]))));
-    const verifyPrices=text=>String(text).replace(money,(match,num,unit)=>provenPrices.has(normalizeNumber(num)+' '+normalizeCurrency(unit))?match:'cena niepotwierdzona w zebranych źródłach');
+    const num=String.raw`(?:\d{1,3}(?:[ ,.'’\u00a0\u202f]\d{3})+|\d+)(?:[.,]\d{1,2})?`,unit=String.raw`(?:zł|pln|usd|eur|gbp|£|\$|€)`;
+    const money=new RegExp(`(${unit})\\s*(${num})|(${num})\\s*(${unit})`,'gi');
+    const priceKey=(prefix,n1,n2,suffix)=>normalizeNumber(n1||n2)+' '+normalizeCurrency(prefix||suffix);
+    const unconfirmed=language==='en'?'price not confirmed in collected sources':'cena niepotwierdzona w zebranych źródłach';
+    const provenPrices=new Set(snippets.flatMap(t=>[...t.matchAll(money)].map(m=>priceKey(...m.slice(1,5)))));
+    const verifyPrices=text=>String(text).replace(money,(match,prefix,n1,n2,suffix)=>provenPrices.has(priceKey(prefix,n1,n2,suffix))?match:unconfirmed);
     // Same amount at a different company's website is NOT evidence for the
     // named competitor. Compare the candidate company with the SAME snippet.
     const irrelevant=new Set(['konkurent','konkurencja','piekarnia','firma','sklep','usluga','uslugi',
@@ -117,21 +120,23 @@ export function auditMarketReport(report,{hasEvidence=false,evidence=null}={}){
     const tokens=s=>String(s||'').toLocaleLowerCase('pl').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/ł/g,'l')
       .split(/[^a-z0-9]+/).filter(w=>w.length>=3&&!irrelevant.has(w));
     function verifyCompanyPrices(text){
-      return String(text).replace(money,(match,num,unit,index,whole)=>{
-        const normalized=normalizeNumber(num)+' '+normalizeCurrency(unit);
-        if(!provenPrices.has(normalized))return 'cena niepotwierdzona w zebranych źródłach';
+      return String(text).replace(money,(match,prefix,n1,n2,suffix,index,whole)=>{
+        const normalized=priceKey(prefix,n1,n2,suffix);
+        if(!provenPrices.has(normalized))return unconfirmed;
         const head=String(whole).slice(0,index);
         // Only enforce source-specific attribution if the line claims a concrete
         // named competitor, e.g. 'Konkurent Foo ...' / 'Piekarnia Kolorowa —'.
         const company=head.match(/(?:konkurent|piekarnia|firma|sklep|marka)\s+([\p{L}\d][\p{L}\d\s.-]{1,65}?)(?=\s+(?:oferuje|sprzedaje|ma|od|za|cena|kosztuje)|\s*[—–:]|$)/iu);
+        const explicit=String(whole).match(/^([^:]{3,100}):/u)?.[1];
         const names=company?tokens(company[1]):[];
-        if(!names.length)return match;
+        if(!names.length&&!explicit)return match;
         const supported=evidence.some(e=>{
-          const sameSourcePrices=[...String(e?.snippet||'').matchAll(money)].some(m=>normalizeNumber(m[1])+' '+normalizeCurrency(m[2])===normalized);
+          const sameSourcePrices=[...String(e?.snippet||'').matchAll(money)].some(m=>priceKey(...m.slice(1,5))===normalized);
           const titleTokens=new Set(tokens(e?.title));
-          return sameSourcePrices&&names.some(t=>titleTokens.has(t));
+          const identity=String(e?.title||'')+' '+String(e?.snippet||'');
+          return sameSourcePrices&&(explicit?(identity.toLowerCase().includes(explicit.toLowerCase())||competitorIdentityMatches(whole,e)):names.some(t=>titleTokens.has(t)));
         });
-        return supported?match:'cena niepotwierdzona dla wskazanego konkurenta';
+        return supported?match:(language==='en'?'price not confirmed for this competitor':'cena niepotwierdzona dla wskazanego konkurenta');
       });
     }
     report.research.competition=report.research.competition.map(verifyCompanyPrices);
@@ -232,7 +237,7 @@ export async function queryMarketGemini(context,{apiKey,modelName='gemini-3-flas
     const candidate=body.candidates?.[0];
     const rawText=candidate?.content?.parts?.map(p=>p.text||'').join('')||'';
     if(!rawText)throw Error('Usługa AI nie zwróciła treści analizy.');
-    const parsed=parseMarketJson(rawText),report=auditMarketReport(normalizeMarketReport(parsed),{hasEvidence:externalResults.length>0,evidence:externalResults.length?externalResults:null});
+    const parsed=parseMarketJson(rawText),report=auditMarketReport(normalizeMarketReport(parsed),{hasEvidence:externalResults.length>0,evidence:externalResults.length?externalResults:null,language:context.language});
     const external=Array.isArray(externalResults)?externalResults.filter(r=>r&&typeof r.url==='string'):[];
     const sources=external.length?external.map(({title,url,snippet})=>({title,url,snippet:clip(snippet||'',700)})):searchEnabled?groundingSources(candidate?.groundingMetadata):[];
     const claimReferences=external.length?associateMarketClaims(report,external,context.language):[];

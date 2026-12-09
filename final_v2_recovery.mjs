@@ -26,7 +26,8 @@ export function evidenceFieldMatch(field,quote){
  // The complete field can be embedded in a rendered table/heading quotation;
  // alternatively a literal substantive excerpt from the field is sufficient.
  if(!substantial(field))return false;
- return evidenceParts(quote).some(q=>substantial(q)&&(literalContains(field,q)||literalContains(q,String(field).trim().replace(/[.!?;]$/u,''))));
+ const emailShape=s=>String(s).replace(/\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi,'[email]').replace(/\[email\]\s*\)/gi,'[email])');
+ return evidenceParts(quote).some(q=>substantial(q)&&(literalContains(field,q)||literalContains(q,String(field).trim().replace(/[.!?;]$/u,''))||(/\[email\]|@[a-z0-9.-]+\.[a-z]{2,}/i.test(q)&&literalContains(emailShape(q),emailShape(String(field).trim().replace(/[.!?;]$/u,''))))));
 }
 export function referenceMatches(reference,context,body=''){
  const raw=String(reference??'').trim();

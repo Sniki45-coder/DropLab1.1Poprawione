@@ -32,7 +32,12 @@ export async function readRenderedPDF(pdf){
  const {stdout}=await exec(process.env.DROP_LAB_PDFTOTEXT||'pdftotext',['-layout','-enc','UTF-8',file,'-'],{timeout:25000,maxBuffer:2_000_000});
  const pages=stdout.split('\f');if(!pages.at(-1)?.trim())pages.pop();
  if(pages.length!==layout.totalPages||pages.some(p=>!p.trim()))throw Error('FINAL_PDF_TEXT_INCOMPLETE');
- return {chapters:layout.chapters,pages:pages.map((text,i)=>({page:i+1,text:text.trim()}))};
+ // The layout view is useful for tables, but parallel columns may insert
+ // unrelated text in the middle of a sentence. A second local extraction in
+ // content-stream order is used only for literal evidence verification.
+ let rawPages=[];
+ try{const raw=await exec(process.env.DROP_LAB_PDFTOTEXT||'pdftotext',['-raw','-enc','UTF-8',file,'-'],{timeout:25000,maxBuffer:2_000_000});rawPages=raw.stdout.split('\f');if(!rawPages.at(-1)?.trim())rawPages.pop();if(rawPages.length!==pages.length||rawPages.some(p=>!p.trim()))rawPages=[];}catch{}
+ return {chapters:layout.chapters,pages:pages.map((text,i)=>({page:i+1,text:text.trim(),...(rawPages.length?{evidenceText:rawPages[i].trim()}: {})}))};
  }finally{await rm(dir,{recursive:true,force:true});}
 }
 // PDF named destinations already exist in the actual file. Add stage tags ONLY
