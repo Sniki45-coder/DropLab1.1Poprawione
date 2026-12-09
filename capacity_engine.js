@@ -92,8 +92,8 @@
    if(!availability&&!capacityQuestion)continue;
    // When a sentence says "6 hours of repairs and 2 hours of admin per week",
    // the 2 hours are NOT the available repair capacity.
-   const leadingRole=txt.match(/\b(\d{1,3}(?:[.,]\d{1,2})?)\s+(?:production|repair|hands[- ]on|service|fulfilment|fulfillment|produkcyjnych|produkcyjne)\s+(hours?|hrs?|h|minutes?|mins?|godzin(?:y|a|ę)?|minut(?:y|a)?)\b[^.!?\n]{0,125}\b(?:per\s+week|each\s+week|every\s+week|weekly|a\s+week|tygodniowo|na\s+tydzień|w\s+tygodniu)\b/i);
-   const tagged=leadingRole||txt.match(/\b(\d{1,3}(?:[.,]\d{1,2})?)\s*(hours?|hrs?|h|godzin(?:y|a|ę)?)\s+(?:(?:of|on|for|na)\s+)?(?:hands?[- ]on\s+)?(?:repair(?:s| work)?|production|fulfilment|fulfillment|service\s+work|napraw(?:y|ę|y ręczne)?|produkcj[\p{L}]*)(?![\p{L}])[^.!?\n]{0,125}\b(?:per\s+week|each\s+week|every\s+week|weekly|a\s+week|tygodniowo|na\s+tydzień|w\s+tygodniu)\b/iu);
+   const leadingRole=txt.match(/\b(\d{1,3}(?:[.,]\d{1,2})?)\s+(?:production|repair|bench|hands[- ]on|service|fulfilment|fulfillment|produkcyjnych|produkcyjne)\s+(hours?|hrs?|h|minutes?|mins?|godzin(?:y|a|ę)?|minut(?:y|a)?)\b[^.!?\n]{0,125}\b(?:per\s+week|each\s+week|every\s+week|weekly|a\s+week|tygodniowo|na\s+tydzień|w\s+tygodniu)\b/i);
+   const tagged=leadingRole||txt.match(/\b(\d{1,3}(?:[.,]\d{1,2})?)\s*(hours?|hrs?|h|godzin(?:y|a|ę)?)\s+(?:(?:of|on|for|na)\s+)?(?:hands?[- ]on\s+)?(?:repair(?:s| work)?|bench\s+work|production|fulfilment|fulfillment|service\s+work|napraw(?:y|ę|y ręczne)?|produkcj[\p{L}]*)(?![\p{L}])[^.!?\n]{0,125}\b(?:per\s+week|each\s+week|every\s+week|weekly|a\s+week|tygodniowo|na\s+tydzień|w\s+tygodniu)\b/iu);
    const weekly=tagged||txt.match(/(?:^|\b)(\d{1,3}(?:[.,]\d{1,2})?)\s*(hours?|hrs?|h|godzin(?:y|a|ę)?|minut(?:y|a)?|minutes?|mins?)\s*(?:(?:per|a|each|every|\/)\s*)?(?:week|weekly|tydzień|tydzien|tygodniowo|tyg\.?)(?![a-z])/iu)
     ||txt.match(/(?:per\s+week|weekly|tygodniowo|tydzień|tydzien|tyg\.?)[^0-9]{0,15}(\d{1,3}(?:[.,]\d{1,2})?)\s*(hours?|hrs?|h|godzin(?:y|a|ę)?|minut(?:y|a)?|minutes?|mins?)/iu);
    if(!weekly)continue;

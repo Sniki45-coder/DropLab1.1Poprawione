@@ -47,7 +47,7 @@ function repairFormatError(e){return e instanceof SyntaxError||['FINAL_REPAIR_IN
 
 function makeBatches(snapshot,stage,issues,flexible=false,targetEvidence=false){
  const r=PROVENANCE_STAGES[stage-1],root=get(snapshot,r.path);if(!root)throw Error('FINAL_REPAIR_STAGE_MISSING');
- const allRows=editableRows(root,flexible&&stage>=6).filter(r=>stage!==7||S07_PROSE.some(p=>p.every((k,i)=>r.keys[i]===k))),hints=issues.map(i=>checkedSection(stage,i)),targeted=allRows.filter(r=>hints.includes(r.keys.join('.')));
+ const allRows=editableRows(root,flexible&&stage>=2).filter(r=>stage!==7||S07_PROSE.some(p=>p.every((k,i)=>r.keys[i]===k))),hints=issues.map(i=>checkedSection(stage,i)),targeted=allRows.filter(r=>hints.includes(r.keys.join('.')));
  // Once deterministic checks identify exact failing leaves, retry just those
  // leaves. For broader semantic feedback, keep the full stage context.
  const norm=v=>String(v||'').normalize('NFKC').replace(/\s+/gu,' ').trim().toLowerCase();
@@ -162,7 +162,7 @@ export async function runFinalStageQuality({initial,reserve,request,produce,revi
 
 /** Single bounded producer pass for the new orchestration. No judge or repair loop here. */
 export async function reviseOneFinalStage(snapshot,stage,issues,produce,{quality=false}={}){
- if(!Number.isInteger(stage)||stage<6||stage>11)throw Error('FINAL_V2_PROTECTED_STAGE');
+ if(!Number.isInteger(stage)||stage<(quality?6:2)||stage>11)throw Error('FINAL_V2_PROTECTED_STAGE');
  const next=structuredClone(snapshot),root=get(next,PROVENANCE_STAGES[stage-1].path);
  const batches=makeBatches(next,stage,issues,true,!quality);let changes=0,unsafe=0;
  if(batches.length>MAX_CALLS)throw Error('FINAL_V2_STAGE_INPUT_LIMIT');

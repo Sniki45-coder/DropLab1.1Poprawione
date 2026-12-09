@@ -100,3 +100,8 @@ test('Reality Check receives demand-before-cap and verified delivered units',()=
  assert.match(html,/const capChanged=fpReconcileCapacityBeforeReality\(\)/);
 });
 console.log(`PASS all ${n} Providence capacity and stage-9 reconciliation tests`);
+test('Savannah bench hours and separate admin hours are recognised',()=>{
+ const a={idea_description:{value:'I have up to 6 bench hours per week plus 2 separate hours for admin.',informationStatus:'confirmed'}};
+ const x=cap.capacityFromAnswers(a);assert.equal(x.minutesPerWeek,360);assert.equal(x.adminMinutesPerWeek,120);
+ const capped=cap.capFinanceLines([{name:'Restring',units:12,revenue:540},{name:'Setup',units:12,revenue:1620}],x,[30,150]);assert.equal(capped.deliveredUnits,16);assert.equal(capped.usedMinutes,1440);
+});
