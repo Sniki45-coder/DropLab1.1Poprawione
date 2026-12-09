@@ -192,3 +192,20 @@ for(const lang of ['en','pl']){
  assert.equal(resumed.audit.qualityCreditsUsed,3);assert.equal(resumed.snapshot.businessModel.sections.costs,corrected);assert.equal(resumed.audit.judgeCalls,0);
  console.log('PASS v65',lang,'dedicated cross-stage review finds overlooked contradiction, exact source routing, shared financial ledger, same weakest stage, quality attempts restored');
 }
+
+// v65.2: simple critical classification prompt, bounded quality scope, no extra AI call.
+for(const lang of ['en','pl']){
+ const raw=fixture(lang),p=prepareStableFinal(raw),s=structuredClone(p.snapshot);
+ const slot=i=>({day:i+1,time:'18:00',headline:`Headline ${i}`,script:`Original script number ${i} with generic language.`,caption:`Caption ${i}`,visual:`Visual ${i}`,cta:`CTA ${i}`,timingReason:'Evening',contentType:'Post',topic:`Topic ${i}`});
+ s.marketingStrategy.plan.slots=Array.from({length:12},(_,i)=>slot(i));
+ let calls=0;
+ const result=await repairV2Stage(s,6,[{stage:6,reason:'Improve slots.2.script with a concrete example.',evidence:'',reference:''}],async prompt=>{
+  calls++;const q=JSON.parse(prompt);assert.deepEqual(q.sections.map(x=>x.section),['slots.2.script']);
+  return {changes:[{id:1,text:'Describe the repair process using a specific before-and-after demonstration.'}]};
+ },{quality:true});
+ assert.equal(calls,1);assert.notEqual(result.marketingStrategy.plan.slots[2].script,s.marketingStrategy.plan.slots[2].script);assert.deepEqual(result.marketingStrategy.plan.slots[3],s.marketingStrategy.plan.slots[3]);assert.deepEqual(result.answers,s.answers);
+ let rowCount=0;await repairV2Stage(s,6,[{stage:6,reason:'Improve scripts.',evidence:'',reference:''}],async prompt=>{const q=JSON.parse(prompt);rowCount+=q.sections.length;assert.ok(q.sections.every(x=>x.section.endsWith('.script')));return {changes:[]};},{quality:true});assert.equal(rowCount,8);
+ const q=makeV2Packet(p.snapshot,testRendered(p.snapshot),{phase:'quality',stage:6});assert.ok(Object.values(q.context.finance.scenarios).every(v=>!('monthly' in v)));assert.ok(q.context.crossStage.anchors.length);assert.ok(q.context.dependentPagesForCriticalChecks.length);
+ const global=makeV2Packet(p.snapshot,testRendered(p.snapshot));assert.ok(Object.values(global.context.finance.scenarios).every(v=>v.monthly.length===12));
+ console.log('PASS v65.2',lang,'exact marketing target, eight-field cap, no duplicate monthly data, full critical facts');
+}

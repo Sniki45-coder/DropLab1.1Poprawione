@@ -63,7 +63,26 @@ function makeBatches(snapshot,stage,issues,flexible=false,targetEvidence=false,q
  const norm=finalEvidence;
  const exact=targetEvidence?issues.map(i=>norm(i.evidence)).filter(v=>v.length>=12).map(v=>allRows.filter(r=>norm(r.text).includes(v))):[];
  const exactRows=exact.length===issues.length&&exact.every(a=>a.length===1)?[...new Set(exact.flat())]:[];
- const rows=hints.every(Boolean)&&hints.every(h=>targeted.some(r=>r.keys.join('.')===h))?targeted:exactRows.length?exactRows:allRows;
+ let rows=hints.every(Boolean)&&hints.every(h=>targeted.some(r=>r.keys.join('.')===h))?targeted:exactRows.length?exactRows:allRows;
+ // Quality is an improvement to a specific weakness, not a chapter regeneration.
+ // Prefer exact paths or quoted text in feedback; otherwise prioritize matching
+ // field names, with stable order and marketing copy as a useful fallback.
+ if(quality){
+  const feedback=norm(issues.map(i=>i.reason).join(' '));
+  const words=new Set(feedback.match(/[\p{L}\p{N}]+/gu)||[]);
+  const rank=r=>{
+   const path=norm(r.keys.join('.')),leaf=String(r.keys.at(-1)).toLowerCase(),value=norm(r.text);
+   if(path.includes('.')&&feedback.includes(path))return 100;
+   if(value.length>=12&&feedback.includes(value))return 90;
+   if(words.has(leaf)||words.has(leaf+'s'))return 50;
+   if(stage===6&&/^(script|caption|headline|cta|visual)$/.test(leaf))return 10+(leaf==='script'?2:leaf==='caption'?1:0);
+   return 0;
+  };
+  rows=rows.filter(r=>stage!==6||!['time','contentType','timingReason','scheduleReason'].includes(String(r.keys.at(-1)))&&r.keys[0]!=='calendar');
+  const ranked=rows.map((r,i)=>({r,i,score:rank(r)})).sort((a,b)=>b.score-a.score||a.i-b.i);
+  const exact=ranked.filter(x=>x.score>=90),named=ranked.filter(x=>x.score>=50);
+  rows=(exact.length?exact:named.length?named:ranked).slice(0,8).map(x=>x.r);
+ }
  const f=snapshot.financialPlanning?.plan||{},b=f.base||{};
  const facts={language:snapshot.language,businessCountry:snapshot.businessCountry,brand:snapshot.brandDevelopment?.name,answers:snapshot.answers,finance:{currency:f.currency,budget:f.financialGuard?.budget,protectedReserve:f.financialGuard?.protectedReserve??b.cashReserveFloor,price:b.price,unitCost:b.unitCost,streams:b.streams?.map(x=>({name:x.name,price:x.price,unitCost:x.unitCost,serviceMinutes:x.serviceMinutes})),initialUnits:b.initialUnits,serviceMinutes:b.serviceMinutes,confirmedCapacity:b.confirmedCapacity,startupCost:f.scenarios?.realistic?.start,fixedMonthly:f.scenarios?.realistic?.fixed,scenarios:Object.fromEntries(Object.entries(f.scenarios||{}).map(([k,v])=>[k,{peakUnits:Math.max(0,...(v.monthly||[]).map(m=>m.units||0)),revenue:v.revenue,operating:v.operating,cashFlow:v.cashFlow,cumulative:v.cumulative,minimumCapital:v.minimumCapital}])),firstSaleWeek:snapshot.businessLaunch?.plan?.firstSaleWeek}};
  if(stage===2)facts.savedResearch=boundedFinalResearch(snapshot);
