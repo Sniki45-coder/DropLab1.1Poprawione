@@ -1,3 +1,4 @@
+import {brokenServiceLabel} from './service_contract.mjs';
 /** DROP LAB v5.26.15 — immutable approved service identities for stage 07.
  * The model may estimate unit economics, never redefine the customer-approved
  * catalogue. An ambiguous / merged estimate is rejected rather than divided.
@@ -15,7 +16,7 @@ function catalogue(context){
  const services=source.map((s,i)=>{
   const entry=typeof s==='string'?{name:s}:s;
   const name=String(entry?.name||'').trim();
-  if(name.length<3||name.length>95)throw Error('FINANCE_CONTRACT: Invalid approved service identity.');
+  if(name.length<3||name.length>95||brokenServiceLabel(name))throw Error('FINANCE_CONTRACT: Invalid approved service identity.');
   const price=entry?.price==null?null:Number(entry.price);
   const serviceMinutes=entry?.serviceMinutes==null?null:Number(entry.serviceMinutes);
   if(price!==null&&!finitePositive(price))throw Error('FINANCE_CONTRACT: Invalid confirmed price for '+name);

@@ -13,9 +13,11 @@ const forbiddenServiceIdentity=value=>/^(?:no (?:repair|shipping|rush|priority) 
 // Previously a free-text fallback could turn "45 minutes each" into a service
 // name. Reject duration/price fragments as identities; they may only describe
 // a specific, named customer offer.
-function brokenServiceLabel(value){
+export function brokenServiceLabel(value){
  const name=clean(value);
  if(forbiddenServiceIdentity(name))return true;
+ // A duration with a descriptive suffix is still not an offer identity.
+ if(/^\(?\s*\d+(?:[.,]\d+)?\s*(?:minutes?|mins?|min|hours?|hrs?|godzin(?:y|a)?|minut(?:y|a|ę)?)\b/i.test(name))return true;
  return /^(?:\d+(?:[.,]\d+)?\s*(?:minutes?|mins?|min|hours?|hrs?|godzin(?:y|a)?)\b(?:\s+(?:each|per\s+(?:service|job|unit|item)))?\s*\)?)$/i.test(name)
   || /\(\s*(?:USD\s*|\$\s*|£\s*|€\s*)?\d+(?:[.,]\d+)?\s*(?:USD|PLN|GBP|EUR)?\s*$/i.test(name)
   || /(?:\$|£|€)\s*\d+(?:[.,]\d+)?\s*$/i.test(name);
@@ -35,7 +37,18 @@ function normaliseItem(value,source,currency){
  return {name,price,serviceMinutes,source};
 }
 function fromCustomerAnswer(value,source,currency){
- const text=String(value||'').slice(0,2600);const entries=[];
+ const text=String(value||'').slice(0,10000);const entries=[];
+ // Explicit A/B service clauses (including "and 30 minutes hands-on").
+ const labelled=/(?:^|[.;\n]\s*|\bservices\s*:\s*)\s*(?:service\s+|type\s+)?([A-D])\s*[:)]\s*/giu;
+ for(const m of text.matchAll(labelled)){
+  const part=text.slice(m.index+m[0].length,m.index+m[0].length+180).split(/[;\n!?]/)[0];
+  const pair=part.match(/^(.{3,95}?)\s*[,:(–—-]?\s*(?:(USD|GBP|PLN|EUR|\$|£|€)\s*(\d+(?:[.,]\d{1,2})?)|(\d+(?:[.,]\d{1,2})?)\s*(USD|GBP|PLN|EUR))\s*(?:,|\band\b|\bwith\b|[-–—/])\s*(\d{1,5})\s*(?:minutes?|mins?|min|minut(?:y|a|ę)?)\b/i);
+  if(!pair)continue;
+  const c=currencyCode(pair[2]||pair[5]);const iso=({'$':'USD','£':'GBP','€':'EUR'})[c]||c;
+  if(iso!==currency)throw Error('Service input currency '+iso+' conflicts with project '+currency);
+  const item=normaliseItem({name:pair[1].trim().replace(/[,:(–—-]+$/,'').trim(),price:pair[3]||pair[4],serviceMinutes:Number(pair[6]),currency:iso},source,currency);
+  if(item)entries.push(item);
+ }
  // A common confirmed customer form is "service at 65 USD with 45 minutes hands-on".
  // Earlier versions recognised only bracketed prices and could promote a trailing
  // limitation such as "no repair included" into a revenue-stream name.
@@ -50,7 +63,7 @@ function fromCustomerAnswer(value,source,currency){
 
  // A labelled customer list: Service name (55 USD, 45 min), followed by others.
  // No prices or times are inferred from unrelated prose or from AI-generated plans.
- const bracket=/([^;\n()]{3,110}?)\s*\(\s*(?:USD\s*|\$\s*)?(\d+(?:[.,]\d{1,2})?)\s*(USD|PLN|GBP|EUR|\$|£|€)?\s*[,/\-–—]\s*(\d{1,5})\s*(?:minutes?|mins?|min|minute|minut(?:y|a|ę)?)(?:\s+(?:each|per\s+(?:service|job|unit|item)))?\s*\)/giu;
+ const bracket=/([^;\n()]{3,110}?)\s*\(\s*(?:USD\s*|\$\s*)?(\d+(?:[.,]\d{1,2})?)\s*(USD|PLN|GBP|EUR|\$|£|€)?\s*[,/\-–—]\s*(\d{1,5})\s*(?:minutes?|mins?|min|minute|minut(?:y|a|ę)?)(?:\s+(?:each|hands?[- ]on|per\s+(?:service|job|unit|item)))?\s*\)/giu;
  for(const match of text.matchAll(bracket)){
   let name=clean(match[1].replace(/^(?:services?|offer|usługi|oferta|zakres usług)\s*:\s*/i,'').replace(/^[\s,;\-–—]+/,''));
   // Avoid accepting whole paragraphs as a service label.
@@ -73,7 +86,7 @@ function fromCustomerAnswer(value,source,currency){
   const item=normaliseItem({name,price:match[2],serviceMinutes:Number(match[4]),currency:currencyInLine},source,currency);
   if(item)entries.push(item);
  }
- return entries;
+ return entries.map(item=>({...item,name:item.name.replace(/^(?:(?:service|type)\s+)?[A-D]\s*[:)]\s*/i,'').replace(/[,;]+$/,'').trim()}));
 }
 function confirmedSingleServiceFacts(answers,currency){
  const found=[];
@@ -150,7 +163,10 @@ export function buildServiceContract(input){
   if(fromAnswers.length>=2)items=fromAnswers;
   else{
    const named=(Array.isArray(draft.approvedRevenueTypes)?draft.approvedRevenueTypes:Array.isArray(draft.revenueStreams)?draft.revenueStreams:approvedNames(customer));
-   if(Array.isArray(named)&&named.length>=1)items=named.map(x=>normaliseItem(x,'approved:offer',currency)).filter(Boolean);
+   if(Array.isArray(named)&&named.length>=1){
+    if(named.some(x=>brokenServiceLabel(typeof x==='string'?x:(x?.name||x?.service||x?.title))))throw Error('FINANCE_SERVICE_CATALOG_CORRUPT: Invalid legacy service fragment without sufficient confirmed customer evidence.');
+    items=named.map(x=>normaliseItem(x,'approved:offer',currency)).filter(Boolean);
+   }
   }
   if(!items.length&&fromAnswers.length===1&&/^client:.*(?:first_offer|services|offer|product)/i.test(fromAnswers[0].source))items=fromAnswers;
  }

@@ -83,7 +83,7 @@ export function financeContext(input,storedSnapshot=null){
  const answerRows=saved?.answers||a,questionTexts=Array.isArray(saved?.questions)?Object.fromEntries(saved.questions.map(q=>[q.id,q.prompt])):input.project.questionTexts||{};
  const answers=Object.entries(answerRows).slice(0,90).map(([id,x])=>({id,question:cut(questionTexts[id]||id,160),answer:cut(typeof x==='string'?x:x?.value??x?.answer,550),status:cut(x?.informationStatus??x?.status,40)})).filter(x=>x.answer);
  const market=input?.market||{},model=input?.model||{},draft=prod.draft||{},mp=marketing.plan||{};
- const contract=buildServiceContract(input);
+ const contract=buildServiceContract({...input,project:{...input.project,answers:answerRows,questionTexts}});
  const budget=readCustomerBudget(input,saved);
  const currency=budget.present?budget.selection?.currency:requireCurrencyForContext(input);
  if(!currency)throw Error('B004: Missing or unresolved startup budget currency.');

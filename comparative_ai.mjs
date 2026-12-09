@@ -381,14 +381,14 @@ export async function chooseWinner({stage,context,A,B,judge,judgeModel,modelName
 export async function compareStage({stage,context,apiKey,primaryModel,secondaryModel,openRouterKey,openRouterModel,judgeModel,judgeProvider='mistral',cerebrasApiKey='',cerebrasJudgeModel=DEFAULT_CEREBRAS_JUDGE_MODEL,cerebrasFetchFn=fetch,mistralApiKey='',mistralJudgeModel=DEFAULT_MISTRAL_JUDGE_MODEL,judgeGeminiFallback=false,mistralFetchFn=fetch,openRouterFetchFn=fetch,reserve,fetchFn,queryOverrides={},judgeOverride=null,revisionOverride=null,maxJudgeCorrections=2}){
  const projectLanguage=normalizeProjectLanguage(context?.language);
  context=withFactLedger(scopedDeepContext(stage,context));context.language=projectLanguage;
- const financeEstimateCache=new Map(); // Only within this stage request. Preserve validated per-service assumptions.
+ const financeEstimateCache=new Map();
+ // Only within this stage request. Preserve validated per-service assumptions.
  async function queryOneService({service,attempt,prompt:servicePrompt}){
-  if(!openRouterKey||!openRouterModel)throw Error('FINANCE_SERVICE_ESTIMATE_PROVIDER_UNAVAILABLE');
   if(!reserve())throw Error('Limit dostępnych wywołań AI podczas wyceny usługi '+service.id);
-  console.info('[DROP LAB finance service] requesting='+service.id+' provider=openrouter attempt='+(attempt+1));
-  return openRouterGenerate({apiKey:openRouterKey,model:openRouterModel,
-   system:'You produce JSON for ONE approved service, with unverified individual economic assumptions. No merged services, no fictitious confirmed facts.',
-   prompt:servicePrompt,temperature:.1,reserveRetry:reserve,parser:parseFinanceAIJson,fetchFn:openRouterFetchFn});
+  const useGemini=!openRouterKey||!openRouterModel||(attempt>0&&/PRICE_MISSING|PROVIDER_UNAVAILABLE|HTTP|quota|rate.limit/i.test(servicePrompt));
+  console.info('[DROP LAB finance service] requesting='+service.id+' provider='+(useGemini?'gemini':'openrouter')+' attempt='+(attempt+1));
+  const system='You produce JSON for ONE approved service, with unverified individual economic assumptions. No merged services, no fictitious confirmed facts.';
+  return useGemini?await geminiGeneric({apiKey,model:primaryModel,system,prompt:servicePrompt,temperature:.1,fetchFn:fetchFn||fetch}):await openRouterGenerate({apiKey:openRouterKey,model:openRouterModel,system,prompt:servicePrompt,temperature:.1,reserveRetry:reserve,parser:parseFinanceAIJson,fetchFn:openRouterFetchFn});
  }
  const spec=queryOverrides[stage]||specs[stage]||null;const originalPrompt=spec?spec.prompt(context):deepPrompts(stage,context).prompt;const prompt=originalPrompt+'\n'+conservativeStageRules+'\n'+stagePrejudgeDirective(stage,context)+(stage==='optimization'?'\nStage 10 is qualitative: do not state any new monetary outcome after a proposed change, even as an estimate. Preserve the approved finance baseline. Give concrete tests and conditional recommendations without uncalculated figures.':''),system=localizedSystem(spec?(typeof spec.system==='function'?spec.system(context):spec.system):deepPrompts(stage,context).system,context);
  async function generate(label,duplicate=false,validationFeedback='',previous=null){
@@ -442,7 +442,7 @@ export async function compareStage({stage,context,apiKey,primaryModel,secondaryM
   // that same producer to repair its own rejected assumptions. This is a new
   // independently validated generation, not an arithmetic edit or gate bypass.
   const reason=String(b.reason?.message||b.reason||'');
-  if(!/\b(?:HTTP\s*)?(?:401|402|403|429)\b|\b(?:billing|credit|quota|brak środków)\b/i.test(reason)){
+  if(!/FINANCE_SERVICE_ESTIMATE_INCOMPLETE|FINANCE_SERVICE_ESTIMATE_EXHAUSTED|\b(?:HTTP\s*)?(?:401|402|403|429)\b|\b(?:billing|credit|quota|brak środków)\b/i.test(reason)){
    console.warn('[DROP LAB finance] Retrying rejected secondary finance proposal:',briefFailure(b.reason));
    B=await generate('B',true,reason.slice(0,600)+(approvedFinanceServices(context).length>=2?' Separate each customer-approved revenue service into its own stream with independent price, variable cost, demand and service minutes.':' Return a complete financial draft with numeric price, unit cost, demand and service time in the original schema.')).catch(e=>{console.warn('[DROP LAB finance] Secondary recovery failed:',briefFailure(e));return null;});
   }
