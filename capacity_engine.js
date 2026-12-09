@@ -102,7 +102,7 @@
    const amount=Number(weekly[1].replace(',','.'));
    const inMinutes=/^(?:min|minute|minut)/i.test(weekly[2]);
    const minutes=amount*(inMinutes?1:60);
-   const admin=txt.match(/\b(\d{1,3}(?:[.,]\d{1,2})?)\s*(?:separate\s+)?(hours?|hrs?|h|minutes?|mins?|godzin(?:y|a|ę)?|minut(?:y|a)?)\s+(?:(?:of|on|for|na)\s+)?(?:admin|administration|paperwork|administracj[\p{L}]*)(?![\p{L}])/iu);
+   const admin=txt.match(/\b(\d{1,3}(?:[.,]\d{1,2})?)\s*(?:(?:separate|additional|extra)\s+)?(hours?|hrs?|h|minutes?|mins?|godzin(?:y|a|ę)?|minut(?:y|a)?)\s+(?:(?:of|on|for|na)\s+)?(?:admin|administration|paperwork|administracj[\p{L}]*)(?![\p{L}])/iu);
    const adminLeading=txt.match(/\b(\d{1,3}(?:[.,]\d{1,2})?)\s+(?:separate\s+)?(?:admin|administrative|administration|administracyjnych|administracyjne)\s+(hours?|hrs?|h|minutes?|mins?|godzin(?:y|a|ę)?|minut(?:y|a)?)/i);
    const adminMatch=admin||adminLeading;
    const adminMinutes=adminMatch?Number(adminMatch[1].replace(',','.'))*(/^(?:min)/i.test(adminMatch[2])?1:60):null;

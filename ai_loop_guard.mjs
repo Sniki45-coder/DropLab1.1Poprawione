@@ -6,7 +6,7 @@
 import crypto from 'node:crypto';
 
 const digest=value=>crypto.createHash('sha256').update(value).digest('hex');
-export const fingerprintInput=({route,revision,body})=>digest(`${route}${route==='/api/finance/generate'?'@service-contract-64.1':''}\0${Number(revision)}\0${Buffer.isBuffer(body)?body.toString('utf8'):String(body||'')}`);
+export const fingerprintInput=({route,revision,body})=>digest(`${route}${(route==='/api/finance/generate'||route==='/api/product/generate')?'@service-contract-64.2':''}\0${Number(revision)}\0${Buffer.isBuffer(body)?body.toString('utf8'):String(body||'')}`);
 export const normalizedFailure=(value)=>{
  const raw=String(value?.code||value?.message||value||'unknown').slice(0,1000);
  const normalized=raw.toLowerCase().replace(/(?:sk-[a-z0-9_-]{12,}|aiza[a-z0-9_-]{15,}|bearer\s+\S+)/gi,'[redacted]')

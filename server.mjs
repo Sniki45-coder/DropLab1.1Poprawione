@@ -474,8 +474,11 @@ async function handleRequest(req,res){
       let input,context;
       try{input=JSON.parse(body);context=withProjectMemory(withFactLedger({...productContext(input),language:normalizeProjectLanguage(input.language)}),savedProjectSnapshot,'product');}catch(e){return json(res,400,{error:String(e?.message||e).slice(0,220)});}
       try{
+        const savedAnswers=savedProjectSnapshot?.answers;
+        const project={...input.project,currency:context.currency||input.project.currency,answers:savedAnswers&&!Array.isArray(savedAnswers)?savedAnswers:input.project.answers,questionTexts:Array.isArray(savedProjectSnapshot?.questions)?Object.fromEntries(savedProjectSnapshot.questions.map(q=>[q.id,q.prompt])):input.project.questionTexts};
+        const approvedServiceCatalog=buildServiceContract({project}).services;
         const response=await earlyStage('product',context,ctx=>queryProductGemini(ctx,{apiKey:key,modelName:model,fetchFn:resilientGeminiFetch}));
-        return json(res,200,{...response,model,approvedServiceCatalog:buildServiceContract({project:input.project}).services});
+        return json(res,200,{...response,model,approvedServiceCatalog});
       }catch(e){const id=logStageFailure('product',e);return json(res,502,{error:'Nie udało się opracować oferty: '+String(e?.message||e).slice(0,240),failureCode:stageFailureCode(e),diagnosticId:id});}
     }
     if(req.method==='POST'&&url.pathname==='/api/model/generate'){
