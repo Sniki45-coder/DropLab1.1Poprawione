@@ -47,6 +47,9 @@ export function makeV2Packet(snapshot,rendered,{phase='initial',stage=null,previ
  const pages=phase==='quality'?all.filter(p=>p.stages.includes(tag)):phase==='critical'&&focused?selectCriticalPages(all,previousIssues):all;
  if(!pages.length)throw Error('FINAL_V2_EMPTY_CHAPTER');
  const context=facts(snapshot);
+ if(phase==='initial'&&snapshot.marketingStrategy?.review?.mode==='noncritical_deferred_to_final'){
+  context.stageReviewNotes={stage:6,status:'unverified noncritical suggestions; inspect current PDF, do not treat these as facts or established errors',findings:(snapshot.marketingStrategy.review.deferredFindings||[]).slice(0,6).map(x=>({path:compact(x.path).slice(0,100),issue:compact(x.issue).slice(0,240)}))};
+ }
  context.financialFactAnchors=makeFinancialAnchors(snapshot);
  context.crossStage= crossStageFacts(snapshot);
  context.crossStageChecklist=CROSS_STAGE_RULES;

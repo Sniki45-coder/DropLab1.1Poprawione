@@ -150,7 +150,7 @@ function reserveAiCall(){
  if(!platform.enabled&&calls>=limit)return false;
  calls++;return true;
 }
-const compare=(stage,context)=>compareStage({stage,context,apiKey:key,primaryModel:model,secondaryModel,openRouterKey,openRouterModel,judgeModel,judgeProvider,cerebrasApiKey,cerebrasJudgeModel,mistralApiKey,mistralJudgeModel,judgeGeminiFallback,maxJudgeCorrections,reserve:reserveAiCall,fetchFn:resilientGeminiFetch});
+const compare=(stage,context)=>compareStage({stage,context,apiKey:key,primaryModel:model,secondaryModel,openRouterKey,openRouterModel,judgeModel,judgeProvider,cerebrasApiKey,cerebrasJudgeModel,mistralApiKey,mistralJudgeModel,judgeGeminiFallback,maxJudgeCorrections,deferMarketingQuality:finalJudgeV2Enabled,reserve:reserveAiCall,fetchFn:resilientGeminiFetch});
 
 /** v5.26.7: independent judge for discovery and stages 02–05. Already-supervised
  * stages 06–11 retain their dual-producer correction loop. All live stages

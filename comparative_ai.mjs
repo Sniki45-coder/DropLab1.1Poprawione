@@ -8,8 +8,8 @@ import {DEFAULT_MISTRAL_JUDGE_MODEL} from './mistral_judge.mjs';
 import {withFactLedger,enforceStageIntegrity,correctRealityClassification} from './integrity_engine.mjs';
 import {enforceRealityFinance} from './finance_semantics.mjs';
 import {financingNeed} from './burlington_audit.mjs';
-import {marketingSelectionPrompt,marketingAuditPrompts} from './marketing_judge_packets.mjs';
-import {marketingCorrectionBatches,marketingCorrectionPrompt,assertCompleteMarketingPatches} from './marketing_revision_batches.mjs';
+import {marketingSelectionPrompt,marketingAuditPrompts,resolveMarketingPacketCorrection,distinguishEffortVerdict} from './marketing_judge_packets.mjs';
+import {marketingCorrectionBatches,marketingCorrectionPrompt,assertCompleteMarketingPatches,isEditableMarketingProsePath,marketingPathValue} from './marketing_revision_batches.mjs';
 import {auditMarketingPrejudge,assertMarketingPrejudgeClear} from './marketing_prejudge.mjs';
 import {auditStagePrejudge,assertStagePrejudgeClear,stagePrejudgeDirective,approvedServiceTypes} from './prejudge_all_stages.mjs';
 import {approvedFinanceServices} from './finance_stream_lock.mjs';
@@ -335,7 +335,8 @@ export async function chooseWinner({stage,context,A,B,judge,judgeModel,modelName
     const packets=marketingAuditPrompts(context,reviewTarget,config),out=[];
     for(let i=0;i<packets.length;i++){
      const result=await strictStageVerdict(packets[i],{single:true,packet:true});
-     out.push({...result,part:i+1,total:packets.length});
+     const verdict={...result.verdict,corrections:result.verdict.corrections.map(c=>resolveMarketingPacketCorrection(c,packets[i],reviewTarget))};
+     out.push({...result,verdict:distinguishEffortVerdict(verdict,reviewTarget),part:i+1,total:packets.length});
     }
     return out;
    };
@@ -346,9 +347,10 @@ export async function chooseWinner({stage,context,A,B,judge,judgeModel,modelName
     console.warn('[DROP LAB marketing judge] Audit packet exceeded provider limit; retrying full audit in 8KB packets.');
     audited=await runAudit({maxBytes:8000,compact:true});
    }
-   const issues=[...(firstVerdict?.corrections||[])];
-   const reasons=firstVerdict&&firstVerdict.decision!=='accept'?[firstVerdict.reason]:[];
-   let decision=firstVerdict?.decision||'accept',critical=firstVerdict?.critical||false;
+   // Selection is only a comparison of summaries, not authoritative findings.
+   // The full audit is authoritative for the selected candidate.
+   const issues=[],reasons=[];
+   let decision='accept',critical=false;
    for(const {verdict,provider:actualProvider,part,total} of audited){
     provider=actualProvider;
     if(verdict.decision==='reject')decision='reject';
@@ -378,7 +380,7 @@ export async function chooseWinner({stage,context,A,B,judge,judgeModel,modelName
  }
 }
 /** Permission/usage tracking controlled by reserve() supplied by API server. */
-export async function compareStage({stage,context,apiKey,primaryModel,secondaryModel,openRouterKey,openRouterModel,judgeModel,judgeProvider='mistral',cerebrasApiKey='',cerebrasJudgeModel=DEFAULT_CEREBRAS_JUDGE_MODEL,cerebrasFetchFn=fetch,mistralApiKey='',mistralJudgeModel=DEFAULT_MISTRAL_JUDGE_MODEL,judgeGeminiFallback=false,mistralFetchFn=fetch,openRouterFetchFn=fetch,reserve,fetchFn,queryOverrides={},judgeOverride=null,revisionOverride=null,maxJudgeCorrections=2}){
+export async function compareStage({stage,context,apiKey,primaryModel,secondaryModel,openRouterKey,openRouterModel,judgeModel,judgeProvider='mistral',cerebrasApiKey='',cerebrasJudgeModel=DEFAULT_CEREBRAS_JUDGE_MODEL,cerebrasFetchFn=fetch,mistralApiKey='',mistralJudgeModel=DEFAULT_MISTRAL_JUDGE_MODEL,judgeGeminiFallback=false,mistralFetchFn=fetch,openRouterFetchFn=fetch,reserve,fetchFn,queryOverrides={},judgeOverride=null,revisionOverride=null,maxJudgeCorrections=2,deferMarketingQuality=false}){
  const projectLanguage=normalizeProjectLanguage(context?.language);
  context=withFactLedger(scopedDeepContext(stage,context));context.language=projectLanguage;
  const financeEstimateCache=new Map();
@@ -556,6 +558,9 @@ export async function compareStage({stage,context,apiKey,primaryModel,secondaryM
  // All judge-driven revisions use the original producer and its original schema.
  // Paths in a verdict are descriptive metadata only; never used to edit data.
  async function correctCandidate(current,verdict,preferred){
+  if(stage==='marketing'&&verdict.corrections.length){
+   if(verdict.corrections.every(c=>isEditableMarketingProsePath(c.path)&&typeof marketingPathValue(current,c.path)==='string'))return repairDeterministicMarketing(current,verdict.corrections);
+  }
   const feedback=stageRevisionFeedback(verdict);
   let previous=structuredClone(current);
   if(stage==='finance'){
@@ -666,7 +671,7 @@ export async function compareStage({stage,context,apiKey,primaryModel,secondaryM
  const maxRepairs=Math.min(2,Math.max(0,Number(maxJudgeCorrections)||0));
  const seenCandidates=new Set([stableResultHash(selected)]);let rescueForbidden=false;
  for(let attempt=0;attempt<maxRepairs;attempt++){
-  if(!latest.judgeVerified||latest.decision==='accept')break;
+  if(!latest.judgeVerified||latest.decision==='accept'||(deferMarketingQuality&&stage==='marketing'&&latest.decision==='revise'&&!latest.critical))break;
   try{
    const prior=selected;
    const revised=await correctCandidate(selected,latest,selectedProducer);
@@ -690,7 +695,7 @@ export async function compareStage({stage,context,apiKey,primaryModel,secondaryM
  }
  // Last, distinct attempt: fresh minimal draft, alternate configured producer
  // where possible. No additional ordinary correction rounds or automatic approval.
- if(maxRepairs>0&&!rescueForbidden&&latest.judgeVerified&&latest.decision!=='accept'){
+ if(maxRepairs>0&&!rescueForbidden&&latest.judgeVerified&&latest.decision!=='accept'&&!(deferMarketingQuality&&stage==='marketing'&&latest.decision==='revise'&&!latest.critical)){
   const rescueProducer=selectedProducer==='B'?'A':(openRouterKey&&openRouterModel||secondaryModel&&secondaryModel!==primaryModel?'B':'A');
   console.info('[DROP LAB STAGE RECOVERY]',JSON.stringify({stage,method:'fresh-conservative',producer:rescueProducer}));
   try{
@@ -706,10 +711,12 @@ export async function compareStage({stage,context,apiKey,primaryModel,secondaryM
  }
  assertStagePrejudgeClear(stage,selected,context);
  if(!latest.judgeVerified)throw Error('Independent judge unavailable at '+stage+'. Previously saved stages are unchanged. '+String(latest.reason||'Unknown provider error').slice(0,200));
- if(latest.decision!=='accept'||latest.critical)throw Error('Independent review did not approve the stage. Revisions must be resolved internally before proceeding: '+briefFailure(latest.reason));
+ const deferredMarketing=deferMarketingQuality&&stage==='marketing'&&latest.decision==='revise'&&!latest.critical;
+ if(deferredMarketing)traceJudge({stage,phase:'noncritical_deferred_to_final',verdict:latest,revalidated:false});
+ if(!deferredMarketing&&(latest.decision!=='accept'||latest.critical))throw Error('Independent review did not approve the stage. Revisions must be resolved internally before proceeding: '+briefFailure(latest.reason));
  // A failed independent assessment is not represented as a successful review.
  const accepted=latest.judgeVerified&&latest.decision==='accept'&&!latest.critical;
- traceJudge({stage,attempt:actions.length+1,provider:latest.judgeProvider||judgeProvider,model:activeJudgeModel,phase:'final_acceptance',verdict:latest,revalidated:accepted});
- return{report:selected,review:{mode:accepted?(B?'compared_and_reviewed':'single_independently_reviewed'):(latest.judgeVerified?'review_unresolved':B?'candidates_only':'single'),winner:latest.winner,judgeVerified:accepted,judgeProvider:latest.judgeProvider,reason:latest.reason,decision:latest.decision,corrections:actions,preJudge:{checked:true,repairRounds:preJudgeActions.length,findingsProcessed:preJudgeActions.reduce((n,x)=>n+x.fields,0),rounds:preJudgeActions},sourceVerification:'saved_excerpts_only_not_full_page_verification',sources:B?[providerA,providerB]:[providerA]}};
+ if(!deferredMarketing)traceJudge({stage,attempt:actions.length+1,provider:latest.judgeProvider||judgeProvider,model:activeJudgeModel,phase:'final_acceptance',verdict:latest,revalidated:accepted});
+ return{report:selected,review:{mode:deferredMarketing?'noncritical_deferred_to_final':accepted?(B?'compared_and_reviewed':'single_independently_reviewed'):(latest.judgeVerified?'review_unresolved':B?'candidates_only':'single'),winner:latest.winner,judgeVerified:accepted,judgeProvider:latest.judgeProvider,reason:latest.reason,decision:latest.decision,corrections:actions,...(deferredMarketing?{deferredFindings:latest.corrections}:{}),preJudge:{checked:true,repairRounds:preJudgeActions.length,findingsProcessed:preJudgeActions.reduce((n,x)=>n+x.fields,0),rounds:preJudgeActions},sourceVerification:'saved_excerpts_only_not_full_page_verification',sources:B?[providerA,providerB]:[providerA]}};
 
 }

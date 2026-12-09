@@ -78,16 +78,17 @@ await test('Contradictory acceptance with outstanding findings cannot pass',asyn
  const outcome=await chooseWinner({stage:'marketing',context:ctx,A:resultData(),B:null,judge:async()=>({winner:'A',decision:'accept',critical:false,reason:'Accepted',corrections:[{path:'strategy.acquisition',issue:'Unresolved error',evidence:'Fixture'}]})});
  assert.equal(outcome.judgeVerified,false);
 });
-await test('Eugene: all three bad path hints are retained as feedback and the original producer revises the complete plan',async()=>{
+await test('Eugene: packet-local paths resolve to exact existing fields and scoped patches preserve the plan',async()=>{
  const clean=structuredClone(initial);clean.slots[7].caption='Educational material about safe wheel inspection; the proposed service is conditional on confirming the workspace and processes.';
  clean.acquisition='Use a generic outreach plan before the workshop is confirmed ready, without any promises of availability.';
  const revised=structuredClone(clean);revised.acquisition='Share educational posts in prepared channels; invite local cyclists to ask questions, and measure useful replies before opening.';
  let producerCalls=0,revisionCalls=0,judgeFindings=0,acceptedCalls=0;
  const fakeFetch=async(_url,options)=>{
   const prompt=JSON.parse(options.body).contents[0].parts[0].text;producerCalls++;
-  const isRevision=prompt.includes('__dlJudgeRepair');
-  if(isRevision){revisionCalls++;assert.match(prompt,/__dlPreviousDraft/);assert.match(prompt,/Use a generic outreach plan/);assert.match(prompt,/strategy\.acquisition/);assert.match(prompt,/parts\.1\.data\.copy/);assert.match(prompt,/parts\.2\.data\.copy/);assert.match(prompt,/measure useful replies/);assert.doesNotMatch(prompt,/TARGET FIELDS/);}
-  return Response.json({candidates:[{finishReason:'STOP',content:{parts:[{text:JSON.stringify(isRevision?revised:clean)}]}}]});
+  const isRevision=prompt.includes('TARGET FIELDS (each current value is complete):');
+  if(isRevision){revisionCalls++;const fields=JSON.parse(prompt.split('TARGET FIELDS (each current value is complete):\n')[1]);assert.deepEqual(fields.map(f=>f.path),['campaigns.0.copy','campaigns.1.copy','acquisition']);return Response.json({candidates:[{finishReason:'STOP',content:{parts:[{text:JSON.stringify({patches:fields.map(f=>({path:f.path,value:f.path==='acquisition'?revised.acquisition:f.current}))})}]}}]});}
+  assert.doesNotMatch(prompt,/__dlJudgeRepair/);
+  return Response.json({candidates:[{finishReason:'STOP',content:{parts:[{text:JSON.stringify(clean)}]}}]});
  };
  const outcome=await compareStage({stage:'marketing',context:ctx,apiKey:'fixture',primaryModel:'stub',reserve:()=>true,fetchFn:fakeFetch,judgeOverride:async({prompt})=>{
   assert.doesNotMatch(prompt,/Cite only the EXACT canonical fieldPath/);

@@ -62,6 +62,20 @@ function flatten(x,out=[],depth=0){
  if(x&&typeof x==='object')for(const [k,v] of Object.entries(x))if(!/^(?:source|evidence|question|warning|risk|checks|assumptions|dependency|prerequisites|tradeoff)$/i.test(k))flatten(v,out,depth+1);
  return out;
 }
+// Only a directly stated customer-count gate allows future paid promotion.
+// This does not weaken an unconditional paid-ad prohibition.
+const customerCountWords={one:1,two:2,three:3,four:4,five:5,six:6,seven:7,eight:8,nine:9,ten:10,jeden:1,dwoch:2,trzech:3,czterech:4,pieciu:5,szesciu:6,siedmiu:7,osmiu:8,dziewieciu:9,dziesieciu:10};
+function paidCustomerThreshold(text){
+ const match=fold(text).match(/\b(\d{1,4}|one|two|three|four|five|six|seven|eight|nine|ten|jeden|dwoch|trzech|czterech|pieciu|szesciu|siedmiu|osmiu|dziewieciu|dziesieciu)\s+(?:(?:actual|real|first|pierwszych|faktycznie)\s+)*(?:paying customers?|placacych klientow)\b/);
+ return match?(customerCountWords[match[1]]??Number(match[1])):null;
+}
+function conditionalPaidAdsAllowed(text,ban){
+ const quote=fold(ban.quote),threshold=paidCustomerThreshold(quote);
+ if(!threshold||!/(?:\bbefore\b|\buntil\b|\bafter\b|\bprzed\b|\bdopoki\b|\bdopiero\b)/.test(quote))return false;
+ if(/\b(?:now|immediately|today|before|od razu|teraz|natychmiast|przed)\b/.test(text))return false;
+ const clauses=text.split(/[;.!?\n]/).filter(t=>/\b(?:paid ads?|paid advertising|facebook ads|google ads|platn\w* reklam\w*|reklam\w* platn\w*)\b/i.test(t));
+ return clauses.length>0&&clauses.every(c=>paidCustomerThreshold(c)===threshold&&/\b(?:after|once|only when|only if|dopiero po|po zdobyciu|po pozyskaniu)\b/.test(c));
+}
 /** Only affirmative, present-tense claims are blocked. Conditional purchase/verification is allowed. */
 export function auditHardConstraints(output,constraints){
  const issues=[];
@@ -81,6 +95,7 @@ export function auditHardConstraints(output,constraints){
   if(!re)continue;
   for(const line of flatten(output,[]).slice(0,240)){
    const text=fold(line);
+   if(ban.option==='paid_ads'&&conditionalPaidAdsAllowed(text,ban))continue;
    if(!re.test(text)||/(?:\bno\b|\bnot\b|\bwithout\b|\bavoid\b|\bnever\b|\bnie\b|\bbez\b|\bwyklucz\w*|\bzakaz\b|\bdo not\b|\bdont\b|\bdon't\b|\bunless approved\b|\btylko po potwierdzeniu\b)/.test(text))continue;
    if(/(?:\buse\b|\bstart\b|\bimplement\b|\blaunch\b|\bapply for\b|\bwe will\b|\bshould\b|\bneed to\b|\buzyskaj\b|\bwdroz\b|\bskorzystaj\b|\buruchom\b|\bzalecam\b|\bproponuje\b)/.test(text)){
     issues.push({code:'hard_constraint_forbidden_option',option:ban.option,source:ban.source,message:`AI recommends a forbidden option (${ban.option}) against explicit client instruction.`});break;

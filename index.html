@@ -3405,6 +3405,7 @@ function deepContext(){const saved=getFinance().plan||{},f=globalThis.DLFinancia
 function autoJudgeLabel(i){
  const review=i===0?getMarketing().review:i===1?getFinance().review:i===2?getLaunch().review:getDeepStages()[deepKind[i-3]]?.review;
  if(!review)return tr('Ukończono','Completed');
+ if(review.mode==='noncritical_deferred_to_final')return tr('Ukończono · uwagi jakościowe do końcowego audytu','Completed · quality notes pending final audit');
  if(review.judgeVerified){const who=review.judgeProvider==='cerebras'?'Cerebras':review.judgeProvider==='mistral'?'Mistral':review.judgeProvider==='groq'?'Groq (legacy)':review.judgeProvider==='gemini-fallback'?tr('Gemini (awaryjnie)','Gemini (fallback)'):'Gemini';return tr('Ukończono · Sędzia: ','Completed · Judge: ')+who;}
  return tr('Ukończono · bez niezależnej oceny','Completed · without independent review');
 }
