@@ -81,7 +81,7 @@ assert.equal(finalV2FailureCodeFromFingerprint('unknown'),null);
 {
  const s=fixture('en');s.deepStages.guide.report.summary=problem.evidence;
  const prepared=prepareStableFinal(s);let calls=0;
- await assert.rejects(runFinalJudgeV2({initial:prepared,render:async src=>src,read:async src=>testRendered({deepStages:src.deepStages}),ask:async({phase,prompt})=>{calls++;return phase==='initial'?initialReview([problem]):{critical:[],dismissed:JSON.parse(prompt).previousIssues.map(i=>({issueId:i.issueId,reason:'Omitted by reviewer'})),resolved:[]};},repair:async x=>x}),e=>e.code==='FINAL_V2_CRITICAL_NO_PROGRESS');assert.equal(calls,3);
+ await assert.rejects(runFinalJudgeV2({initial:prepared,render:async src=>src,read:async src=>testRendered({deepStages:src.deepStages}),ask:async({phase,prompt})=>{calls++;return phase==='initial'?initialReview([problem]):{critical:[],dismissed:JSON.parse(prompt).previousIssues.map(i=>({issueId:i.issueId,reason:'Omitted by reviewer'})),resolved:[]};},repair:async x=>x}),e=>e.code==='FINAL_V2_CRITICAL_NO_PROGRESS');assert.equal(calls,2);
  await assert.rejects(runFinalJudgeV2({initial:prepared,render:async src=>src,read:async src=>testRendered({deepStages:src.deepStages}),ask:async({phase})=>phase==='initial'?initialReview([falseProblem]):{critical:[],dismissed:[],resolved:[]},repair:async x=>x}),e=>e.code==='FINAL_V2_CRITICAL_NO_PROGRESS');
  const early=structuredClone(prepared.snapshot);early.productDevelopment.draft.description='An unapproved additional twenty minutes of labor.';
  const fixed=await repairV2Stage(early,4,[{stage:4,reason:'Remove unapproved additional service time.',evidence:early.productDevelopment.draft.description,reference:'75 minutes'}],async prompt=>{const p=JSON.parse(prompt);return {changes:p.sections.filter(r=>r.section==='description').map(r=>({id:r.id,text:'Perform only the approved service within the confirmed duration.'}))};});
@@ -95,4 +95,57 @@ assert.equal(finalV2FailureCodeFromFingerprint('unknown'),null);
  const result=await runFinalJudgeV2({initial:prepared,render:async src=>src,read:async src=>testRendered({deepStages:src.deepStages}),ask:async({phase,prompt})=>{assert.equal(phase,'initial');if(++calls===1){firstPrompt=prompt;throw Error('JUDGE_INVALID_JSON');}assert.equal(prompt,firstPrompt);return initialReview([]);},repair:async x=>x});
  assert.equal(calls,2);assert.equal(result.audit.judgeCalls,2);assert.equal(result.verdict.approved,true);assert.ok(result.audit.notes.some(n=>n.kind==='judge-format-retry'));
  console.log('PASS v63: bounded retry of identical review packet');
+}
+
+// v63.1 regression from Rochester logs (synthetic data, no live project access).
+// An initially unsupported S07 reference becomes grounded on the focused
+// verification. S09 needs the distinct second strategy. No repeated full audit.
+{
+ const s=fixture('en');
+ const financeEvidence='The total starting budget is 999 USD.';
+ const financeCorrected='The total starting budget is 600 USD, including the protected reserve.';
+ const realityEvidence='The venue is already confirmed.';
+ const realityCorrected='Confirm the venue before booking customers.';
+ s.financialPlanning.plan.rationale=financeEvidence;
+ s.deepStages.reality.report.summary=realityEvidence;
+ const prepared=prepareStableFinal(s);
+ const wrongRef={stage:7,reason:'The narrative uses an incorrect total starting budget.',evidence:financeEvidence,reference:'The budget is different somewhere in discovery.'};
+ const rightRef={...wrongRef,reference:'Total starting budget = 600 USD'};
+ const reality={stage:9,reason:'The report asserts the unconfirmed venue is already available.',evidence:realityEvidence,reference:'Venue not decided'};
+ const trace=[],repairs=[];let checkpoint=null;
+ const read=async src=>{const out=testRendered({deepStages:src.deepStages});out.pages.find(x=>x.page===8).text=src.finance.plan.rationale;out.pages.find(x=>x.page===10).text=src.deepStages.reality.report.summary;return out;};
+ const ask=async({phase,prompt,stage})=>{const p=JSON.parse(prompt);trace.push([phase,p.reviewScope||'global',p.pages.length]);
+  if(phase==='initial')return initialReview([wrongRef,reality]);
+  if(phase==='critical'&&p.reviewScope==='existing-issues-only'){
+   assert.ok(p.pages.length<13);assert.equal(p.reference.financialFactAnchors[0],'Total starting budget = 600 USD');
+   return {critical:[rightRef,reality],dismissed:[],resolved:[]};
+  }
+  if(phase==='critical')return {critical:[],dismissed:[],resolved:p.previousIssues.map(i=>({issueId:i.issueId,reason:'Replaced false statement with current facts.',evidence:i.stage===7?financeCorrected:realityCorrected}))};
+  return {chapter:{stage,score:9,feedback:'Quality fixture.'},critical:[]};
+ };
+ const repair=async(s,stage,issues,{quality,strategy})=>{if(quality)return s;repairs.push([stage,strategy]);if(stage===9&&strategy==='focused')return s;
+  return candidate(s,stage,r=>{if(stage===7)r.rationale=financeCorrected;else if(stage===9)r.summary=realityCorrected;else assert.fail('Unexpected critical target');});};
+ const result=await runFinalJudgeV2({initial:prepared,render:async src=>src,read,ask,repair,onCheckpoint:x=>{if(x.issues.length&&x.focusedReviewed.length)checkpoint=structuredClone(x);}});
+ assert.equal(result.verdict.approved,true);assert.equal(result.snapshot.financialPlanning.plan.rationale,financeCorrected);assert.equal(result.snapshot.deepStages.reality.report.summary,realityCorrected);assert.deepEqual(result.snapshot.answers,s.answers);
+ assert.deepEqual(repairs,[[9,'focused'],[7,'focused'],[9,'contextual']]);assert.deepEqual(trace.map(x=>x.slice(0,2)),[['initial','global'],['critical','existing-issues-only'],['critical','global']]);assert.ok(checkpoint);assert.equal(checkpoint.issues.length,2);
+ trace.length=0;repairs.length=0;
+ const resumed=await runFinalJudgeV2({initial:prepared,render:async src=>src,read,ask,repair,resume:checkpoint});
+ assert.equal(resumed.verdict.approved,true);assert.deepEqual(repairs,[[7,'focused'],[9,'contextual']]);assert.deepEqual(trace.map(x=>x[0]),['critical']);assert.deepEqual(resumed.snapshot.answers,s.answers);
+ console.log('PASS v63.1: S07 reference recovery, S09 alternative repair, one focused adjudication, issue supersession, audited checkpoint resume without new initial model call');
+}
+{
+ const prepared=prepareStableFinal(fixture('en'));const bad=structuredClone(prepared.snapshot);bad.financialPlanning.plan.scenarios.realistic.operating+=1000;
+ let calls=0;const next=await repairV2Stage(bad,7,[{stage:7,reason:'Incorrect operating result.',evidence:'Operating result',reference:'Calculated result'}],async()=>{calls++;throw Error('must not call producer');});
+ assert.equal(calls,0);assert.equal(next.financialPlanning.plan.scenarios.realistic.operating,prepared.snapshot.financialPlanning.plan.scenarios.realistic.operating);assert.deepEqual(next.answers,bad.answers);
+ const {verifyDisclosedFundingRisk,FinalAuditCheckpointCache,finalReference}=await import('./final_v2_recovery.mjs');
+ const x={financialPlanning:{plan:{currency:'USD',financialGuard:{budgetMode:'known',budget:1100,protectedReserve:400,availableAfterReserve:700,scenarios:Object.fromEntries(['pessimistic','realistic','optimistic'].map(k=>[k,{requiredCapital:1265,fundingGap:165}]))},scenarios:Object.fromEntries(['pessimistic','realistic','optimistic'].map(k=>[k,{minimumCapital:865}]))}}};
+ const risk={stage:9,reason:'The business faces a funding gap of $165 and cannot launch until additional funding is secured.',evidence:'Funding gap: $165',reference:'Funding gap: $165'};const pages=[{stages:['S09'],text:'Funding gap: $165'}];
+ assert.ok(verifyDisclosedFundingRisk(x,risk,pages));assert.equal(verifyDisclosedFundingRisk(x,{...risk,reason:risk.reason+' However, the report instructs the customer to spend the reserve.'},pages),false);assert.equal(verifyDisclosedFundingRisk(x,{...risk,evidence:'Funding gap: $160'},[{stages:['S09'],text:'Funding gap: $160'}]),false);
+ assert.ok(finalReference('"protectedReserve": 400',{finance:{protectedReserve:400}}));assert.equal(finalReference('"protectedReserve": 401',{finance:{protectedReserve:400}}),false);
+ let now=0;const cache=new FinalAuditCheckpointCache({clock:()=>now,ttlMs:100,maxEntries:1});cache.put('owner-A/project-A/rev1',{test:1});assert.equal(cache.get('owner-B/project-A/rev1'),null);assert.deepEqual(cache.get('owner-A/project-A/rev1'),{test:1});now=101;assert.equal(cache.get('owner-A/project-A/rev1'),null);
+ const c=globalThis.DLFinancialContract,ctx={project:{currency:'USD',questionTexts:{res:'Protected cash reserve'},answers:{res:{value:'400 USD',informationStatus:'confirmed'}}}};
+ assert.equal(c.auditReserveActions({summary:'The funding gap is $165; the protected reserve is $400.'},ctx,'reality').length,0);
+ assert.equal(c.auditReserveActions({summary:'The protected reserve is $300.'},ctx,'reality').length,1);
+ assert.equal(c.auditReserveActions({summary:'Use the protected reserve to cover missing financing.'},ctx,'reality').length,1);
+ console.log('PASS v63.1: calculator-only arithmetic repair, narrow funding-risk disproof, literal reference verification, reserve amount binding and checkpoint isolation');
 }

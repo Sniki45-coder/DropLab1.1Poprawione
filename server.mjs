@@ -1,3 +1,4 @@
+import {FinalAuditCheckpointCache,diagnosticFinding} from './final_v2_recovery.mjs';
 import {runFinalJudgeV2,repairV2Stage,validV2Response,finalV2InputBudget,finalV2FailureCodeFromFingerprint} from './final_judge_v2.mjs';
 import {queryCerebrasJudge} from './cerebras_judge.mjs';
 import {prepareStableFinal} from './stable_final_export.mjs';
@@ -49,8 +50,9 @@ const host=process.env.HOST||(publicMode?'0.0.0.0':'127.0.0.1');
 const accessCode=process.env.DROP_LAB_ACCESS_CODE||'';
 const directPdfEnabled=process.env.DROP_LAB_DIRECT_PDF!=='0';
 const finalJudgeV2Enabled=process.env.DROP_LAB_FINAL_JUDGE_V2==='1';
-const finalJobBody=finalJudgeV2Enabled?'immutable-v63-final-judge-v2':'immutable-v50-deterministic-only';
+const finalJobBody=finalJudgeV2Enabled?'immutable-v63-1-final-judge-v2':'immutable-v50-deterministic-only';
 const finalV2Progress=new Map();
+const finalV2Checkpoints=new FinalAuditCheckpointCache();
 const hourlyRateLimit=Math.max(5,Math.min(100,Number(process.env.DROP_LAB_REQUESTS_PER_HOUR||24)));
 const requestsPerIp=new Map();
 const aiRequestScope=new AsyncLocalStorage();
@@ -353,6 +355,7 @@ async function handleRequest(req,res){
          let prepared=prepareStableFinal(savedProjectSnapshot);
          if(prepared.blocked&&!finalJudgeV2Enabled){const issues=prepared.verdict.issues;console.warn('[DROP LAB FINAL DETERMINISTIC BLOCK]',JSON.stringify(issues.slice(0,20).map(i=>({code:i.code,stage:i.stage,path:i.path}))));return json(res,409,{error:savedProjectSnapshot.language==='en'?'The report contains a verified consistency error. Saved work and credit are preserved.':'Raport zawiera potwierdzony błąd spójności. Projekt i kredyt pozostają zapisane.',code:'FINAL_DETERMINISTIC_BLOCK',issues});}
          const expectedRevision=paidOwner.project.revision;
+         const checkpointKey=JSON.stringify([paidOwner.user.id,paidOwner.project.id,expectedRevision,finalJobBody]);
          const job=await aiLoopGuard.acquire({userId:paidOwner.user.id,projectId:paidOwner.project.id,route:'/api/report/final-judge',revision:expectedRevision,body:finalJobBody});
          if(job.state!=='acquired'){
           const issued=await loadFinalPDF(platform,paidOwner.user.id,paidOwner.project.id);
@@ -385,14 +388,15 @@ async function handleRequest(req,res){
              return queryCerebrasJudge({apiKey:cerebrasApiKey,model:cerebrasJudgeModel,prompt,system,responseSchema:schema,responseValidator:r=>validV2Response(phase,r,stage),phase:'final-v2-'+phase,reserveRetry:reserve,rateRetryCount:1,rateMaxWaitMs:60000});
             };
             const produce=async(prompt,system,responseSchema)=>{if(!reserve())throw Error('FINAL_V2_EXECUTION_BUDGET');return geminiGeneric({apiKey:key,model,system,prompt,temperature:.1,responseSchema,fetchFn:resilientGeminiFetch});};
-            prepared=await runFinalJudgeV2({initial:prepared,render:source=>generateDirectPDF(source,{imageCacheRoot}),ask,repair:(snapshot,stage,issues,options)=>repairV2Stage(snapshot,stage,issues,produce,options),canContinue,maxBytes:finalV2MaxBytes,onProgress:state=>{finalV2Progress.set(paidOwner.project.id,state);console.info('[DROP LAB FINAL V2 PROGRESS]',JSON.stringify(state));}});
+            prepared=await runFinalJudgeV2({initial:prepared,render:source=>generateDirectPDF(source,{imageCacheRoot}),ask,repair:(snapshot,stage,issues,options)=>repairV2Stage(snapshot,stage,issues,produce,options),canContinue,maxBytes:finalV2MaxBytes,resume:finalV2Checkpoints.get(checkpointKey),onCheckpoint:state=>{if(!job.lease.lost)finalV2Checkpoints.put(checkpointKey,state);},onProgress:state=>{const {findings,details,...publicProgress}=state;finalV2Progress.set(paidOwner.project.id,publicProgress);console.info('[DROP LAB FINAL V2 PROGRESS]',JSON.stringify(state));}});
            }
            const pdf=await generateDirectPDF(prepared.source,{imageCacheRoot});
            if(job.lease.lost)throw Error('FINAL_EXPORT_LEASE_LOST');
            await commitFinalPDF(platform,{user:paidOwner.user.id,project:paidOwner.project.id,revision:expectedRevision,lease:job.lease,snapshot:prepared.snapshot,pdf,verdict:prepared.verdict});
+           finalV2Checkpoints.delete(checkpointKey);
            console.info('[DROP LAB FINAL ISSUED]',JSON.stringify({projectId:paidOwner.project.id,sha256:pdfHash(pdf),bytes:pdf.length,method:prepared.verdict.method,judgeCalls:prepared.audit?.judgeCalls||0,repairCalls:prepared.audit?.repairCalls||0}));
            return reply(200,preparedPaidPDF(pdf,paidOwner.project,prepared.verdict.method));
-         }catch(error){const failureCode=typeof error.code==='string'&&/^[A-Z][A-Z0-9_]{2,79}$/.test(error.code)?error.code:typeof error.message==='string'&&/^[A-Z][A-Z0-9_]{2,79}$/.test(error.message)?error.message:Number.isInteger(error.status)?'UPSTREAM_HTTP_'+error.status:stageFailureCode(error);const blocked=failureCode.startsWith('FINAL_V2_CRITICAL')||failureCode==='FINAL_V2_DETERMINISTIC_BLOCK';if(finalJudgeV2Enabled)console.warn('[DROP LAB FINAL V2 STOP]',JSON.stringify({code:failureCode,bytes:error.bytes,maxBytes:error.maxBytes,pages:error.pages,phase:error.phase,issues:(error.issues||[]).map(i=>({stage:i.stage,code:i.code||'AI_CRITICAL'}))}));await aiLoopGuard.finish(job.lease,{status:blocked?409:503,payload:{errorCode:finalJudgeV2Enabled?failureCode:error.code||error.message}}).catch(()=>{});if(blocked)return reply(409,{code:error.code,error:'A verified consistency issue remains unresolved. Saved work and credit are preserved.'});throw error;}
+         }catch(error){const failureCode=typeof error.code==='string'&&/^[A-Z][A-Z0-9_]{2,79}$/.test(error.code)?error.code:typeof error.message==='string'&&/^[A-Z][A-Z0-9_]{2,79}$/.test(error.message)?error.message:Number.isInteger(error.status)?'UPSTREAM_HTTP_'+error.status:stageFailureCode(error);const blocked=failureCode.startsWith('FINAL_V2_CRITICAL')||failureCode==='FINAL_V2_DETERMINISTIC_BLOCK';if(finalJudgeV2Enabled)console.warn('[DROP LAB FINAL V2 STOP]',JSON.stringify({code:failureCode,bytes:error.bytes,maxBytes:error.maxBytes,pages:error.pages,phase:error.phase,issues:(error.issues||[]).map(i=>diagnosticFinding(i))}));await aiLoopGuard.finish(job.lease,{status:blocked?409:503,payload:{errorCode:finalJudgeV2Enabled?failureCode:error.code||error.message}}).catch(()=>{});if(blocked)return reply(409,{code:error.code,error:'A verified consistency issue remains unresolved. Saved work and credit are preserved.'});throw error;}
          finally{stop();finalV2Progress.delete(paidOwner.project.id);}
         }
         const integrity=auditCompletedProject(project);

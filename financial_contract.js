@@ -46,7 +46,7 @@
  }
  // Bind money to an explicit reserve label, not a +/-100 character window.
  // Multiple unrelated amounts often occur in a single discovery answer.
- function reserveAmounts(value,currency,dedicated){
+ function reserveAmounts(value,currency,dedicated,strict=false){
   const text=clean(value), money=parseMoney(text,currency,dedicated,true);
   if(!money.length)return [];
   const before=/(?:\b(?:cash\s+reserve|protected\s+reserve|emergency\s+fund|cash\s+buffer|reserve|set\s+aside|keep\s+back|ring[ -]?fence|rezerw\w*(?:\s+(?:gotowkow\w*|chronion\w*|nietykaln\w*|bezpieczenstwa|finansow\w*))?|odloz\w*|zachowaj|pozostaw|nietykaln\w*\s+bufor|bufor\s+bezpieczenstwa)\s*(?:(?:of|is|at|amounts?\s+to|wynosi|to|w\s+wysokosci|minimum|at\s+least|co\s+najmniej)\s*)?[:=]?\s*)$/i;
@@ -57,7 +57,7 @@
   for(let i=0;i<money.length;i++){
    const m=money[i],left=norm(text.slice(Math.max(0,m.start-85),m.start)),right=norm(text.slice(m.end,m.end+85));
    if(before.test(left)||after.test(right))chosen.add(i);
-   else if(otherBefore.test(left)||otherAfter.test(right))other.add(i);
+   else if(otherBefore.test(left)||otherAfter.test(right)||strict&&(/(?:funding gap|funding shortfall|financing gap|luka finansowania|niedobor finansowania|startup costs?|koszty startowe)\s*(?:(?:of|is|wynosi|to)\s*)?[:=]?\s*$/i.test(left)||/^\s*(?:(?:of|as|na)\s+)?(?:funding gap|funding shortfall|financing gap|luka finansowania|niedobor finansowania|startup costs?|koszty startowe)\b/i.test(right)))other.add(i);
   }
   // Preserve genuine ambiguity: "reserve $250 or $300", "250–300 USD"
   // (where both amounts have currency), and directly joined alternatives.
@@ -68,6 +68,9 @@
    if(joined.test(text.slice(money[i].end,money[i+1].start))){chosen.add(i);chosen.add(i+1);expanded=true;}
   }}
   if(chosen.size)return money.filter((_,i)=>chosen.has(i));
+  // Generated prose can discuss gaps, costs and the reserve in one sentence.
+  // Only money explicitly attached to a reserve label describes its amount.
+  if(strict)return [];
   // A dedicated reserve question supplies the semantic label itself.
   if(dedicated)return money;
   // Unknown/missing reserve information is not inferred from unrelated prices.
@@ -180,8 +183,8 @@
   walk(report);const issues=[];
   for(const row of lines){const t=norm(row.text);if(!reserveWord.test(t))continue;
    if(/(?:do not|don't|never|avoid|must not|cannot|without touching|\bprotect\b|preserve|leave untouched|nie narusz|nie uzyw|nie wydaw|zachowaj|chron|pozostaw)/i.test(t))continue;
-   const money=parseMoney(row.text,reserve.currency);
-   const changed=money.some(x=>x.currency===reserve.currency&&x.amount!==reserve.amount);
+   const money=reserveAmounts(row.text,reserve.currency,false,true);
+   const changed=money.some(x=>x.currencyConflict||x.currency!==reserve.currency||x.amount!==reserve.amount);
    const spend=/(?:\b(?:spend|use|draw down|dip into|take from|tap into|reduce|lower|cut|decrease|release|allocate|fund from)\b|\b(?:wydaj|wydac|wykorzystaj|zuzyj|sfinansuj|zmniejsz|obniz|pomniejsz|narusz)\b)/i.test(t);
    if(changed||spend)issues.push({code:'PROTECTED_RESERVE_RECOMMENDATION',path:row.path,message:`A customer-confirmed ${reserve.amount} ${reserve.currency} protected reserve must not be reduced or spent.`});
   }
