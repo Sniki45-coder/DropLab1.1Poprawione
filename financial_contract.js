@@ -7,7 +7,13 @@
  const clean=x=>String(x??'').replace(/\s+/g,' ').trim();
  const norm=x=>clean(x).normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/ł/g,'l').toLowerCase();
  const accepted=status=>!status||/^(confirmed|confirmed_by_user|customer_confirmed|approved)$/i.test(String(status));
- const reserveWord=/(?:\b(?:cash\s+reserve|protected\s+reserve|emergency\s+fund|cash\s+buffer|set\s+aside|keep\s+(?:back|untouched|aside|[^.!?;]{1,45}\b(?:untouched|aside))|ring[ -]?fenc(?:e|ed)|reserve\s+funds?|reserve\s+of|reserve)\b|\brezerw\w*\b|\bodloz\w*\b|\bnietykaln\w*\b|\bbezpieczn\w*\s+bufor)/i;
+ const reserveWord=/(?:\b(?:cash\s+reserve|protected\s+reserve|emergency\s+fund|contingency\s+fund|rainy[ -]day\s+fund|cash\s+buffer|safety\s+net|cushion|set\s+aside|keep\s+(?:back|untouched|aside|[^.!?;]{1,45}\b(?:untouched|aside))|ring[ -]?fenc(?:e|ed)|reserve\s+funds?|reserve\s+of|reserve)\b|\brezerw(?!acj|uj|owa)\w*\b|\bodloz\w*\b|\bnietykaln\w*\b|\bnienaruszaln\w*\s+(?:kwot\w*|sum\w*|srodk\w*)|\bpoduszk\w*\s+(?:finansow\w*|bezpieczenstwa|gotowkow\w*)|\bbufor\w*\s+bezpieczenstwa|\bbezpieczn\w*\s+bufor|\bfundusz\w*\s+(?:awaryjn\w*|rezerwow\w*))/i;
+ // v5.26.68.1: adjectives and nouns customers actually use for a protected reserve (PL/EN).
+ const RES_MOD='(?:nienaruszaln\\w*|nietykaln\\w*|nieruszan\\w*|chronion\\w*|gotowkow\\w*|pieniezn\\w*|zelazn\\w*|bezpieczenstwa|finansow\\w*|awaryjn\\w*|stal\\w*|osobn\\w*|odrebn\\w*|minimaln\\w*|untouchable|untouched|protected|cash|emergency|safety|hard|fixed|separate|minimum|non-negotiable|ring-?fenced)';
+ const RES_NOUN='(?:rezerw(?!acj|uj|owa)\\w*|poduszk\\w*\\s+(?:finansow\\w*|bezpieczenstwa|gotowkow\\w*)|bufor\\w*(?:\\s+bezpieczenstwa)?|fundusz\\w*\\s+(?:awaryjn\\w*|rezerwow\\w*)|reserve|buffer|cushion|safety\\s+net|emergency\\s+fund|contingency\\s+fund|rainy[ -]day\\s+fund)';
+ const reserveLabelBefore=new RegExp(`${RES_NOUN}(?:\\s+${RES_MOD}){0,2}\\s*(?:(?:of|is|at|amounts?\\s+to|wynosi|to|w\\s+wysokosci|minimum|at\\s+least|co\\s+najmniej|okolo|about|rzedu)\\s*)?[:=\\u2013-]?\\s*$`,'i');
+ const reserveLabelAfter=new RegExp(`^\\s*(?:(?:as|for|in|na|jako|to|stanowi|stanowia|is|are|jest|sa|will\\s+be|be|zostawiam|zostaje|zostana|odkladam|trzymam|keep|kept|leave|left|stays?|remains?|an?|the|my|moja|moj|moje|that|which|ktora|ktore|ktory)\\s+){0,4}(?:${RES_MOD}\\s+){0,3}${RES_NOUN}\\b`,'i');
+ const reserveNegated=/(?:\bno (?:cash )?reserve\b|\bwithout (?:a )?reserve\b|\bnie mam (?:zadnej )?rezerw|\bbez rezerw|\bbrak rezerw)/i;
  // Consume redundant currency suffixes (e.g. $350 USD) as part of the same amount.
  const moneyRe=/(?:\b(USD|GBP|PLN|EUR)\s*|([$£€])\s*)(\d{1,9}(?:[ ,.\u00a0]\d{3})*(?:[.,]\d{1,2})?)\b(?:\s*(USD|GBP|PLN|EUR|zł)(?![\p{L}\d_])(?!\s*\d))?|\b(\d{1,9}(?:[ ,.\u00a0]\d{3})*(?:[.,]\d{1,2})?)\s*(USD|GBP|PLN|EUR|zł)(?![\p{L}\d_])/giu;
  function parseMoney(text,currency,bare=false,positions=false){
@@ -56,7 +62,9 @@
   const otherAfter=/^\s*(?:total\b|in\s+total\b|spendable\b|available\b|for\s+spending\b|do\s+wydania\b|calkowit\w*\s+budzet|budzet\w*\b)/i;
   for(let i=0;i<money.length;i++){
    const m=money[i],left=norm(text.slice(Math.max(0,m.start-85),m.start)),right=norm(text.slice(m.end,m.end+85));
-   if(before.test(left)||after.test(right))chosen.add(i);
+   // "I will reserve 200 USD for ads" is a verb (an allocation), not a protected reserve.
+   const verb=/\b(?:to|will|i|we|can|should|must|please|i'll|we'll)\s+reserve\s*$/i.test(left);
+   if(!verb&&(before.test(left)||after.test(right)||reserveLabelBefore.test(left)||reserveLabelAfter.test(right)))chosen.add(i);
    else if(otherBefore.test(left)||otherAfter.test(right)||strict&&(/(?:funding gap|funding shortfall|financing gap|luka finansowania|niedobor finansowania|startup costs?|koszty startowe)\s*(?:(?:of|is|wynosi|to)\s*)?[:=]?\s*$/i.test(left)||/^\s*(?:(?:of|as|na)\s+)?(?:funding gap|funding shortfall|financing gap|luka finansowania|niedobor finansowania|startup costs?|koszty startowe)\b/i.test(right)))other.add(i);
   }
   // Preserve genuine ambiguity: "reserve $250 or $300", "250–300 USD"
@@ -79,7 +87,10 @@
   if(money.length===1){const t=norm(text);if(!/(?:\bno reserve\b|\bno cash reserve\b|\bnot decided\b|\bunknown\b|brak rezerw|nie ustal|nie wiem)/i.test(t)&&reserveWord.test(t)&&!/(?:\bbudget\b|budzet|spendable|available funds|dostepne srodki|service fee|unit price|cena uslugi)/i.test(t))return money;}
   // No strong label but several amounts in an explicit reserve statement:
   // never select one by position/size. Conflicting values require clarification.
-  if(money.length>1&&reserveWord.test(norm(text)))throw Error('PROTECTED_RESERVE_AMBIGUOUS: label the protected reserve separately from the total budget and other amounts.');
+  // Every amount explicitly labelled as budget/price/etc. and the reserve named without an amount (or negated): no reserve amount stated.
+  const nounText=norm(text).replace(/\b(?:to|will|i|we|can|should|must|please|i'll|we'll)\s+reserve\b/g,' ');
+  if(reserveNegated.test(nounText)||!reserveWord.test(nounText)||money.every((_,i)=>other.has(i)))return [];
+  if(money.length>1&&reserveWord.test(nounText))throw Error('PROTECTED_RESERVE_AMBIGUOUS: label the protected reserve separately from the total budget and other amounts.');
   return [];
  }
  function confirmedReserve(context){
