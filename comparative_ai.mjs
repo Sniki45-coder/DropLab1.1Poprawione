@@ -82,15 +82,19 @@ export const GEMINI_JUDGE_RESPONSE_SCHEMA={
   corrections:{type:'ARRAY',items:{type:'OBJECT',properties:{path:{type:'STRING'},issue:{type:'STRING'},evidence:{type:'STRING'}},required:['path','issue','evidence']}}
  },required:['winner','decision','critical','reason','corrections']
 };
+// v5.26.66: the final report judge reasons more deeply than producers/stage
+// judges. Configurable; producers keep 'low'. Thinking tokens count toward the
+// output limit, hence the larger final-judge output budget.
+export function finalJudgeThinkingLevel(value=globalThis.process?.env?.DROP_LAB_FINAL_JUDGE_THINKING){const v=String(value||'').trim().toLowerCase();return ['low','medium','high'].includes(v)?v:'medium';}
 export async function geminiGeneric({apiKey,model,system,prompt,temperature=.28,fetchFn=fetch,judgeMode=false,responseSchema=null,finalJudgeMode=false}){
- const generationConfig={temperature,responseMimeType:'application/json',maxOutputTokens:finalJudgeMode?16384:judgeMode?12000:7000};
+ const generationConfig={temperature,responseMimeType:'application/json',maxOutputTokens:finalJudgeMode?32768:judgeMode?12000:7000};
  if(judgeMode){
   // JSON MIME alone is a hint. In judge mode require a schema rather than
   // asking a model to improvise the verdict's structure.
   generationConfig.responseSchema=GEMINI_JUDGE_RESPONSE_SCHEMA;
   if(/^gemini-3(?:\.|-|$)/i.test(String(model||'')))generationConfig.thinkingConfig={thinkingLevel:'low'};
  }
- if(!judgeMode&&responseSchema){if(finalJudgeMode)generationConfig.responseJsonSchema=responseSchema;else generationConfig.responseSchema=responseSchema;if(/^gemini-3(?:\.|-|$)/i.test(String(model||'')))generationConfig.thinkingConfig={thinkingLevel:'low'};}
+ if(!judgeMode&&responseSchema){if(finalJudgeMode)generationConfig.responseJsonSchema=responseSchema;else generationConfig.responseSchema=responseSchema;if(/^gemini-3(?:\.|-|$)/i.test(String(model||'')))generationConfig.thinkingConfig={thinkingLevel:finalJudgeMode?finalJudgeThinkingLevel():'low'};}
  const payload=JSON.stringify({systemInstruction:{parts:[{text:system}]},contents:[{role:'user',parts:[{text:prompt}]}],generationConfig});
  let response;
  try{response=await jsonRequest(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,{method:'POST',headers:{'x-goog-api-key':apiKey,'Content-Type':'application/json'},body:payload},115000,fetchFn);}

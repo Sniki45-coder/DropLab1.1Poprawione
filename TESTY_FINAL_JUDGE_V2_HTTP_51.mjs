@@ -28,7 +28,7 @@ const mock=http.createServer(async(req,res)=>{
  if(req.url.includes('/rpc/dl_ai_job_begin')){beginCalls++;assert.equal(b.p_route,'/api/report/final-judge');if(token)return send(200,{state:'busy'});token=b.p_token;fingerprint=b.p_fingerprint;return send(200,{state:'acquired'});}
  if(req.url.includes('/rpc/dl_ai_job_heartbeat'))return send(200,b.p_token===token);
  if(req.url.includes('/rpc/dl_commit_final_pdf')){
-  commits++;assert.equal(b.p_token,token);assert.equal(b.p_revision,revision);assert.equal(b.p_verdict.approved,true);assert.equal(b.p_verdict.decision,'accept');assert.deepEqual(b.p_verdict.issues,[]);assert.equal(b.p_verdict.independentFinalJudge,true);assert.equal(b.p_verdict.method,'final-judge-v2');assert.equal(b.p_verdict.audit.qualityCreditsUsed,3);assert.equal(b.p_verdict.audit.initialOverall,8);assert.equal(b.p_verdict.audit.judgeCalls,5);assert.deepEqual(b.p_snapshot.answers,snapshot.answers);assert.deepEqual(b.p_snapshot.questions,snapshot.questions);assert.equal(b.p_snapshot.financialPlanning.plan.base.cashReserve,150);assert.equal(b.p_snapshot.financialPlanning.plan.base.price,45);
+  commits++;assert.equal(b.p_token,token);assert.equal(b.p_revision,revision);assert.equal(b.p_verdict.approved,true);assert.equal(b.p_verdict.decision,'accept');assert.deepEqual(b.p_verdict.issues,[]);assert.equal(b.p_verdict.independentFinalJudge,true);assert.equal(b.p_verdict.method,'final-judge-v2');assert.equal(b.p_verdict.audit.qualityCreditsUsed,3);assert.equal(b.p_verdict.audit.initialOverall,8);assert.equal(b.p_verdict.audit.judgeCalls,6);assert.equal(b.p_verdict.audit.cleanAuditHash!=null,true);assert.deepEqual(b.p_snapshot.answers,snapshot.answers);assert.deepEqual(b.p_snapshot.questions,snapshot.questions);assert.equal(b.p_snapshot.financialPlanning.plan.base.cashReserve,150);assert.equal(b.p_snapshot.financialPlanning.plan.base.price,45);
   const pdf=Buffer.from(b.p_pdf,'base64');assert.equal(pdfHash(pdf),b.p_sha256);assert.ok(pdf.length>10000);assert.equal(issued,null);
   issued={pdf:b.p_pdf,bytes:pdf.length,sha256:b.p_sha256};revision++;token=null;return send(200,true);
  }
@@ -36,7 +36,7 @@ const mock=http.createServer(async(req,res)=>{
  return send(404,{message:'unexpected fake endpoint'});
 });
 await new Promise(r=>mock.listen(0,'127.0.0.1',r));
-Object.assign(process.env,{DROP_LAB_TEST:'1',DROP_LAB_PLATFORM:'1',DROP_LAB_PUBLIC:'1',DROP_LAB_DIRECT_PDF:'1',DROP_LAB_FINAL_JUDGE_V2:'1',DROP_LAB_JUDGE_PROVIDER:gemini?'gemini':'cerebras',GEMINI_JUDGE_MODEL:'gemini-3-flash-preview',CEREBRAS_API_KEY:gemini?'':'fixture',GEMINI_API_KEY:'fixture',DROP_LAB_PROVIDER:'gemini',SUPABASE_URL:`http://127.0.0.1:${mock.address().port}`,SUPABASE_SECRET_KEY:'fixture',SUPABASE_PUBLISHABLE_KEY:'fixture'});
+Object.assign(process.env,{DROP_LAB_TEST:'1',DROP_LAB_PLATFORM:'1',DROP_LAB_PUBLIC:'1',DROP_LAB_DIRECT_PDF:'1',DROP_LAB_FINAL_JUDGE_V2:'1',DROP_LAB_FINAL_JUDGE_ENGINE:'v2',DROP_LAB_JUDGE_PROVIDER:gemini?'gemini':'cerebras',GEMINI_JUDGE_MODEL:'gemini-3-flash-preview',CEREBRAS_API_KEY:gemini?'':'fixture',GEMINI_API_KEY:'fixture',DROP_LAB_PROVIDER:'gemini',SUPABASE_URL:`http://127.0.0.1:${mock.address().port}`,SUPABASE_SECRET_KEY:'fixture',SUPABASE_PUBLISHABLE_KEY:'fixture'});
 const realFetch=globalThis.fetch;globalThis.fetch=async (input,opts)=>{
  if(String(input).startsWith('http://127.0.0.1:'))return realFetch(input,opts);
  if(String(input).includes('api.cerebras.ai')){
@@ -44,18 +44,18 @@ const realFetch=globalThis.fetch;globalThis.fetch=async (input,opts)=>{
   const payload=JSON.parse(opts.body),p=JSON.parse(payload.messages[1].content);judgeTrace.push([p.phase,p.requestedStage]);
   const schema=payload.response_format.json_schema.schema;
   let verdict;if(p.phase==='initial'){assert.ok(p.pages.length>=12);assert.ok(schema.properties.overall);verdict={overall:8,chapters:Array.from({length:11},(_,i)=>({stage:i+1,score:i===10?5:i===9?6:i===8?7:8,feedback:'Improve actionable detail.'})),critical:[]};}
-  else if(p.phase==='critical'){assert.ok(p.pages.length>=12);assert.ok(p.reference.crossStageChecklist.length>=7);verdict={critical:[],dismissed:[],resolved:[]};}
+  else if(p.phase==='critical'){assert.ok(p.pages.length>=12);assert.ok(p.reference.crossStageChecklist.length>=7);assert.ok(schema.properties.overall&&schema.properties.chapters,'v66: full critical review is scored');verdict={overall:8,chapters:Array.from({length:11},(_,i)=>({stage:i+1,score:i===10?5:i===9?6:i===8?7:8,feedback:'Improve actionable detail.'})),critical:[],dismissed:[],resolved:[]};}
   else{assert.equal(p.phase,'quality');assert.equal(schema.properties.overall,undefined);verdict={chapter:{stage:p.requestedStage,score:9,feedback:'More specific.'},critical:[]};}
   return Response.json({choices:[{finish_reason:'stop',message:{content:JSON.stringify(verdict)}}]});
  }
  if(String(input).includes('generativelanguage.googleapis.com')){
   const payload=JSON.parse(opts.body),p=JSON.parse(payload.contents[0].parts[0].text);
   if(payload.generationConfig.responseJsonSchema){
-   assert.equal(gemini,true);assert.match(String(input),/models\/gemini-3-flash-preview:generateContent/);assert.equal(payload.generationConfig.responseSchema,undefined);assert.equal(payload.generationConfig.maxOutputTokens,16384);
+   assert.equal(gemini,true);assert.match(String(input),/models\/gemini-3-flash-preview:generateContent/);assert.equal(payload.generationConfig.responseSchema,undefined);assert.equal(payload.generationConfig.maxOutputTokens,32768);assert.equal(payload.generationConfig.thinkingConfig.thinkingLevel,'medium');
    const schema=payload.generationConfig.responseJsonSchema;judgeTrace.push([p.phase,p.requestedStage]);
    if(forceFailure)return Response.json({candidates:[{finishReason:'MAX_TOKENS',content:{parts:[{text:'{}'}]}}]});
    let verdict;if(p.phase==='initial'){assert.ok(p.pages.length>=12);assert.ok(schema.properties.overall);verdict={overall:8,chapters:Array.from({length:11},(_,i)=>({stage:i+1,score:i===10?5:i===9?6:i===8?7:8,feedback:'Improve actionable detail.'})),critical:[]};}
-   else if(p.phase==='critical'){assert.ok(p.pages.length>=12);assert.ok(p.reference.crossStageChecklist.length>=7);verdict={critical:[],dismissed:[],resolved:[]};}
+   else if(p.phase==='critical'){assert.ok(p.pages.length>=12);assert.ok(p.reference.crossStageChecklist.length>=7);assert.ok(schema.properties.overall&&schema.properties.chapters,'v66: full critical review is scored');verdict={overall:8,chapters:Array.from({length:11},(_,i)=>({stage:i+1,score:i===10?5:i===9?6:i===8?7:8,feedback:'Improve actionable detail.'})),critical:[],dismissed:[],resolved:[]};}
   else{assert.equal(p.phase,'quality');assert.equal(schema.properties.overall,undefined);verdict={chapter:{stage:p.requestedStage,score:9,feedback:'More specific.'},critical:[]};}
    return Response.json({candidates:[{finishReason:'STOP',content:{parts:[{thought:true,text:'Internal thought, never parsed as JSON'},{text:JSON.stringify(verdict)}]}}]});
   }
@@ -77,7 +77,7 @@ try{
   const first=await post('prepare=1&async=1&review=1');assert.equal(first.status,202,await first.clone().text());
   const second=await post('prepare=1&async=1&review=1');assert.equal(second.status,202,await second.clone().text());
   let result;for(let i=0;i<500;i++){result=await post('status=1');if(result.status!==202)break;await new Promise(r=>setTimeout(r,150));}assert.equal(result.status,200,await result.clone().text());
-  assert.ok(issued);assert.deepEqual(judgeTrace,[['initial',null],['critical',null],['quality',11],['quality',10],['quality',9]]);assert.ok(producerTrace.includes('S11')&&producerTrace.includes('S10')&&producerTrace.includes('S09'));
+  assert.ok(issued);assert.deepEqual(judgeTrace,[['initial',null],['critical',null],['quality',11],['quality',10],['quality',9],['critical',null]]);assert.ok(producerTrace.includes('S11')&&producerTrace.includes('S10')&&producerTrace.includes('S09'));
   const before=judgeTrace.length,starts=beginCalls;
   const data=await result.json(),bytes=Buffer.from(await (await fetch(base+data.downloadUrl)).arrayBuffer());assert.equal(pdfHash(bytes),issued.sha256);
   const text=(await readRenderedPDF(bytes)).pages.map(p=>p.text).join(' ');assert.ok(text.includes(lang==='en'?'initial independent review':'początkową niezależną ocenę'));

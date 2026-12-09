@@ -314,3 +314,6 @@ export async function reviseOneFinalStage(snapshot,stage,issues,produce,{quality
  }
  return {snapshot:changes?snapshotWithProjectMemory(next,{previous:snapshot}):snapshot,changes,unsafe};
 }
+
+/** Rows a critical repair of this stage may edit (same selection as makeBatches). Used by final_judge_v3 as row ids. */
+export function editableStageRows(snapshot,stage){const root=get(snapshot,PROVENANCE_STAGES[stage-1]?.path||'');if(!root)return [];return editableRows(root,stage>=2).filter(r=>stage!==7||S07_PROSE.some(p=>p.every((k,i)=>r.keys[i]===k))).map(r=>({path:r.keys.join('.'),text:r.text}));}
