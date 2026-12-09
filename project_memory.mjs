@@ -1,5 +1,5 @@
 import {withConfirmedStageFacts} from './stage_facts.mjs';
-import {projectBudget} from './currency_policy.mjs';
+import {readCustomerBudget} from './budget_policy.mjs';
 import {extractHardConstraints} from './constraints_policy.mjs';
 import {extractSourceEvidence} from './independent_review.mjs';
 import {buildProjectProvenance,provenanceContext} from './provenance_map.mjs';
@@ -110,11 +110,10 @@ export function buildProjectMemory(snapshot){
  const revisionHashes=Object.fromEntries(stageState(s).map((obj,i)=>[stageNames[i],obj&&!isStale(i)?hash(obj):null]));
  const issues=[];
  if(financeBaseline){
-  const budgetRow=s.answers?.starting_budget;
-  const parsed=projectBudget(typeof budgetRow==='object'?budgetRow?.value:budgetRow);
+  const parsed=readCustomerBudget(s).selection;
   if(parsed){
    if(parsed.currency!==financeBaseline.currency)issues.push({code:'currency_not_comparable',severity:'blocking',source:'answers.starting_budget',message:`B016: Finance uses ${financeBaseline.currency} but client confirmed ${parsed.currency}. Export is not ready.`});
-   else if(financeBaseline.startupCost!==null&&parsed.amount<financeBaseline.startupCost)issues.push({code:'startup_above_budget',severity:'warning',source:'answers.starting_budget',message:`Estimated launch cost ${financeBaseline.startupCost} ${parsed.currency} exceeds budget ${parsed.amount} ${parsed.currency}.`});
+   else if(parsed.mode==='known'&&financeBaseline.startupCost!==null&&parsed.amount<financeBaseline.startupCost)issues.push({code:'startup_above_budget',severity:'warning',source:'answers.starting_budget',message:`Estimated launch cost ${financeBaseline.startupCost} ${parsed.currency} exceeds budget ${parsed.amount} ${parsed.currency}.`});
   }
  }
  if(invalidated.length)issues.push({code:'stale_stage_dependencies',severity:'warning',source:'stageReview',message:`Outdated stages excluded: ${invalidated.join(', ')}`});

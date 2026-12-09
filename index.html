@@ -1187,7 +1187,8 @@ body{font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",Arial,sa
 </section>
 
 <script src="/capacity_engine.js?v=52658"></script>
-<script src="/financial_contract.js?v=52659"></script>
+<script src="/financial_contract.js?v=52662"></script>
+<script src="/budget_policy_core.js?v=52662"></script>
 <script src="/offer_integrity.js?v=52626"></script>
 <script>
 (() => {
@@ -1289,8 +1290,8 @@ const EN_CHOICES={
  'W ciągu miesiąca':'Within one month','1–3 miesiące':'1–3 months','3–6 miesięcy':'3–6 months','Później / bez terminu':'Later / no set date'
 };
 const projectLanguage=()=>data.language==='en'?'en':'pl';
-const budgetParts=value=>{const estimate=String(value||'').trim().match(/^ESTIMATE_(MINIMUM|OPTIMAL|REQUIRED)\s+(PLN|USD|GBP|EUR)$/i);if(estimate)return{mode:estimate[1].toUpperCase()==='OPTIMAL'?'optimal':'minimum',amount:null,currency:estimate[2].toUpperCase()};const m=String(value||'').trim().match(/^(?:(PLN|USD|GBP|EUR|zł|\$|£|€)\s*)?([0-9][0-9\s.,]*)\s*(PLN|USD|GBP|EUR|zł|\$|£|€)?$/i);if(!m)return null;const token=m[3]||m[1];const currency=({'ZŁ':'PLN','$':'USD','£':'GBP','€':'EUR'})[String(token).toUpperCase()]||String(token||'').toUpperCase();if(!['PLN','USD','GBP','EUR'].includes(currency))return null;const digits=m[2].replace(/\s/g,'').replace(/,(?=\d{1,2}$)/,'.').replace(/[.,](?=\d{3}(?:[.,]|$))/g,'');const amount=Number(digits);return Number.isFinite(amount)&&amount>=0?{amount,currency}:null;};
-const projectCurrency=()=>budgetParts(getAnswer('starting_budget'))?.currency||data?.financialCurrency||null;
+const budgetParts=value=>globalThis.DLBudgetPolicy.parseBudgetSelection(value);
+const projectCurrency=()=>{const {present,selection}=globalThis.DLBudgetPolicy.readCustomerBudget(data);return present?(selection?.currency||null):(data?.financialCurrency||null);};
 const budgetIsEstimate=()=>['minimum','optimal'].includes(budgetParts(getAnswer('starting_budget'))?.mode);
 const projectCountry=()=>String(data?.businessCountry||'').trim();
 
@@ -1327,23 +1328,13 @@ function localizeIdeaChrome(){
 }
 function questionPrompt(item){return projectLanguage()==='en'?(EN_IDEA[item.id]||item.prompt):item.id==='idea_description'?ideaDescriptionPrompt:item.prompt;}
 function choiceText(value){return projectLanguage()==='en'?(EN_CHOICES[value]||value):value;}
-function validBudgetAnswer(value){
- const text=String(value??'').trim();
- if(/^ESTIMATE_(?:MINIMUM|OPTIMAL|REQUIRED)\s+(PLN|USD|GBP|EUR)$/i.test(text))return true;
- if(!text||/^(?:do ustalenia|jeszcze nie wiem|nie wiem|brak danych|not sure|unknown|tbd|to be determined)$/i.test(text))return false;
- const money=/^(?:(?:PLN|USD|EUR|GBP|zł|€|\$|£)\s*)?\d[\d\s.,]*\s*(?:PLN|USD|EUR|GBP|zł|€|\$|£)$/i;
- const prefixed=/^(?:PLN|USD|EUR|GBP|zł|€|\$|£)\s*\d[\d\s.,]*$/i;
- if(!money.test(text)&&!prefixed.test(text))return false;
- const digits=text.replace(/PLN|USD|EUR|GBP|zł|€|\$|£/gi,'').replace(/\s/g,'').replace(/,(?=\d{1,2}$)/,'.').replace(/[.,](?=\d{3}(?:[.,]|$))/g,'');
- const number=Number(digits);
- return Number.isFinite(number)&&number>=0&&number<=1e12;
-}
+function validBudgetAnswer(value){return budgetParts(value)!==null;}
 function ensureRequiredBudget(){
  if(isProjectFinalized())return;
  const budget=data.questions.find(q=>q.id==='starting_budget');
  if(!budget){data.questions.splice(4,0,{...initial[4],status:'open'});}
  else {budget.type='open';budget.options=[];budget.required=true;if(budget.status==='archived')budget.status=data.answers.starting_budget?'answered':'open';}
- if(!validBudgetAnswer(data.answers.starting_budget?.value)||data.answers.starting_budget?.informationStatus==='to_be_determined'){
+ if(!globalThis.DLBudgetPolicy.readCustomerBudget(data).selection){
   const q=data.questions.find(x=>x.id==='starting_budget');q.status='open';
   if(data.stageApproved)data.stageApproved=false;
  }
@@ -1617,7 +1608,7 @@ function finishIdeaAnswer(){
  return action;
 }
 function saveAnswer(id,value,infoStatus){const wasApproved=data.stageApproved;
- value=String(value??'').trim();if(!value)throw Error(tr('Uzupełnij odpowiedź lub wybierz „Do ustalenia”.','Enter an answer or mark it as undecided.'));if(id==='starting_budget'&&(!validBudgetAnswer(value)||infoStatus==='to_be_determined'))throw Error(tr('Wpisz kwotę i wybierz walutę albo poproś o oszacowanie minimum lub budżetu optymalnego.','Enter an amount and currency, or request a minimum or recommended budget estimate.'));if(value.length>5000)throw Error('Odpowiedź przekracza 5000 znaków.');
+ value=String(value??'').trim();if(!value)throw Error(tr('Uzupełnij odpowiedź lub wybierz „Do ustalenia”.','Enter an answer or mark it as undecided.'));if(id==='starting_budget'&&(!validBudgetAnswer(value)||infoStatus!=='confirmed'))throw Error(tr('Wpisz kwotę i wybierz walutę albo poproś o oszacowanie minimum lub budżetu optymalnego.','Enter an amount and currency, or request a minimum or recommended budget estimate.'));if(value.length>5000)throw Error('Odpowiedź przekracza 5000 znaków.');
  const item=data.questions.find(q=>q.id===id);if(!item||item.status==='archived')throw Error('Pytanie nie jest już aktywne.');
  if(!data.answers[id]&&!getVisibleQuestions().some(q=>q.id===id))throw Error('To pytanie nie jest jeszcze dostępne.');
  const old=data.answers[id];if(data.drafts)delete data.drafts[id];const changed=Boolean(old&&old.value!==value);
@@ -1791,7 +1782,7 @@ function renderQuestion(){const body=$('#question-body'),foot=$('#question-botto
  if(helpOpen){const panel=document.createElement('div');panel.className='help-panel';panel.textContent=item.id==='starting_budget'?tr('Minimum oznacza szacowany najtańszy wykonalny start. Optymalny oznacza szacunek z buforem bezpieczeństwa. Oba warianty nie są deklaracją, że masz te środki.','Minimum estimates the lowest viable launch capital. Recommended adds a safety buffer. Neither means you already have that amount.'):helpText(item);body.append(panel);
   if(item.id!=='starting_budget'){const undecided=addButton(tr('Pozostaw do ustalenia','Mark as undecided'),()=>{stagedValue='Do ustalenia';stagedStatus='to_be_determined';run(()=>{saveAnswer(item.id,stagedValue,stagedStatus);finishIdeaAnswer();});},false);undecided.style.marginTop='9px';body.append(undecided);}}
  const label=document.createElement('div');label.className='flow-small';label.textContent=tr('PEWNOŚĆ ODPOWIEDZI','ANSWER CONFIDENCE');body.append(label);
- const statuses=[['confirmed',tr('Potwierdzone','Confirmed')],['preliminary',tr('Wstępne','Preliminary')],...(item.id==='starting_budget'?[]:[['to_be_determined',tr('Do ustalenia','To be decided')]])];const seg=document.createElement('div');seg.className='info-status';
+ const statuses=[['confirmed',tr('Potwierdzone','Confirmed')],...(item.id==='starting_budget'?[]:[['preliminary',tr('Wstępne','Preliminary')],['to_be_determined',tr('Do ustalenia','To be decided')]])];const seg=document.createElement('div');seg.className='info-status';
  for(const [value,caption] of statuses){const lab=document.createElement('label');const input=document.createElement('input');input.type='radio';input.name='info-status';input.value=value;input.checked=stagedStatus===value;input.addEventListener('change',()=>{stagedStatus=value;persistDraft();});lab.append(input,document.createTextNode(caption));seg.append(lab);}body.append(seg);const statusHint=document.createElement('p');statusHint.className='question-status-hint';statusHint.textContent=tr('Potwierdzone oznacza Twoją decyzję, nie sprawdzony fakt rynkowy.','Confirmed means you have chosen this answer; it does not mean the market claim was independently verified.');body.append(statusHint);
  foot.append(addButton(old?tr('Zapisz / potwierdź odpowiedź  ↗','Save / confirm answer ↗'):tr('Zapisz i kontynuuj  ↗','Save and continue ↗'),()=>run(()=>{
   let status=stagedStatus;if(/^(do ustalenia|jeszcze nie wiem)/i.test(String(stagedValue)))status='to_be_determined';
@@ -1872,7 +1863,7 @@ function reportInclusionCard(stageNumber, description){
  };
  return `<section class="report-inclusion" role="note" aria-label="${english?'Contents of the final DROP LAB report':'Zawartość końcowego raportu DROP LAB'}"><div class="report-inclusion-icon" aria-hidden="true">▤</div><div><div class="report-inclusion-kicker">${english?'✦ SAVED TO PREMIUM REPORT · STAGE':'✦ ZAPISANE DO RAPORTU PREMIUM · ETAP'} ${stageIndex}</div><h3>${tr('Wszystko z tego etapu znajdzie się w Twoim pełnym biznesplanie.','Everything from this stage will be included in your complete business plan.')}</h3><p><strong>${escapeHtml(stageName)}:</strong> ${escapeHtml(english?(englishDescription[stageNumber]||description):description)} ${tr('Po ukończeniu jedenastu etapów otrzymasz jeden dokument:','Once all eleven stages are complete, you will receive one document:')} <strong>Complete Business Blueprint — Premium Edition</strong>.</p><p class="report-inclusion-note">${tr('Po ukończeniu etapu 11 raport można otworzyć i zapisać jako PDF. W trybie demo dane pozostają przykładowe.','After stage 11, you can open and save the report as a PDF. Demo data remains illustrative.')}</p></div><div class="report-inclusion-side"><b>${stageIndex} / 11</b><span>COMPLETE BUSINESS BLUEPRINT<br>PREMIUM EDITION</span></div></section>`;
 }
-function showSummary(){if(!isProjectFinalized()&&!validBudgetAnswer(getAnswer('starting_budget'))){notify(tr('Najpierw podaj budżet lub wybierz jego oszacowanie oraz walutę.','Enter your budget or choose an estimate and currency.'));return;}if(ideaAiPending||ideaAiError){notify('Poczekaj na odpowiedź AI lub spróbuj ponownie.');return;}if(!initial.every(q=>data.questions.find(x=>x.id===q.id)?.status==='answered') || (!data.stageApproved&&(getVisibleQuestions().length||canGenerate()||!ideaQuestionTargetReached()))){notify('Najpierw zapisz dostępne odpowiedzi — nowe pytania pojawią się automatycznie.');return;}summaryOpen=true;data.summaryOpened=true;persist();
+function showSummary(){if(!isProjectFinalized()&&!globalThis.DLBudgetPolicy.readCustomerBudget(data).selection){notify(tr('Najpierw podaj budżet lub wybierz jego oszacowanie oraz walutę.','Enter your budget or choose an estimate and currency.'));return;}if(ideaAiPending||ideaAiError){notify('Poczekaj na odpowiedź AI lub spróbuj ponownie.');return;}if(!initial.every(q=>data.questions.find(x=>x.id===q.id)?.status==='answered') || (!data.stageApproved&&(getVisibleQuestions().length||canGenerate()||!ideaQuestionTargetReached()))){notify('Najpierw zapisz dostępne odpowiedzi — nowe pytania pojawią się automatycznie.');return;}summaryOpen=true;data.summaryOpened=true;persist();
  const s=scored(),unresolved=activeQuestions().filter(q=>q.status!=='answered').length,unknown=activeQuestions().filter(q=>data.answers[q.id]?.informationStatus==='to_be_determined').length;
  const allFields=[[tr('TYP BIZNESU','BUSINESS TYPE'),'idea_business_type'],[tr('BRANŻA','INDUSTRY'),'idea_industry'],[tr('ODBIORCA','CUSTOMER'),'target_customer'],[tr('RYNEK','MARKET'),'target_market'],[tr('WYRÓŻNIK','DIFFERENTIATOR'),'unique_value'],[tr('PIERWSZA OFERTA','FIRST OFFER'),'first_offer'],[tr('BUDŻET STARTOWY','STARTING BUDGET'),'starting_budget'],[tr('ZASOBY','RESOURCES'),'existing_resources']];
  const fields=allFields.filter(([,id])=>String(getAnswer(id)).trim());
@@ -1889,7 +1880,7 @@ function showSummary(){if(!isProjectFinalized()&&!validBudgetAnswer(getAnswer('s
      closeSummary();render();return;
    }
    const missing=activeQuestions().filter(q=>q.status!=='answered').length;
-   if(!validBudgetAnswer(getAnswer('starting_budget')))throw Error(tr('Budżet jest wymagany.','Budget is required.'));
+   if(!globalThis.DLBudgetPolicy.readCustomerBudget(data).selection)throw Error(tr('Budżet jest wymagany.','Budget is required.'));
    data.stageApproved=true;
    trace('stage_1_completed',{scoreDemo:s.score,unresolved:missing});
    persist();closeSummary();render();enterStage(1);

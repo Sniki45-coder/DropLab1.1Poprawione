@@ -1,15 +1,20 @@
 /** DROP LAB financial currency policy. Currency follows the client's explicit budget, never UI language. */
-import {parseStartupBudget,parseBudgetSelection} from './budget_policy.mjs';
+import {parseStartupBudget,parseBudgetSelection,readCustomerBudget} from './budget_policy.mjs';
 export const SUPPORTED_CURRENCIES=Object.freeze(['PLN','USD','GBP','EUR']);
 export function projectBudget(value){return parseStartupBudget(typeof value==='object'&&value?value.value:value);}
 export function selectedBudget(value){return parseBudgetSelection(typeof value==='object'&&value?value.value:value);}
 export function budgetForSnapshot(snapshot){
- const value=snapshot?.answers?.starting_budget?.value??snapshot?.idea?.answers?.starting_budget?.value??snapshot?.project?.answers?.starting_budget?.value??snapshot?.model?.budget??snapshot?.businessModel?.budget;
- return projectBudget(value);
+ const {selection}=readCustomerBudget(snapshot);
+ return selection?.mode==='known'?{amount:selection.amount,currency:selection.currency}:null;
 }
 export function currencyForContext(context){
- const value=context?.project?.answers?.starting_budget?.value??context?.answers?.find?.(row=>row.question==='starting_budget'||/budget|budżet/i.test(row.question||''))?.answer??context?.model?.budget??context?.budget;
- return selectedBudget(value)?.currency??context?.project?.currency??context?.currency??null;
+ const {present,selection}=readCustomerBudget(context);
+ if(present)return selection?.currency??null;
+ const typed=context?.__dlBudgetSelection;
+ if(typed?.source==='answers.starting_budget'&&SUPPORTED_CURRENCIES.includes(typed.currency))return typed.currency;
+ // Legacy compact contexts can contain an explicit budget field or currency,
+ // but their business-model proposal is not evidence of customer funds.
+ return selectedBudget(context?.budget)?.currency??context?.project?.currency??context?.currency??selectedBudget(context?.model?.budget)?.currency??null;
 }
 export function requireCurrencyForContext(context){
  const currency=currencyForContext(context);
@@ -17,8 +22,7 @@ export function requireCurrencyForContext(context){
  return currency;
 }
 export function assertCurrencyMatchesBudget(plan,snapshot){
- const raw=snapshot?.answers?.starting_budget?.value??snapshot?.idea?.answers?.starting_budget?.value;
- const budget=selectedBudget(raw);
+ const {selection:budget}=readCustomerBudget(snapshot);
  if(!budget)return {valid:true,legacy:true};
  const currency=String(plan?.currency||'').toUpperCase();
  // Historical PL projects stored no currency; the old engine always computed PLN.

@@ -9,15 +9,15 @@
  const accepted=status=>!status||/^(confirmed|confirmed_by_user|customer_confirmed|approved)$/i.test(String(status));
  const reserveWord=/(?:\b(?:cash\s+reserve|protected\s+reserve|emergency\s+fund|cash\s+buffer|set\s+aside|keep\s+(?:back|untouched|aside|[^.!?;]{1,45}\b(?:untouched|aside))|ring[ -]?fenc(?:e|ed)|reserve\s+funds?|reserve\s+of|reserve)\b|\brezerw\w*\b|\bodloz\w*\b|\bnietykaln\w*\b|\bbezpieczn\w*\s+bufor)/i;
  // Consume redundant currency suffixes (e.g. $350 USD) as part of the same amount.
- const moneyRe=/(?:\b(USD|GBP|PLN|EUR)\s*|([$£€])\s*)(\d{1,9}(?:[ ,.\u00a0]\d{3})*(?:[.,]\d{1,2})?)\b(?:\s*(USD|GBP|PLN|EUR)\b(?!\s*\d))?|\b(\d{1,9}(?:[ ,.\u00a0]\d{3})*(?:[.,]\d{1,2})?)\s*(USD|GBP|PLN|EUR)\b/gi;
+ const moneyRe=/(?:\b(USD|GBP|PLN|EUR)\s*|([$£€])\s*)(\d{1,9}(?:[ ,.\u00a0]\d{3})*(?:[.,]\d{1,2})?)\b(?:\s*(USD|GBP|PLN|EUR|zł)(?![\p{L}\d_])(?!\s*\d))?|\b(\d{1,9}(?:[ ,.\u00a0]\d{3})*(?:[.,]\d{1,2})?)\s*(USD|GBP|PLN|EUR|zł)(?![\p{L}\d_])/giu;
  function parseMoney(text,currency,bare=false,positions=false){
   const out=[];for(const m of clean(text).matchAll(moneyRe)){
-   const sign=m[1]||m[2]||m[6];const c={ '$':'USD','£':'GBP','€':'EUR'}[sign]||String(sign).toUpperCase();
+   const sign=m[1]||m[2]||m[6];const c={ '$':'USD','£':'GBP','€':'EUR','ZŁ':'PLN'}[String(sign).toUpperCase()]||String(sign).toUpperCase();
    let raw=String(m[3]||m[5]).replace(/[\s\u00a0]/g,'');
    const last=raw.lastIndexOf('.'),comma=raw.lastIndexOf(',');
    if(last>=0&&comma>=0)raw=comma>last?raw.replace(/\./g,'').replace(',','.'):raw.replace(/,/g,'');
    else if(/[.,]/.test(raw)){const sep=last>=0?'.':',';const bits=raw.split(sep);raw=bits.length===2&&bits[1].length<=2?raw.replace(',','.'):raw.replace(/[.,]/g,'');}
-   const amount=Number(raw);if(Number.isFinite(amount)&&amount>=0)out.push({amount,currency:c,...(m[4]&&m[4].toUpperCase()!==c?{currencyConflict:true}:{}),...(positions?{start:m.index,end:m.index+m[0].length}:{})});
+   const amount=Number(raw);if(Number.isFinite(amount)&&amount>=0)out.push({amount,currency:c,...(m[4]&&(m[4].toUpperCase()==='ZŁ'?'PLN':m[4].toUpperCase())!==c?{currencyConflict:true}:{}),...(positions?{start:m.index,end:m.index+m[0].length}:{})});
   }
   if(!out.length&&bare&&/^\d{1,9}(?:[.,]\d{1,2})?$/.test(clean(text))){
    out.push({amount:Number(clean(text).replace(',','.')),currency,...(positions?{start:0,end:clean(text).length}:{})});
@@ -29,7 +29,11 @@
    {answers:context?.answers,questions:context?.questionTexts},
    {answers:context?.idea?.answers,questions:context?.idea?.questionTexts}];
   const result=[];
-  for(const src of sources){
+  // Full project answers outrank compact copies; no second interpretation
+  // of the same reserve in differently shortened/transformed context.
+  const full=sources[0].answers;
+  const active=full&&typeof full==='object'&&Object.keys(full).length?[sources[0]]:sources[1].answers&&Object.keys(sources[1].answers).length?[sources[1]]:[sources[2]];
+  for(const src of active){
    if(Array.isArray(src.answers))for(const r of src.answers){if(!accepted(r?.informationStatus||r?.status))continue;
     result.push({key:clean(r.id||r.question),question:clean(r.question||src.questions?.[r.id]||r.id),value:clean(r.value??r.answer)});}
    else if(src.answers&&typeof src.answers==='object')for(const [key,r] of Object.entries(src.answers)){
@@ -134,7 +138,7 @@
   const n=x=>typeof x==='number'&&Number.isFinite(x)&&x>=0?x:null;
   const round=x=>Math.round(x*100)/100;
   const guard=finance.financialGuard||{},base=finance.base||{};
-  const budget=n(guard.budget)??n(finance.budgetAmount);
+  const budget=['minimum','optimal','estimate','required','unknown'].includes(guard.budgetMode??finance.budgetMode)?null:n(guard.budget)??n(finance.budgetAmount);
   const reserveValues=[guard.protectedReserve,finance.protectedReserve?.amount,finance.cashReserve,base.cashReserve,base.cashReserveFloor].map(n).filter(x=>x!==null);
   const reserve=n(base.confirmedProtectedReserve?.amount)??n(finance.protectedReserve?.amount)??n(guard.protectedReserve)??(reserveValues.length?Math.max(...reserveValues):null);
   const startup=base.startup??finance.startup;

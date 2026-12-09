@@ -1,5 +1,5 @@
 import {normalizeProjectLanguage} from './project_language.mjs';
-import {isValidStartupBudget,parseBudgetEstimate,parseBudgetSelection} from './budget_policy.mjs';
+import {parseBudgetEstimate,readCustomerBudget} from './budget_policy.mjs';
 // DROP LAB — kontrakt i kontrola pytań IDEA DISCOVERY.
 // Domyślny limit partii 20; wywiad może zakończyć się wcześniej po niezależnej akceptacji.
 export const INITIAL_IDS = ['idea_business_type','idea_industry','idea_maturity','idea_description'];
@@ -21,27 +21,6 @@ const briefFields={
   starting_budget:'budżet na start',existing_resources:'posiadane zasoby',team_plan:'realizacja',start_timing:'termin startu',
   physical_location:'lokalizacja',online_channel:'kanał online',biggest_uncertainty:'największa niewiadoma'
 };
-// Rozpoznajemy tylko jednoznaczne, zadeklarowane konflikty. Nie szacujemy kosztów branży.
-function budgetCeiling(value){
-  const t=ascii(value).replace(/[\u00a0\u202f]/g,' ').replace(/\s+/g,' ');
-  if(/0\s*[–-]\s*1\s*000|0\s*[–-]\s*1000/.test(t))return 1000;
-  if(/1\s*000\s*[–-]\s*5\s*000|1000\s*[–-]\s*5000/.test(t))return 5000;
-  if(/5\s*000\s*[–-]\s*20\s*000|5000\s*[–-]\s*20000/.test(t))return 20000;
-  return null; // "ponad 20 000" nie ma górnej granicy.
-}
-function explicitStartingRequirement(text){
-  const source=ascii(text);
-  const expression=/(?:potrzebuj\w*|wymaga\w*|koszt\w*|minimum|minimaln\w*|inwestycj\w*)[^.!?\n]{0,90}?(\d[\d\s.,]{0,12})\s*(tys\.?\s*)?(?:zl|pln)\b/g;
-  let m;
-  while((m=expression.exec(source))!==null){
-    const nearby=source.slice(Math.max(0,m.index-12),Math.min(source.length,m.index+m[0].length+35));
-    if(!/(?:start|uruchom|rozpocz|otwarc|wejsc|inwestycj)/.test(nearby))continue;
-    const digits=m[1].replace(/[\s.,]/g,'');
-    const amount=Number(digits)*(m[2]?1000:1);
-    if(Number.isFinite(amount)&&amount>0&&amount<1e10)return amount;
-  }
-  return null;
-}
 function questionIntent(prompt){
   const p=ascii(prompt);
   if(/\b(ile|jaki|jaka|jakim|kwot|wielk)\w*/.test(p)&&/(budzet|kapital|srodk|pieniedz|pieniadz)/.test(p)&&/(start|rozpocz|uruchom|poczatek|przeznacz)/.test(p))return 'startup_budget_amount';
@@ -56,7 +35,7 @@ export function buildIdeaBrief(context){
     const value=answers[id];
     if(value===undefined)continue;
     if(!value||unknownValue(value)||answerStates[id]==='to_be_determined'||id==='starting_budget'&&parseBudgetEstimate(value))unknown.push(id);
-    else if(answerStates[id]==='needs_review')needsReview.push(id);
+    else if(answerStates[id]==='needs_review'||answerStates[id]==='preliminary')needsReview.push(id);
     else known[title]={answerId:id,value:value.slice(0,id==='idea_description'?300:180)}; // pełna odpowiedź pozostaje w customer_answers
   }
   const possibleConflicts=[];
@@ -66,17 +45,8 @@ export function buildIdeaBrief(context){
     possibleConflicts.push({topic:'model działalności',answerIds:['idea_business_type','idea_description'],reason:'wybrano działalność internetową, ale opis wskazuje wyłącznie działanie stacjonarne'});
   if(answerStates.idea_description==='confirmed'&&answerStates.idea_business_type==='confirmed'&&type==='stacjonarna / fizyczna'&&/(?:tylko|wylacznie|jedynie)\s+(?:online|w internecie|przez internet|zdalnie)/.test(description))
     possibleConflicts.push({topic:'model działalności',answerIds:['idea_business_type','idea_description'],reason:'wybrano działalność stacjonarną, ale opis wskazuje wyłącznie działanie online'});
-  const ceiling=budgetCeiling(answers.starting_budget||'');
-  if(ceiling!==null && answerStates.starting_budget!=='to_be_determined'){
-    for(const id of ['idea_description','existing_resources','biggest_uncertainty']){
-      if(answerStates[id]!== 'confirmed')continue;
-      const min=explicitStartingRequirement(answers[id]||'');
-      if(min!==null&&min>ceiling){
-        possibleConflicts.push({topic:'budżet na start',answerIds:['starting_budget',id],reason:`zadeklarowany koszt uruchomienia (${min} zł) przekracza maksymalny dostępny budżet (${ceiling} zł)`});
-        break;
-      }
-    }
-  }
+  // Legacy PLN-range comparisons parsed amounts out of unrelated prose.
+  // Funding gaps are computed from the canonical budget and S07 cost ledger.
   const alreadyAnsweredTopics=[...new Set(questions.filter(q=>q.status==='answered'&&answers[q.id]&&!unknownValue(answers[q.id])&&answerStates[q.id]!=='to_be_determined').map(q=>questionIntent(q.prompt)).filter(Boolean))];
   return {known,unknown,needsReview,possibleConflicts,alreadyAnsweredTopics};
 }
@@ -94,19 +64,19 @@ export function getContext(project){
     const val=typeof obj==='string'?obj:obj?.value;
     if(typeof val==='string'){answers[id]=val.trim().slice(0,4000);
       const currentQuestion=questions.find(q=>q.id===id);
-      answerStates[id]=currentQuestion?.status==='needs_review'?'needs_review':obj?.informationStatus==='to_be_determined'?'to_be_determined':'confirmed';
+      answerStates[id]=currentQuestion?.status==='needs_review'?'needs_review':obj?.informationStatus||obj?.status||'confirmed';
     }
   }
   if(!INITIAL_IDS.every(id=>answers[id]?.length))throw Error('Najpierw odpowiedz na pytania początkowe.');
-  if(project.budgetRequired===true && (!isValidStartupBudget(answers.starting_budget)||answerStates.starting_budget==='to_be_determined'))throw Error('B004: Podaj kwotę i walutę lub wybierz szacowanie potrzebnego kapitału. / Enter an amount and currency or request an estimate of required startup capital.');
+  if(project.budgetRequired===true && !readCustomerBudget({answers,answerStates}).selection)throw Error('B004: Podaj kwotę i walutę lub wybierz szacowanie potrzebnego kapitału. / Enter an amount and currency or request an estimate of required startup capital.');
   const asked=questions.filter(q=>q.status!=='archived').length;
   const requested=Number(project.aiTargetCount);
   const target=Number.isFinite(requested)?Math.min(MAX_QUESTIONS,Math.max(INITIAL_IDS.length+1,Math.floor(requested))):DEFAULT_QUESTION_LIMIT;
   const remaining=Math.max(0,target-asked);
   // IDEA's independent judge must see the explicit budget currency as a typed fact.
   // The starting budget and a protected reserve are different amounts, NOT different currencies.
-  const selectedBudget=parseBudgetSelection(answers.starting_budget);
-  const context={questions,answers,answerStates,asked,target,remaining,language:normalizeProjectLanguage(project.language),currency:selectedBudget?.currency||null,confirmedStartupBudget:selectedBudget?.mode==='known'?{amount:selectedBudget.amount,currency:selectedBudget.currency,source:'answers.starting_budget'}:null,businessCountry:String(project.businessCountry||'').slice(0,100)||null,budgetEstimateRequested:!!parseBudgetEstimate(answers.starting_budget),budgetEstimateMode:parseBudgetEstimate(answers.starting_budget)?.mode||null};
+  const selectedBudget=readCustomerBudget({answers,answerStates}).selection;
+  const context={questions,answers,answerStates,asked,target,remaining,language:normalizeProjectLanguage(project.language),currency:selectedBudget?.currency||null,confirmedStartupBudget:selectedBudget?.mode==='known'?{amount:selectedBudget.amount,currency:selectedBudget.currency,source:'answers.starting_budget'}:null,businessCountry:String(project.businessCountry||'').slice(0,100)||null,budgetEstimateRequested:!!selectedBudget&&selectedBudget.mode!=='known',budgetEstimateMode:selectedBudget?.mode==='known'?null:selectedBudget?.mode||null};
   context.internalBrief=buildIdeaBrief(context);
   return context;
 }
@@ -124,7 +94,7 @@ export function validateResult(result,context){
   const raw=result.questions;
   if(raw.length>3||raw.length>context.remaining)throw Object.assign(Error('AI przekroczyło limit jednorazowej porcji pytań.'),{code:'IDEA_BATCH_LIMIT'});
   const earlyDone=result.done===true&&raw.length===0;
-  if(earlyDone&&(!INITIAL_IDS.every(id=>context.answers[id]?.length)||!isValidStartupBudget(context.answers.starting_budget)||context.answerStates?.starting_budget==='to_be_determined'||context.questions.some(q=>q.status!=='archived'&&(q.status!=='answered'||!context.answers[q.id]?.length))))throw Object.assign(Error('Complete required answers and budget before ending discovery.'),{code:'IDEA_REQUIRED_ANSWERS_MISSING'});
+  if(earlyDone&&(!INITIAL_IDS.every(id=>context.answers[id]?.length)||!readCustomerBudget(context).selection||context.questions.some(q=>q.status!=='archived'&&(q.status!=='answered'||!context.answers[q.id]?.length))))throw Object.assign(Error('Complete required answers and budget before ending discovery.'),{code:'IDEA_REQUIRED_ANSWERS_MISSING'});
   if(context.remaining>0&&!raw.length&&!earlyDone)throw Object.assign(Error('Return useful questions or explicitly mark discovery complete.'),{code:'IDEA_EMPTY_BATCH'});
   if(result.done===true&&raw.length)throw Object.assign(Error('Return done=true only with an empty questions array.'),{code:'IDEA_INCONSISTENT_DONE'});
   const previous=context.questions.filter(q=>q.status!=='archived').map(q=>q.prompt);

@@ -60,7 +60,7 @@ export function buildFactLedger(context){
  if(context?.market?.region&&!UNKNOWN.test(str(context.market.region))&&str(context.market.region)!=='nieustalony')record('location',context.market.region,'market.region');
  const business=context?.model||context?.businessModel||{};
  if(business?.team && !/unknown|nieustalony/i.test(str(business.team)))record('team',business.team,'approved_business_model.team');
- if(business?.budget)record('budget',business.budget,'approved_business_model.budget');
+ if(business?.budget)record('budget',business.budget,'approved_business_model.budget','accepted_plan');
  if(business?.assets)record('resources',business.assets,'approved_business_model.assets');
  if(context?.product?.name)record('product_name',context.product.name,'approved_product.name');
  if(context?.offer?.name)record('product_name',context.offer.name,'approved_offer.name');

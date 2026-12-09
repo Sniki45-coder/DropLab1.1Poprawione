@@ -127,7 +127,7 @@ export function auditFinanceArithmetic(project){
   if(n(scenario.operating)!==null&&!near(scenario.operating,operating))issues.push(issue('finance_annual_operating','blocking',`scenarios.${name}.operating`,'Roczny wynik operacyjny nie zgadza się z sumą 12 miesięcy.'));
  }
  const heldReserve=Math.max(0,Number(plan.base?.cashReserve)||0);
- if(match.valid&&match.budget)for(const scenarioName of ['pessimistic','realistic','optimistic']){
+ if(match.valid&&match.budget?.mode==='known')for(const scenarioName of ['pessimistic','realistic','optimistic']){
   const scenario=plan.scenarios[scenarioName];if(!scenario)continue;
   const min=scenario.minimumCapital;
   if(n(min)===null){issues.push(issue('B021_capital_not_calculated','warning',`financialPlanning.plan.scenarios.${scenarioName}.minimumCapital`,`Minimum funding for ${scenarioName} is unavailable; budget and reserve cannot be verified.`));continue;}

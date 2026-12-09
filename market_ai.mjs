@@ -1,6 +1,6 @@
 import {competitorIdentityMatches} from './research_relevance.mjs';
 import {localizedSystem} from './project_language.mjs';
-import {parseBudgetSelection} from './budget_policy.mjs';
+import {readCustomerBudget} from './budget_policy.mjs';
 /**
  * DROP LAB — Market Intelligence AI bridge, v6.4.
  * No npm packages; Google Search grounding or Tavily Search is opt-in.
@@ -24,8 +24,7 @@ export function marketContext(project, scope, region){
     throw Error('Aby zbadać lokalną konkurencję, podaj miejscowość lub konkretny region działalności w etapie MARKET INTELLIGENCE.');
   // The client-selected startup budget is the authoritative currency source.
   // Stage 02 must not lose the typed currency that passed IDEA DISCOVERY.
-  const rawBudget=project.answers.starting_budget;
-  const budget=parseBudgetSelection(rawBudget&&typeof rawBudget==='object'?(rawBudget.value??rawBudget.answer):rawBudget);
+  const budget=readCustomerBudget(project).selection;
   const currency=budget?.currency||null;
   return {scope:resolvedScope,region:place||'nieustalony',businessCountry:clip(project.businessCountry,100)||null,answers,currency,
     confirmedStartupBudget:budget?.mode==='known'?{amount:budget.amount,currency:budget.currency,source:'answers.starting_budget'}:null};

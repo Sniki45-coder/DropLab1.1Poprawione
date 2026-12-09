@@ -2,7 +2,7 @@
 import './capacity_engine.js';
 import './financial_contract.js';
 import {computeFinanceScenario} from './finance_calculator.mjs';
-import {budgetForSnapshot} from './currency_policy.mjs';
+import {readCustomerBudget} from './budget_policy.mjs';
 import {financeContext,normalizeFinanceOutput} from './finance_ai.mjs';
 import {rawFinanceInputsFromReport} from './finance_service_estimates.mjs';
 import {snapshotWithProjectMemory} from './project_memory.mjs';
@@ -13,7 +13,7 @@ const questionTexts=s=>Object.fromEntries((s.questions||[]).map(q=>[q.id,q.promp
 export function confirmedFinanceInputs(s){const p=s.financialPlanning?.plan||{},b=p.base||{},cap=globalThis.DLCapacity.resolveConfirmedCapacity([b.confirmedCapacity,s.operationalCapacity,s.businessModel?.capacity],s.answers,questionTexts(s));const one=globalThis.DLCapacity.singleServiceFromAnswers(s.answers,p.currency);const availability=globalThis.DLCapacity.capacityFromAnswers(s.answers,questionTexts(s));if(cap&&availability?.adminMinutesPerWeek!=null)cap.adminMinutesPerWeek=Math.min(cap.adminMinutesPerWeek??Infinity,availability.adminMinutesPerWeek);return {cap,one};}
 export function recalculateFinalFinance(s,report=s.financialPlanning?.plan){
  if(!report?.base||!report.scenarioFactors||!scenarios.every(k=>report.scenarioFactors[k]))throw Error('FINAL_FINANCE_ASSUMPTIONS_MISSING');
- const prior=s.financialPlanning.plan, budget=budgetForSnapshot(s),currency=prior.currency;
+ const prior=s.financialPlanning.plan,{present:budgetPresent,selection:budget}=readCustomerBudget(s),currency=prior.currency;
  if(report.currency!==currency||budget&&budget.currency!==currency)throw Error('FINAL_FINANCE_CURRENCY');
  const {cap,one}=confirmedFinanceInputs(s);
  const context={project:{currency,answers:s.answers,questionTexts:questionTexts(s)},financialPlanning:s.financialPlanning};
@@ -31,8 +31,8 @@ export function recalculateFinalFinance(s,report=s.financialPlanning?.plan){
  if(prior.base.monthsBeforeFirstSale!==undefined)base.monthsBeforeFirstSale=prior.base.monthsBeforeFirstSale;
  if(Number.isInteger(base.firstSaleWeek)&&base.firstSaleWeek>0)base.monthsBeforeFirstSale=Math.max(Number(base.monthsBeforeFirstSale)||0,Math.floor((base.firstSaleWeek-1)/4));
  const computed=Object.fromEntries(scenarios.map(k=>[k,computeFinanceScenario(base,k,report.scenarioFactors[k])]));
- const amount=budget?.amount??prior.financialGuard?.budget??null,reserve=Math.max(0,Number(base.cashReserve)||0,Number(base.cashReserveFloor)||0);
- const financialGuard={budget:amount,budgetMode:prior.financialGuard?.budgetMode||'known',currency,protectedReserve:reserve,availableAfterReserve:Number.isFinite(amount)?Math.max(0,amount-reserve):null,scenarios:{}};
+ const amount=budgetPresent?(budget?.mode==='known'?budget.amount:null):(prior.financialGuard?.budget??null),reserve=Math.max(0,Number(base.cashReserve)||0,Number(base.cashReserveFloor)||0);
+ const financialGuard={budget:amount,budgetMode:budget?.mode??(budgetPresent?'unknown':prior.financialGuard?.budgetMode||'known'),currency,protectedReserve:reserve,availableAfterReserve:Number.isFinite(amount)?Math.max(0,amount-reserve):null,scenarios:{}};
  for(const [k,v] of Object.entries(computed)){const requirement=Math.round((v.minimumCapital+reserve)*100)/100;financialGuard.scenarios[k]={requiredCapital:requirement,feasibleWithReserve:Number.isFinite(amount)?requirement<=amount:null,fundingGap:Number.isFinite(amount)?Math.max(0,Math.round((requirement-amount)*100)/100):null,...globalThis.DLFinancialContract.fundingGaps({budget:amount,capital:v.minimumCapital,preSaleCapital:v.preSaleCapital,startup:v.start,protectedReserve:reserve})};}
  const next=globalThis.DLFinancialContract.normalizeFundingBaseline({...prior,...report,base,scenarios:computed,financialGuard});
  // A recalculation is not another completed stage generation.
