@@ -246,6 +246,9 @@ export async function runFinalJudgeV2({initial,render,read=readRenderedPDF,ask,r
   const changed=hash(proposed.snapshot)!==hash(current.snapshot);if(changed&&seen.has(hash(proposed.snapshot)))throw fail('FINAL_V2_CRITICAL_CYCLE',issues);
   if(changed){seen.add(hash(proposed.snapshot));current=proposed;}
   const currentHash=hash(current.snapshot);
+  // All located findings exhausted on the identical content: another judge
+  // call cannot make the already rejected corrections become safe.
+  if(!changed&&actionable.length===issues.length&&actionable.length&&actionable.every(i=>(repeats.get(repairAnchor(i))||0)>=maxCriticalAttempts||(repeats.get('stage:'+i.stage+':'+stableResultHash(stageData(current.snapshot,i.stage)))||0)>=Math.max(2,maxCriticalAttempts*2))){checkpoint();throw fail('FINAL_V2_CRITICAL_NO_PROGRESS',issues);}
   if(!changed&&focusedReviewed.has(currentHash)){
    const anotherStrategy=actionable.some(i=>(repeats.get(repairAnchor(i))||0)<maxCriticalAttempts&&(repeats.get('stage:'+i.stage+':'+stableResultHash(stageData(current.snapshot,i.stage)))||0)<Math.max(2,maxCriticalAttempts*2));
    if(anotherStrategy)continue; // no additional judge call on the same content

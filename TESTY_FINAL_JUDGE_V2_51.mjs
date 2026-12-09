@@ -233,8 +233,8 @@ for(const lang of ['en','pl']){
  const findings=[{stage:2,reason:'Correct competitor price placeholders using saved excerpts.',evidence:'Haunton House: Charges a cena niepotwierdzona w zebranych źródłach hourly rate with a 3-hour minimum for minor repairs, resulting in a cena niepotwierdzona w zebranych źródłach starting point... Rock Top Bindery: Leather restorations start at cena niepotwierdzona w zebranych źródłach... Stanley Book Repair: Offers leather rebinding between cena niepotwierdzona w zebranych źródłach',reference:source1+'... '+source2+'... Stanley Book Repair: Offers leather rebinding between $125 and $175'},
  {stage:6,reason:'Purchase omits the pre-sale funding gap.',evidence:'Day 7 Preparation — '+marketingText,reference:'Spendable budget before startup (excluding reserve) = 750 USD; One-time startup expenses = 850 USD; total funding gap = 220 USD'},
  {stage:8,reason:'Purchase incorrectly uses gross budget.',evidence:'WEEK 3 Material Procurement & Portfolio ... '+badSpend,reference:'Spendable budget before startup (excluding reserve) = 750 USD; One-time startup expenses = 850 USD'}];
- const correctedMarket=['Haunton House: Saved pricing excerpt lists $65 per hour and minor repairs around $200.','Rock Top Bindery: Saved excerpt lists leather restoration starting around $175.','Stanley Book Repair: Saved price excerpt lists new leather binding/recovering at $180 - $300; verify comparable repair pricing.'];
- const correctedSpend='Defer the stock purchase until the required funding is confirmed or a lower-cost plan is approved and recalculated. Do not spend the protected reserve.';
+ const correctedMarket=['Haunton House: Saved pricing excerpt lists 65 USD per hour and minor repairs around USD 200.','Rock Top Bindery: Saved excerpt lists leather restoration starting around 175 USD.','Stanley Book Repair: Saved price excerpt lists new leather binding/recovering at $180 - $300; verify comparable repair pricing.'];
+ const correctedSpend='Defer the stock purchase until the 100 USD startup shortfall and 220 USD total funding gap are resolved, or a lower-cost plan is approved and recalculated. Keep the 350 USD protected reserve intact.';
  const read=async src=>{const out=testRendered({deepStages:src.deepStages});out.pages.find(x=>x.page===3).text=src.market.analysis.report.research.competition.join(' ');out.pages.find(x=>x.page===7).text='7 Preparation — '+src.marketing.plan.calendar[0].title;out.pages.find(x=>x.page===9).text='WEEK 3 Material Procurement & Portfolio Acquire initial stock and create marketing assets. '+src.launch.plan.weeks[0].tasks.join(' ');return out;};
  for(const actual of [false,true]){
  const repairStages=[],producers=[],progress=[];
@@ -251,4 +251,26 @@ for(const lang of ['en','pl']){
  assert.equal(literalContains('Funding gap = 2200 USD','Funding gap = 220 USD'),false);
  assert.equal(evidenceFieldMatch(badSpend,badSpend.replace('1,100','1,101')),false);
  console.log('PASS v65.3 reject changed amounts, unmatched source prices, and wrong literal fields');
+ // v65.4: producer replies with the real monetary figures, rather than a
+ // number-free substitute. Preserve exact currency/value, not glyphs or separators.
+ const realisticMarket=['Haunton House: The saved benchmark is 65 USD per hour with a 3-hour minimum; minor repairs are around USD 200.','Rock Top Bindery: The saved excerpt lists leather restoration starting around 175 USD.'];
+ const marketIssues=[{stage:2,reason:'Replace unconfirmed price placeholders.',evidence:badMarket[0],reference:source1,locatedPaths:['report.research.competition.0']},{stage:2,reason:'Replace unconfirmed price placeholder.',evidence:badMarket[1],reference:source2,locatedPaths:['report.research.competition.1']}];
+ const produceMarket=async prompt=>{const p=JSON.parse(prompt);assert.equal(p.sections.length,2);assert.ok(p.sections[0].allowedMoney.includes(65));assert.ok(!p.sections[0].allowedMoney.includes(175));return {changes:p.sections.map(x=>({id:x.id,text:realisticMarket[Number(x.section.split('.').at(-1))]}))};};
+ const repairedMarket=await repairV2Stage(prep.snapshot,2,marketIssues,produceMarket,{strategy:'contextual'});
+ assert.deepEqual(repairedMarket.marketIntelligence.analysis.report.research.competition.slice(0,2),realisticMarket);assert.deepEqual(repairedMarket.marketIntelligence.analysis.sources,prep.snapshot.marketIntelligence.analysis.sources);
+ const spending='Defer the purchase until the 100 USD startup shortfall and 220 USD total funding gap are resolved, or a lower-cost plan is recalculated. Of the total USD 1,100, only $750 is spendable before startup; keep the $350 reserve intact.';
+ const spendIssue={stage:8,reason:'Do not use the gross budget for purchases.',evidence:badSpend,reference:findings[2].reference,locatedPaths:['weeks.0.tasks.0']};
+ const repairedSpend=await repairV2Stage(prep.snapshot,8,[spendIssue],async prompt=>{const p=JSON.parse(prompt);assert.deepEqual(p.sections.map(x=>x.section),['weeks.0.tasks.0']);assert.equal(p.facts.finance.startupExpensesShortfall,100);for(const n of [100,220,750,850,1100,350])assert.ok(p.facts.finance.allowedMoney.includes(n));return {changes:[{id:1,text:spending}]};},{strategy:'contextual'});
+ assert.equal(repairedSpend.businessLaunch.plan.weeks[0].tasks[0],spending);assert.deepEqual(repairedSpend.financialPlanning,prep.snapshot.financialPlanning);assert.deepEqual(repairedSpend.answers,prep.snapshot.answers);
+ for(const unsafe of ['Purchase stock for $999999.','Purchase stock for £750.','Purchase stock for $750. See https://example.com/new.']){
+  const blocked=await repairV2Stage(prep.snapshot,8,[spendIssue],async()=>({changes:[{id:1,text:unsafe}]}));assert.equal(blocked.businessLaunch.plan.weeks[0].tasks[0],badSpend);
+ }
+ const rejectedPrice=await repairV2Stage(prep.snapshot,2,[marketIssues[0]],async()=>({changes:[{id:1,text:'Haunton House: Saved benchmark is $175 per hour.'}]}));assert.equal(rejectedPrice.marketIntelligence.analysis.report.research.competition[0],badMarket[0]);
+ console.log('PASS v65.4 real monetary corrections: 65/175/200 source prices, 100/220/750/1100/350 finance amounts, changed formatting, wrong source/currency/price/URL rejected, contextual repair confined to located fields');
+ let exhaustedReviews=0,exhaustedRepairs=0;
+ await assert.rejects(runFinalJudgeV2({initial:prep,render:async src=>src,read,ask:async({phase})=>{exhaustedReviews++;return phase==='initial'?initialReview([findings[2]]):{critical:[findings[2]],dismissed:[],resolved:[]};},repair:async snapshot=>{exhaustedRepairs++;return snapshot;},maxCriticalAttempts:1}),e=>e.code==='FINAL_V2_CRITICAL_NO_PROGRESS');
+ assert.equal(exhaustedReviews,1);assert.equal(exhaustedRepairs,1);
+ console.log('PASS v65.4 exhausted located finding stops without another paid judge call');
+
+
 }

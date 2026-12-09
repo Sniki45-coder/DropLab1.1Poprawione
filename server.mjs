@@ -50,7 +50,7 @@ const host=process.env.HOST||(publicMode?'0.0.0.0':'127.0.0.1');
 const accessCode=process.env.DROP_LAB_ACCESS_CODE||'';
 const directPdfEnabled=process.env.DROP_LAB_DIRECT_PDF!=='0';
 const finalJudgeV2Enabled=process.env.DROP_LAB_FINAL_JUDGE_V2==='1';
-const finalJobBody=finalJudgeV2Enabled?'immutable-v65-3-final-judge-v2':'immutable-v50-deterministic-only';
+const finalJobBody=finalJudgeV2Enabled?'immutable-v65-4-final-judge-v2':'immutable-v50-deterministic-only';
 const finalV2Progress=new Map();
 const finalV2Checkpoints=new FinalAuditCheckpointCache();
 const hourlyRateLimit=Math.max(5,Math.min(100,Number(process.env.DROP_LAB_REQUESTS_PER_HOUR||24)));
