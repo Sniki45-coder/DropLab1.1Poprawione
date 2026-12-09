@@ -1,3 +1,4 @@
+import {legalSettings,legalLang,termsText,renderTerms} from './legal.mjs';
 import {FinalAuditCheckpointCache,diagnosticFinding} from './final_v2_recovery.mjs';
 import {runFinalJudgeV2,repairV2Stage,validV2Response,finalV2InputBudget,finalV2FailureCodeFromFingerprint} from './final_judge_v2.mjs';
 import {runFinalJudgeV3} from './final_judge_v3.mjs';
@@ -267,6 +268,11 @@ async function handleRequest(req,res){
     if(platform.enabled&&url.pathname.startsWith('/api/platform/')){
       if(!['GET','HEAD'].includes(req.method)&&req.headers.origin&&!sameOrigin(req))return json(res,403,{error:'Nieprawidłowe pochodzenie.'});
       return await platform.handle(req,res,url,publicMode);
+    }
+    if(req.method==='GET'&&url.pathname==='/terms'){
+      const lang=legalLang(url.searchParams.get('lang')),settings=legalSettings(process.env),plain=url.searchParams.get('format')==='txt';
+      res.writeHead(200,{'Content-Type':plain?'text/plain; charset=utf-8':'text/html; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff',...(plain?{'Content-Disposition':`attachment; filename=DROP_LAB_TERMS_${lang}.txt`}:{})});
+      return res.end(plain?termsText(lang,settings):renderTerms(lang,settings));
     }
     if(protectRequest(req,res))return;
     if(req.method==='GET'&&url.pathname.startsWith('/api/report/download/')){

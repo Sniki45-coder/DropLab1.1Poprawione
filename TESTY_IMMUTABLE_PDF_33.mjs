@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import http from 'node:http';
+import {TERMS_VERSION,CONSENT_VERSION} from './legal.mjs';
 import {loadFinalPDF,commitFinalPDF,pdfHash,verifyPDF} from './immutable_pdf.mjs';
 const USER='11111111-2222-4333-8444-555555555555',PROJECT='66666666-7777-4888-8999-aaaaaaaaaaaa',OTHER='99999999-2222-4333-8444-555555555555';
 const pdf=Buffer.from('%PDF-1.7\nfixture binary\0\xff\n%%EOF','latin1');
@@ -27,11 +28,11 @@ const mock=http.createServer(async(req,res)=>{
  if(req.url.startsWith('/rest/v1/dl_projects'))return send(200,req.url.includes(OTHER)?[]:[{id:PROJECT,user_id:USER,revision:8,status:'finalized',snapshot:{language:'en'}}]);
  if(req.url.includes('/rpc/dl_get_final_pdf')){loads++;assert.equal(b.p_user,USER);if(mode==='broken')return send(200,{...row,sha256:'invalid'});return send(200,row);}
  if(req.url.includes('/rpc/dl_ai_job_begin')){begin++;return send(500,{message:'AI must not run for stored PDF'});}
- if(req.url.includes('/rpc/dl_create_project_once')){creates++;const k=b.p_user+':'+b.p_request;if(!stored.has(k)){charges++;stored.set(k,{id:PROJECT,title:b.p_title,language:b.p_language,revision:1});}return send(200,stored.get(k));}
+ if(req.url.includes('/rpc/dl_create_project_with_consent')){creates++;const k=b.p_user+':'+b.p_request;if(!stored.has(k)){charges++;stored.set(k,{id:PROJECT,title:b.p_title,language:b.p_language,revision:1});}return send(200,{project:stored.get(k),receipt:null});}
  return send(404,{message:'unexpected fake route'});
 });
 await new Promise(r=>mock.listen(0,'127.0.0.1',r));
-Object.assign(process.env,{DROP_LAB_TEST:'1',DROP_LAB_PLATFORM:'1',DROP_LAB_PUBLIC:'1',DROP_LAB_DIRECT_PDF:'1',SUPABASE_URL:`http://127.0.0.1:${mock.address().port}`,SUPABASE_SECRET_KEY:'fixture',SUPABASE_PUBLISHABLE_KEY:'fixture'});
+Object.assign(process.env,{DROP_LAB_LEGAL_LIVE:'0',RESEND_API_KEY:'',DROP_LAB_TEST:'1',DROP_LAB_PLATFORM:'1',DROP_LAB_PUBLIC:'1',DROP_LAB_DIRECT_PDF:'1',SUPABASE_URL:`http://127.0.0.1:${mock.address().port}`,SUPABASE_SECRET_KEY:'fixture',SUPABASE_PUBLISHABLE_KEY:'fixture'});
 const originalFetch=globalThis.fetch;globalThis.fetch=(input,opts)=>{if(!String(input).startsWith('http://127.0.0.1:'))throw Error('Unexpected external network in test');return originalFetch(input,opts);};
 const {server}=await import('./server.mjs');await new Promise(r=>server.listen(0,'127.0.0.1',r));
 const base=`http://127.0.0.1:${server.address().port}`;
@@ -41,7 +42,7 @@ try{
  assert.equal(loads,2);assert.equal(begin,0);
  const outsider=await post('/api/report/pdf?prepare=1',{project:{}},'outsider');assert.equal(outsider.status,403);assert.equal(loads,2);
  mode='broken';const broken=await post('/api/report/pdf?prepare=1',{project:{}});assert.equal(broken.status,503);assert.equal(begin,0);
- const intent={title:'Fixture',language:'en',requestId:'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee'};
+ const intent={title:'Fixture',language:'en',requestId:'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee',consent:{termsVersion:TERMS_VERSION,consentVersion:CONSENT_VERSION,locale:'en',terms:true,early:true,loss:true}};
  const bad=await post('/api/platform/projects',{title:'No ID'});assert.equal(bad.status,400);
  for(let i=0;i<2;i++){const r=await post('/api/platform/projects',intent);assert.equal(r.status,201,await r.clone().text());assert.equal((await r.json()).project.id,PROJECT);}
  assert.equal(creates,2);assert.equal(charges,1);

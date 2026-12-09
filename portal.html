@@ -203,8 +203,16 @@ osoba2@example.com" required></textarea>
      <strong id="createLockNote">Nazwa i język projektu są ostateczne — po utworzeniu nie będzie można ich zmienić.</strong>
      <span id="createCreditNote">Kliknięcie „Potwierdź i rozpocznij” pobierze 1 kredyt. Anulowanie jest bezpłatne.</span>
     </p>
+    <div class="legal-consent-box">
+     <p id="createLegalPreview">Wersja robocza — dostęp testowy, sprzedaż nie jest uruchomiona.</p>
+     <p id="createLegalWarning">DROP LAB wykorzystuje AI. AI może popełniać błędy. Zweryfikuj informacje i prognozy. Raport nie stanowi porady inwestycyjnej, finansowej, prawnej ani podatkowej.</p>
+     <a id="createTermsLink" href="/terms?lang=pl" target="_blank" rel="noopener">Przeczytaj regulamin (nowa karta)</a>
+     <label class="legal-check"><input id="acceptTerms" type="checkbox" required><span id="acceptTermsText">Zapoznałem się z regulaminem i akceptuję jego warunki.</span></label>
+     <label class="legal-check"><input id="acceptEarly" type="checkbox" required><span id="acceptEarlyText">Wyrażam zgodę na wcześniejsze rozpoczęcie świadczenia.</span></label>
+     <label class="legal-check"><input id="acceptLoss" type="checkbox" required><span id="acceptLossText">Przyjmuję do wiadomości warunki utraty prawa odstąpienia. Prawo do reklamacji pozostaje zachowane.</span></label>
+    </div>
     <p id="createProjectError" class="create-error" role="alert" aria-live="assertive"></p>
-    <div class="create-actions"><button id="cancelCreate" class="outline" type="button">Anuluj</button><button id="confirmCreate" class="gold" type="submit">Potwierdź i rozpocznij · 1 kredyt <span aria-hidden="true">↗</span></button></div>
+    <div class="create-actions"><button id="cancelCreate" class="outline" type="button">Anuluj</button><button id="confirmCreate" class="gold" type="submit" disabled>Potwierdź i rozpocznij · 1 kredyt <span aria-hidden="true">↗</span></button></div>
    </form>
   </div>
  </div>
@@ -218,5 +226,5 @@ osoba2@example.com" required></textarea>
    <div class="delete-actions"><button id="cancelDelete" class="outline" type="button">Anuluj</button><button id="confirmDelete" class="danger" type="button">Tak, usuń bezpowrotnie</button></div>
   </div>
  </div>
- </main><footer>© DROP LAB <span>COMPLETE BUSINESS BLUEPRINT — PREMIUM EDITION</span></footer>
-</div><script type="module" src="/portal.mjs?v=5.21"></script></body></html>
+ </main><div class="legal-footer"><p id="siteLegalWarning">DROP LAB wykorzystuje AI. AI może popełniać błędy. Informacje i prognozy wymagają weryfikacji. Raport nie stanowi porady inwestycyjnej, finansowej, prawnej ani podatkowej.</p><a id="footerTermsLink" href="/terms?lang=pl">Regulamin</a></div><footer>© DROP LAB <span>COMPLETE BUSINESS BLUEPRINT — PREMIUM EDITION</span></footer>
+</div><script type="module" src="/portal.mjs?v=5.26.69"></script></body></html>

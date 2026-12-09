@@ -192,6 +192,7 @@ function setLanguage(lang){
  document.title=currentLang==='en'?'DROP LAB — Your Business Roadmap':'DROP LAB — Twoje biznesplany';
  document.querySelectorAll('.language-button').forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.lang===currentLang)));
  localizedStatic();
+ updateLegalCopy();
  mode(authMode);updateHeaderAuth();
  const result=document.querySelector('#contactResult');if(result)result.textContent='';
  if(user&&currentView==='profile'&&!document.querySelector('#dashboard').hidden)void refresh();
@@ -291,7 +292,7 @@ async function setup(){
  // Marketing content is public. Missing auth configuration blocks only the profile view.
  show(currentView==='profile'?'loading':currentView);
  try{
-  const r=await fetch('/api/platform/config');config=await r.json();
+  const r=await fetch('/api/platform/config');config=await r.json();updateLegalCopy();
   if(!config.enabled||!config.configured){setupProblem=config.enabled?t('Serwer nie widzi wymaganych kluczy Supabase.','The server is missing required Supabase keys.'):t('Włącz DROP_LAB_PLATFORM=1 w .env i uruchom serwer ponownie.','Set DROP_LAB_PLATFORM=1 in .env and restart the server.');}
   else{
    try{
@@ -354,7 +355,7 @@ async function refresh(){
  $('#adminPanel').hidden=!w.isAdmin;
  const box=$('#projects');box.replaceChildren();
  if(!p.projects.length){const empty=document.createElement('div');empty.className='empty';empty.innerHTML=t('<div style="font-size:30px">✧</div><strong>Jeszcze nie masz projektu</strong><p>Utwórz pierwszy biznesplan, aby zacząć pracę z DROP LAB.</p>','<div style="font-size:30px">✧</div><strong>No projects yet</strong><p>Create your first business plan to get started with DROP LAB.</p>');box.append(empty);}
- for(const x of p.projects){const btn=document.createElement('button');btn.className='project';btn.type='button';const div=document.createElement('div');const meta=document.createElement('div');meta.className='project-meta';const tag=document.createElement('span');tag.className='tag'+(x.status==='finalized'?' done':'');tag.textContent=x.status==='finalized'?t('Ukończony','Completed'):t('W trakcie','In progress');const date=document.createElement('span');date.className='muted';date.style.fontSize='10px';date.textContent=t('Aktualizacja: ','Updated: ')+fmt(x.updated_at);meta.append(tag,date);const title=document.createElement('h3');title.textContent=x.title;const desc=document.createElement('p');desc.textContent=x.status==='finalized'?t('11 etapów • raport do pobrania','11 stages • report available'):(t('Etap ','Stage ')+String(x.stage).padStart(2,'0')+' / 11');div.append(meta,title,desc);const action=document.createElement('span');action.className='action';action.textContent=x.status==='finalized'?t('Otwórz raport ↗','Open report ↗'):t('Kontynuuj ↗','Continue ↗');btn.append(div,action);btn.addEventListener('click',()=>{window.location.href='/studio?project='+encodeURIComponent(x.id);});
+ for(const x of p.projects){const btn=document.createElement('button');btn.className='project';btn.type='button';const div=document.createElement('div');const meta=document.createElement('div');meta.className='project-meta';const tag=document.createElement('span');tag.className='tag'+(x.status==='finalized'?' done':'');tag.textContent=x.legal_receipt_pending?t('Potwierdzenie e-mail','Email confirmation'):x.status==='finalized'?t('Ukończony','Completed'):t('W trakcie','In progress');const date=document.createElement('span');date.className='muted';date.style.fontSize='10px';date.textContent=t('Aktualizacja: ','Updated: ')+fmt(x.updated_at);meta.append(tag,date);const title=document.createElement('h3');title.textContent=x.title;const desc=document.createElement('p');desc.textContent=x.status==='finalized'?t('11 etapów • raport do pobrania','11 stages • report available'):(t('Etap ','Stage ')+String(x.stage).padStart(2,'0')+' / 11');div.append(meta,title,desc);const action=document.createElement('span');action.className='action';action.textContent=x.status==='finalized'?t('Otwórz raport ↗','Open report ↗'):t('Kontynuuj ↗','Continue ↗');btn.append(div,action);btn.addEventListener('click',async()=>{if(x.legal_receipt_pending){btn.disabled=true;try{await api('projects/'+encodeURIComponent(x.id)+'/legal-receipt',{method:'POST',body:'{}'});}catch(e){alert(e.message);btn.disabled=false;return;}}window.location.href='/studio?project='+encodeURIComponent(x.id);});
  const row=document.createElement('div');row.className='project-row';row.append(btn);
  const remove=document.createElement('button');remove.type='button';remove.className='project-delete';remove.textContent=t('Usuń','Delete');remove.title=t('Usuń projekt „','Delete project “')+x.title+'”';remove.setAttribute('aria-label',t('Usuń projekt: ','Delete project: ')+x.title);
  remove.addEventListener('click',()=>showDeleteDialog(x));row.append(remove);box.append(row);}
@@ -387,12 +388,33 @@ $('#googleLogin').addEventListener('click',async()=>{message('');const {error}=a
 $('#signOut').addEventListener('click',async()=>{await supabase.auth.signOut();user=null;updateHeaderAuth();await navigate('profile');});
 const createDialog=$('#createDialog');
 let createBusy=false,previousCreateFocus=null,pendingCreation=null;
+const legalIds=['acceptTerms','acceptEarly','acceptLoss'];
+function consentReady(){return !!config?.legal?.version&&!!config?.legal?.copy?.[currentLang]&&legalIds.every(id=>$('#'+id).checked);}
+function syncCreateConsent(){ $('#confirmCreate').disabled=createBusy||!consentReady(); }
+function updateLegalCopy(){
+ const c=config?.legal?.copy?.[currentLang];
+ const warning=c?.warning||t('DROP LAB wykorzystuje AI. AI może popełniać błędy. Zweryfikuj informacje, źródła i prognozy przed podjęciem decyzji. Raport nie stanowi porady inwestycyjnej, finansowej, prawnej, podatkowej ani księgowej i nie gwarantuje sukcesu.','DROP LAB uses AI. AI can make mistakes. Verify information, sources and forecasts before making decisions. Reports are not investment, financial, legal, tax or accounting advice and do not guarantee success.');
+ $('#siteLegalWarning').textContent=warning;$('#createLegalWarning').textContent=warning;
+ $('#createLegalPreview').hidden=config?.legal?.preview===false;
+ $('#createLegalPreview').textContent=c?.preview||t('Wersja robocza — dostęp testowy, sprzedaż nie jest uruchomiona.','Draft — test access only; sales are not open.');
+ $('#acceptTermsText').textContent=c?.terms||t('Zapoznałem się z regulaminem i akceptuję jego warunki.','I have read and accept the Terms of Service.');
+ $('#acceptEarlyText').textContent=c?.early||t('Wyrażam zgodę na wcześniejsze rozpoczęcie świadczenia.','I consent to early performance.');
+ $('#acceptLossText').textContent=c?.loss||t('Przyjmuję do wiadomości warunki utraty prawa odstąpienia. Prawo do reklamacji pozostaje zachowane.','I acknowledge the conditions for loss of withdrawal rights. Complaint rights remain.');
+ $('#footerTermsLink').textContent=t('Regulamin','Terms of Service');$('#createTermsLink').textContent=t('Przeczytaj regulamin (nowa karta)','Read terms (new tab)');
+ for(const id of ['footerTermsLink','createTermsLink'])$('#'+id).href='/terms?lang='+currentLang;
+ // Never carry acknowledgements over when the displayed wording or language changes.
+ for(const id of legalIds)$('#'+id).checked=false;
+ syncCreateConsent();
+}
+for(const id of legalIds)$('#'+id).addEventListener('change',syncCreateConsent);
+
 function openCreateDialog(){
  if(createBusy||!createDialog.hidden)return;
  previousCreateFocus=document.activeElement;
  $('#newProjectName').value='';
  $('#projectLang'+(currentLang==='en'?'EN':'PL')).checked=true;
  $('#createProjectError').textContent='';
+ for(const id of legalIds)$('#'+id).checked=false;syncCreateConsent();
  createDialog.hidden=false;
  $('#newProjectName').focus();
 }
@@ -417,7 +439,7 @@ createDialog.addEventListener('click',e=>{if(e.target===createDialog)closeCreate
 createDialog.addEventListener('keydown',e=>{
  if(e.key==='Escape'){e.preventDefault();closeCreateDialog();return;}
  if(e.key!=='Tab')return;
- const focusable=[...createDialog.querySelectorAll('button:not([disabled]),input:not([disabled])')];
+ const focusable=[...createDialog.querySelectorAll('button:not([disabled]),input:not([disabled]),a[href]')];
  const first=focusable[0],last=focusable[focusable.length-1];
  if(e.shiftKey&&document.activeElement===first){e.preventDefault();last.focus();}
  else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first.focus();}
@@ -429,6 +451,8 @@ $('#createProjectForm').addEventListener('submit',async e=>{
  const error=$('#createProjectError');
  if(!title){error.textContent=t('Wpisz nazwę projektu.','Please enter a project name.');$('#newProjectName').focus();return;}
  if(title.length>110){error.textContent=t('Nazwa może mieć maksymalnie 110 znaków.','Project name must be 110 characters or fewer.');return;}
+ if(!consentReady()){error.textContent=t('Potwierdź regulamin i obie zgody.','Accept the terms and both acknowledgements.');return;}
+ const consent={termsVersion:config.legal.version,consentVersion:config.legal.consentVersion,locale:currentLang,terms:true,early:true,loss:true};
  createBusy=true;
  const confirm=$('#confirmCreate'),cancel=$('#cancelCreate'),close=$('#closeCreate');
  confirm.disabled=true;cancel.disabled=true;close.disabled=true;
@@ -440,16 +464,17 @@ $('#createProjectForm').addEventListener('submit',async e=>{
   if(!pendingCreation||pendingCreation.userId!==user.id){try{pendingCreation=JSON.parse(sessionStorage.getItem(intentKey)||'null');}catch{pendingCreation=null;}}
   if(!pendingCreation||pendingCreation.userId!==user.id||pendingCreation.fingerprint!==fingerprint)pendingCreation={userId:user.id,fingerprint,id:crypto.randomUUID()};
   try{sessionStorage.setItem(intentKey,JSON.stringify(pendingCreation));}catch{}
-  const data=await api('projects',{method:'POST',body:JSON.stringify({title,language,requestId:pendingCreation.id})});
+  const data=await api('projects',{method:'POST',body:JSON.stringify({title,language,requestId:pendingCreation.id,consent})});
   try{localStorage.setItem('dl_project_language_'+data.project?.id,language);}catch{}
   if(!data.project?.id)throw Error(t('Serwer nie zwrócił projektu.','The server did not return a project.'));
   pendingCreation=null;try{sessionStorage.removeItem(intentKey);}catch{}
+  if(data.receiptPending){alert(t('Projekt zapisano, a kredyt pobrano tylko raz. Nie udało się wysłać potwierdzenia. Otwórz projekt z listy, aby ponowić wysyłkę bez opłaty.','Project saved and credit charged once. Confirmation email failed. Open the project from your dashboard to retry for free.'));createDialog.hidden=true;await refresh();return;}
   if(data.warning)window.alert(data.warning);
   window.location.assign('/studio?project='+encodeURIComponent(data.project.id));
  }catch(err){error.textContent=String(err.message||err);}
  finally{
   createBusy=false;
-  confirm.disabled=false;cancel.disabled=false;close.disabled=false;
+  syncCreateConsent();cancel.disabled=false;close.disabled=false;
   confirm.innerHTML=t('Potwierdź i rozpocznij · 1 kredyt <span aria-hidden="true">↗</span>','Confirm & start · 1 credit <span aria-hidden="true">↗</span>');
  }
 });

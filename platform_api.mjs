@@ -1,3 +1,4 @@
+import {legalSettings,legalCopy,validateConsent,consentEvidence,sendLegalReceipt} from './legal.mjs';
 import {snapshotWithProjectMemory} from './project_memory.mjs';
 import {normalizeProjectLanguage} from './project_language.mjs';
 import crypto from 'node:crypto';
@@ -16,7 +17,7 @@ export function verifyStripeSignature(raw,header,secret,at=Date.now()){
 }
 export class DropLabPlatform{
  constructor(env=process.env,fetcher=fetch){
-  this.env=env;this.fetcher=fetcher;this.enabled=env.DROP_LAB_PLATFORM==='1';
+  this.env=env;this.fetcher=fetcher;this.legal=legalSettings(env);this.enabled=env.DROP_LAB_PLATFORM==='1';
   this.url=(env.SUPABASE_URL||'').replace(/\/$/,'');
   this.pub=env.SUPABASE_PUBLISHABLE_KEY||env.SUPABASE_ANON_KEY||'';
   this.secret=env.SUPABASE_SECRET_KEY||env.SUPABASE_SERVICE_ROLE_KEY||'';
@@ -76,17 +77,26 @@ export class DropLabPlatform{
   const row=p?.[0];return row?.id===id&&row?.user_id===user?row:null;
  }
  async ownerForApi(req,res){const user=await this.auth(req);if(!user){send(res,401,{error:'Zaloguj się, aby korzystać z DROP LAB.'});return null;}return user;}
+ async ensureLegalReceipt(userId,projectId,record){
+  if(!record){const rows=await this.select('dl_project_legal_consents',`select=*&user_id=eq.${encodeURIComponent(userId)}&project_id=eq.${encodeURIComponent(projectId)}&limit=1`);record=rows?.[0];}
+  if(!record||record.user_id!==userId||record.project_id!==projectId)throw Error('LEGAL_EVIDENCE_NOT_FOUND');
+  if(record.receipt_sent_at)return true;
+  const sent=await sendLegalReceipt(this.env,this.fetcher,record);
+  if(!sent.sent)return false;
+  return (await this.rpc('dl_mark_legal_receipt_sent',{p_user:userId,p_project:projectId,p_provider_id:sent.id}))===true;
+ }
  async authorizePaid(req,res){
   const user=await this.ownerForApi(req,res);if(!user)return false;
   const id=String(req.headers['x-drop-lab-project-id']||'');
   const project=await this.getProject(user.id,id);
   if(!project){send(res,403,{error:'Nie masz dostępu do tego projektu lub nie został opłacony kredytem.'});return false;}
+  if(project.legal_receipt_pending){send(res,409,{error:'Potwierdzenie warunków nie zostało jeszcze wysłane. Wróć do listy projektów i ponów wysyłkę. / Terms confirmation pending. Reopen the project from your dashboard to retry.',code:'LEGAL_RECEIPT_PENDING'});return false;}
   if(project.status==='finalized'&&!req.url.startsWith('/api/report/pdf')){send(res,423,{error:'Raport został ukończony. Edycja jest zablokowana.'});return false;}
   return {user,project};
  }
  stripeEnabled(){return !!(this.env.STRIPE_SECRET_KEY&&this.env.STRIPE_PRICE_1_CREDIT&&this.env.STRIPE_WEBHOOK_SECRET);}
  async handle(req,res,url,publicMode){
-  if(url.pathname==='/api/platform/config'&&req.method==='GET')return send(res,200,{enabled:this.enabled,configured:this.ready,supabaseUrl:this.ready?this.url:null,supabasePublishableKey:this.ready?this.pub:null,creditCost:1,stripeEnabled:this.stripeEnabled(),localCredit:this.localCredit});
+  if(url.pathname==='/api/platform/config'&&req.method==='GET')return send(res,200,{enabled:this.enabled,configured:this.ready,supabaseUrl:this.ready?this.url:null,supabasePublishableKey:this.ready?this.pub:null,creditCost:1,stripeEnabled:this.stripeEnabled()&&this.legal.salesEnabled,localCredit:this.localCredit,legal:{version:this.legal.version,consentVersion:this.legal.consentVersion,preview:this.legal.preview,emailReady:this.legal.emailReady,copy:legalCopy}});
   if(!this.ready)return send(res,503,{error:'Platforma wymaga konfiguracji Supabase (SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, SUPABASE_SECRET_KEY).'});
   if(url.pathname==='/api/platform/stripe/webhook'&&req.method==='POST'){
    if(!this.stripeEnabled())return send(res,503,{error:'Stripe nie został skonfigurowany.'});
@@ -138,19 +148,38 @@ export class DropLabPlatform{
    return send(res,200,{user:{id:user.id,email:user.email},isAdmin:this.isAdmin(user),balance:w?.[0]?.balance||0,history:l||[]});
   }
   if(url.pathname==='/api/platform/projects'&&req.method==='GET'){
-   const p=await this.select('dl_projects',`select=id,title,status,stage,revision,created_at,updated_at,finalized_at&user_id=eq.${user.id}&order=updated_at.desc&limit=100`);
+   const p=await this.select('dl_projects',`select=id,title,status,stage,revision,created_at,updated_at,finalized_at,legal_receipt_pending&user_id=eq.${user.id}&order=updated_at.desc&limit=100`);
    return send(res,200,{projects:p||[]});
   }
   if(url.pathname==='/api/platform/projects'&&req.method==='POST'){
    const body=JSON.parse((await reqBody(req,5000)).toString('utf8')||'{}');
    const language=normalizeProjectLanguage(body.language);
    if(typeof body.requestId!=='string'||!/^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i.test(body.requestId))return send(res,400,{error:'Missing project creation request ID.'});
-   try{const created=await this.rpc('dl_create_project_once',{p_user:user.id,p_title:String(body.title||'Nowy biznesplan').slice(0,110),p_language:language,p_request:body.requestId});return send(res,201,{project:created});}
+   if(!validateConsent(body,this.legal))return send(res,400,{error:'Potwierdź aktualny regulamin i obie zgody przed wykorzystaniem kredytu. / Accept the current terms and both acknowledgements before using a credit.',code:'LEGAL_CONSENT_REQUIRED'});
+   if(!this.legal.preview&&(!user.email||!user.email_confirmed_at))return send(res,422,{error:'Potwierdź adres e-mail przed wykorzystaniem kredytu. / Verify your email before using a credit.',code:'LEGAL_EMAIL_REQUIRED'});
+   let created;
+   try{created=await this.rpc('dl_create_project_with_consent',{p_user:user.id,p_title:String(body.title||'Nowy biznesplan').slice(0,110),p_language:language,p_request:body.requestId,p_email:user.email||null,p_evidence:consentEvidence(body,this.legal)});}
    catch(e){return send(res,e.message.includes('NO_CREDITS')?402:409,{error:e.message.includes('NO_CREDITS')?'Brak kredytów. Kup kredyt, aby rozpocząć projekt.':e.message});}
+   if(!created?.project?.id)return send(res,503,{error:'Nie potwierdzono utworzenia projektu. Ponów to samo żądanie.'});
+   let receiptStatus=created.receipt?.receipt_sent_at?'sent':created.receipt?.evidence?.mode==='preview'?'preview':created.receipt?'not_configured':'legacy';
+   if(created.receipt?.evidence?.mode==='commercial'&&!created.receipt.receipt_sent_at&&this.legal.emailReady){
+    try{
+     if(await this.ensureLegalReceipt(user.id,created.project.id,created.receipt))receiptStatus='sent';else receiptStatus='failed';
+    }catch{receiptStatus='failed';}
+   }
+   // In commercial mode the credit is already booked; retries keep the same project and credit.
+   const receiptPending=created.receipt?.evidence?.mode==='commercial'&&receiptStatus!=='sent';
+   return send(res,201,{project:created.project,receiptStatus,receiptPending,legalPreview:this.legal.preview});
   }
   if(segments[2]==='projects'&&segments[3]){
    const id=segments[3],p=await this.getProject(user.id,id);
    if(!p)return send(res,404,{error:'Nie znaleziono projektu.'});
+   if(segments.length===5&&segments[4]==='legal-receipt'&&req.method==='POST'){
+    if(!p.legal_receipt_pending)return send(res,200,{sent:true,alreadyReady:true});
+    try{if(await this.ensureLegalReceipt(user.id,id))return send(res,200,{sent:true});}catch{}
+    return send(res,503,{error:'Nie wysłano potwierdzenia. Projekt i wykorzystany kredyt pozostają zapisane. Spróbuj ponownie lub skontaktuj się z obsługą. / Confirmation not sent. Your project and credit remain recorded. Retry or contact support.',code:'LEGAL_RECEIPT_PENDING'});
+   }
+   if(p.legal_receipt_pending&&req.method==='POST')return send(res,409,{error:'Najpierw potwierdzenie warunków. / Terms confirmation required.',code:'LEGAL_RECEIPT_PENDING'});
    if(segments.length===4&&req.method==='GET')return send(res,200,{project:{...p,snapshot:snapshotWithProjectMemory(p.snapshot||{},{previous:p.snapshot})}});
    if(segments.length===4&&req.method==='DELETE'){
     try{await this.deleteProject(user.id,id);return send(res,200,{deleted:true,id,creditsRefunded:false});}
@@ -197,6 +226,7 @@ export class DropLabPlatform{
    }
   }
   if(url.pathname==='/api/platform/checkout'&&req.method==='POST'){
+   if(!this.legal.salesEnabled)return send(res,503,{error:'Sprzedaż nie została uruchomiona. / Sales are not open yet.',code:'SALES_NOT_OPEN'});
    if(!this.stripeEnabled())return send(res,503,{error:'Płatności nie są jeszcze skonfigurowane. Możesz testować lokalnie kredyty testowe.'});
    if(!this.env.DROP_LAB_APP_URL)return send(res,503,{error:'Dodaj DROP_LAB_APP_URL, aby bezpiecznie uruchomić płatności.'});
    const base=this.env.DROP_LAB_APP_URL.replace(/\/$/,'');

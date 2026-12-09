@@ -68,3 +68,6 @@
 .project-lang-option small{display:block;color:#a49c8d;margin-top:3px;font-size:10px;font-weight:450}
 #createLanguageInfo{margin:8px 0 0}
 @media(max-width:420px){.project-lang-option{padding:10px;gap:8px}.project-lang-option .flag{font-size:19px}}
+
+/* Legal consent and warning — same dark/gold palette, scrollable modal. */
+.legal-footer{max-width:1180px;margin:20px auto;padding:16px 22px;color:#c5bbab;font-size:12px;line-height:1.6;border-top:1px solid #554832}.legal-footer p{margin:0 0 8px}.legal-footer a,.legal-consent-box a{color:#e2bb79;text-decoration:underline;text-underline-offset:3px}.legal-consent-box{border:1px solid #665234;border-radius:12px;padding:12px;margin:12px 0;color:#d9cdb6;font-size:12px;line-height:1.5}.legal-consent-box p{margin:0 0 9px}.legal-consent-box #createLegalPreview{color:#e6bc74;font-size:11px}.create-card form .legal-check{display:flex;align-items:flex-start;gap:10px;font-weight:400;letter-spacing:0;font-size:12px;line-height:1.5;margin:12px 0}.create-card .legal-check input{width:18px;height:18px;flex:none;margin:1px 0 0;padding:0;accent-color:#c49c59;appearance:auto}.create-card .legal-check input:focus-visible{outline:2px solid #e4bd7c;outline-offset:3px}.create-card #confirmCreate:disabled{opacity:.5;cursor:not-allowed}

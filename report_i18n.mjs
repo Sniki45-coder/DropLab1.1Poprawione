@@ -471,8 +471,8 @@ entries.push(...[
   "Gemini + customer choices"
  ],
  [
-  "Raport łączy odpowiedzi klienta oraz robocze propozycje DROP LAB. Jego treść nie jest gwarancją sukcesu, analizą księgową ani poradą prawną. Hipotezy rynkowe, ceny, wymagania formalne i założenia finansowe wymagają niezależnej weryfikacji przed podjęciem decyzji.",
-  "This guide combines the founder’s answers with draft proposals from DROP LAB. It does not guarantee success or constitute accounting or legal advice. Market hypotheses, prices, legal requirements and financial assumptions must be independently verified before making decisions."
+  "Raport łączy odpowiedzi klienta oraz robocze propozycje DROP LAB. AI może popełniać błędy. Raport ma charakter informacyjny i edukacyjny, nie gwarantuje sukcesu i nie stanowi porady inwestycyjnej, finansowej, prawnej, podatkowej ani księgowej. Informacje, źródła i prognozy wymagają niezależnej weryfikacji przed podjęciem decyzji.",
+  "This guide combines the founder’s answers with draft proposals from DROP LAB. AI can make mistakes. This guide is informational and educational, does not guarantee success, and is not investment, financial, legal, tax or accounting advice. Information, sources and forecasts must be independently verified before making decisions."
  ],
  [
   "Źródła nie potwierdzają jeszcze wszystkich założeń.",
@@ -546,7 +546,7 @@ function translateText(raw){
   else if(/^12 miesięcy · /.test(core))result=core.replace(/^12 miesięcy/,'12 months').replace(/Ostrożny$/,'Conservative').replace(/Bazowy$/,'Base case').replace(/Optymistyczny$/,'Optimistic');
   else if(/^Wynik operacyjny \/ 12 mies\. · /.test(core))result=core.replace(/^Wynik operacyjny \/ 12 mies\. · /,'Operating result / 12 months · ');
   else if(/^Linia środkowa oznacza 0 (?:zł|(?:PLN|USD|GBP|EUR))\./.test(core))result=core.replace(/^Linia środkowa oznacza 0 (zł|PLN|USD|GBP|EUR)\./,(_full,cur)=>'The centre line marks zero '+(cur==='zł'?'PLN':cur)+'.').replace('Wykres pokazuje wyłącznie scenariusze zapisane w projekcie — nie są gwarancją wyniku.','The chart only shows saved scenarios and does not guarantee outcomes.');
-  else if(/^Data raportu: /.test(core))result=core.replace(/^Data raportu: /,'Report date: ').replace(/Wersja opracowana lokalnie na podstawie danych zapisanych w przeglądarce użytkownika\./,'Prepared from the saved project data.');
+  else if(/^Data raportu: /.test(core))result=core.replace(/^Data raportu: /,'Report date: ').replace(/Raport opracowany na podstawie zapisanych danych projektu\./,'Prepared from the saved project data.');
  }
  return result?leading+result+trailing:raw;
 }
