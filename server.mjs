@@ -1,3 +1,4 @@
+import {policyText,renderPolicy} from './privacy.mjs';
 import {legalSettings,legalLang,termsText,renderTerms} from './legal.mjs';
 import {FinalAuditCheckpointCache,diagnosticFinding} from './final_v2_recovery.mjs';
 import {runFinalJudgeV2,repairV2Stage,validV2Response,finalV2InputBudget,finalV2FailureCodeFromFingerprint} from './final_judge_v2.mjs';
@@ -273,6 +274,11 @@ async function handleRequest(req,res){
       const lang=legalLang(url.searchParams.get('lang')),settings=legalSettings(process.env),plain=url.searchParams.get('format')==='txt';
       res.writeHead(200,{'Content-Type':plain?'text/plain; charset=utf-8':'text/html; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff',...(plain?{'Content-Disposition':`attachment; filename=DROP_LAB_TERMS_${lang}.txt`}:{})});
       return res.end(plain?termsText(lang,settings):renderTerms(lang,settings));
+    }
+    if(req.method==='GET'&&['/privacy','/cookies'].includes(url.pathname)){
+      const lang=legalLang(url.searchParams.get('lang')),settings=legalSettings(process.env),plain=url.searchParams.get('format')==='txt',kind=url.pathname.slice(1);
+      res.writeHead(200,{'Content-Type':plain?'text/plain; charset=utf-8':'text/html; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer',...(plain?{'Content-Disposition':`attachment; filename=DROP_LAB_${kind.toUpperCase()}_${lang}.txt`}:{})});
+      return res.end(plain?policyText(kind,lang,settings):renderPolicy(kind,lang,settings));
     }
     if(protectRequest(req,res))return;
     if(req.method==='GET'&&url.pathname.startsWith('/api/report/download/')){
@@ -583,7 +589,7 @@ async function handleRequest(req,res){
     }
     if(req.method!=='GET')return json(res,405,{error:'Metoda niedozwolona.'});
     const requested=platform.enabled?(url.pathname==='/'?'/portal.html':url.pathname==='/studio'?'/index.html':url.pathname):(url.pathname==='/'?'/index.html':url.pathname);
-    if(!['/index.html','/portal.html','/portal.mjs','/studio_i18n.js','/capacity_engine.js','/financial_contract.js','/constraints_policy.mjs','/report_i18n.mjs','/cloud_bridge.mjs','/snapshot_recovery.mjs','/currency_policy.mjs','/budget_policy.mjs','/budget_policy_core.js','/report_reliability.mjs','/research_relevance.mjs','/resource_readiness.mjs','/final_quality.mjs','/final_funding_facts.mjs','/burlington_audit.mjs','/service_contract.mjs','/offer_integrity.js','/finance_semantics.mjs','/financial_cost_audit.mjs','/platform.css','/landing.css','/favicon.ico','/report_print.mjs','/project_memory.mjs','/provenance_map.mjs','/stage_facts.mjs','/independent_review.mjs','/assets/drop-lab-logo.png','/assets/drop-lab-mark.png','/assets/favicon.png','/assets/premium-architecture.png'].includes(requested)){return json(res,404,{error:'Nie znaleziono.'});}
+    if(!['/index.html','/portal.html','/portal.mjs','/privacy_ui.mjs','/privacy.css','/studio_i18n.js','/capacity_engine.js','/financial_contract.js','/constraints_policy.mjs','/report_i18n.mjs','/cloud_bridge.mjs','/snapshot_recovery.mjs','/currency_policy.mjs','/budget_policy.mjs','/budget_policy_core.js','/report_reliability.mjs','/research_relevance.mjs','/resource_readiness.mjs','/final_quality.mjs','/final_funding_facts.mjs','/burlington_audit.mjs','/service_contract.mjs','/offer_integrity.js','/finance_semantics.mjs','/financial_cost_audit.mjs','/platform.css','/landing.css','/favicon.ico','/report_print.mjs','/project_memory.mjs','/provenance_map.mjs','/stage_facts.mjs','/independent_review.mjs','/assets/drop-lab-logo.png','/assets/drop-lab-mark.png','/assets/favicon.png','/assets/premium-architecture.png'].includes(requested)){return json(res,404,{error:'Nie znaleziono.'});}
     const file=path.join(root,requested.slice(1));
     if(!fs.existsSync(file))return json(res,404,{error:'Plik nie istnieje.'});
     res.writeHead(200,{'Content-Type':requested.endsWith('.html')?'text/html; charset=utf-8':(/\.(?:mjs|js)$/.test(requested))?'text/javascript; charset=utf-8':requested.endsWith('.css')?'text/css; charset=utf-8':requested.endsWith('.png')?'image/png':'image/x-icon','X-Content-Type-Options':'nosniff','Cache-Control':'no-store','Referrer-Policy':'no-referrer'});

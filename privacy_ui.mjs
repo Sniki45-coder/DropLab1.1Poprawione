@@ -1,0 +1,29 @@
+// Necessary storage notice only. No optional vendors are active; no advance consent.
+export const NOTICE_KEY='dl_privacy_notice_v1';
+export const NOTICE_VERSION='1.0-necessary-only';
+export const NOTICE_TTL=180*24*60*60*1000;
+export function validNotice(raw,now=Date.now()){
+ try{const x=JSON.parse(raw);return x?.version===NOTICE_VERSION&&x?.choice==='necessary-only'&&Number.isFinite(x.at)&&x.at<=now&&now-x.at<NOTICE_TTL;}catch{return false;}
+}
+export function noticeRecord(now=Date.now()){return JSON.stringify({version:NOTICE_VERSION,choice:'necessary-only',at:now});}
+// Deliberately fail closed. A later release must add identified vendors, new version,
+// informed opt-in by category and revocation before registering any optional loader.
+export function optionalAllowed(){return false;}
+const strings={pl:{privacy:'Polityka prywatności',cookies:'Polityka cookies',settings:'Ustawienia prywatności',title:'Twoja prywatność',intro:'Używamy niezbędnych danych lokalnych do logowania, zapisywania projektów i zapamiętywania ustawień. W tej wersji nie używamy opcjonalnych trackerów reklamowych ani analitycznych.',only:'Tylko niezbędne',more:'Ustawienia',save:'Zapisz ustawienia',close:'Zamknij',necessary:'Niezbędne — zawsze aktywne',analytics:'Analityka — nieaktywna',ads:'Reklamy — nieaktywne',detail:'Nie zbieramy zgody na narzędzia, których jeszcze nie używamy. Możesz wrócić do ustawień ze stopki. Wyczyszczenie danych witryny może usunąć niesynchronizowane projekty.',contact:'Kontakt / usunięcie konta'},en:{privacy:'Privacy policy',cookies:'Cookie policy',settings:'Privacy settings',title:'Your privacy',intro:'We use necessary local storage for sign-in, project saving and preferences. This version does not use optional advertising or analytics trackers.',only:'Necessary only',more:'Settings',save:'Save preferences',close:'Close',necessary:'Necessary — always active',analytics:'Analytics — inactive',ads:'Advertising — inactive',detail:'We do not ask for consent to tools we do not use. Return to settings from the footer. Clearing site data may remove unsynchronised projects.',contact:'Contact / account deletion'}};
+function init(){
+ const host=document.querySelector('[data-dl-privacy]');if(!host||host.dataset.ready)return;host.dataset.ready='1';
+ const links=document.createElement('nav');links.className='dl-privacy-links';links.setAttribute('aria-label','Privacy');
+ const privacy=document.createElement('a'),cookies=document.createElement('a'),settings=document.createElement('button'),contact=document.createElement('a');settings.type='button';settings.setAttribute('aria-expanded','false');settings.setAttribute('aria-controls','dl-privacy-panel');contact.href='mailto:support@droplabai.com';links.append(privacy,cookies,settings,contact);host.append(links);
+ const panel=document.createElement('section');panel.id='dl-privacy-panel';panel.className='dl-privacy-panel';panel.setAttribute('aria-labelledby','dl-privacy-title');panel.hidden=true;
+ const h=document.createElement('h2');h.id='dl-privacy-title';const p=document.createElement('p'),details=document.createElement('div'),action=document.createElement('div');details.className='dl-privacy-details';details.hidden=true;action.className='dl-privacy-actions';
+ const descriptions=[0,1,2].map((_,i)=>{const label=document.createElement('label'),input=document.createElement('input'),span=document.createElement('span');input.type='checkbox';input.disabled=true;input.checked=i===0;label.append(input,span);details.append(label);return span;});const detail=document.createElement('p');details.append(detail);
+ const dismiss=document.createElement('button'),more=document.createElement('button'),close=document.createElement('button'),policy=document.createElement('a');for(const b of [dismiss,more,close])b.type='button';dismiss.className='primary';action.append(dismiss,more,close);panel.append(h,p,details,policy,action);document.body.append(panel);
+ let detailed=false,opener=null;
+ function lang(){return document.documentElement.lang.toLowerCase().startsWith('en')?'en':'pl';}
+ function render(){const l=lang(),c=strings[l];privacy.textContent=c.privacy;privacy.href='/privacy?lang='+l;document.querySelectorAll('[data-dl-privacy-link]').forEach(a=>{a.href=privacy.href;a.textContent=c.privacy;});cookies.textContent=c.cookies;cookies.href='/cookies?lang='+l;settings.textContent=c.settings;contact.textContent=c.contact;links.setAttribute('aria-label',c.settings);h.textContent=c.title;p.textContent=c.intro;descriptions.forEach((s,i)=>s.textContent=[c.necessary,c.analytics,c.ads][i]);detail.textContent=c.detail;dismiss.textContent=detailed?c.save:c.only;more.textContent=c.more;more.hidden=detailed;close.textContent=c.close;details.hidden=!detailed;policy.textContent=c.cookies;policy.href=cookies.href;}
+ function show(expanded,focus){detailed=expanded;panel.hidden=false;settings.setAttribute('aria-expanded','true');render();if(focus){opener=document.activeElement;dismiss.focus();}}
+ function hide(){panel.hidden=true;settings.setAttribute('aria-expanded','false');if(opener){opener.focus();opener=null;}}
+ settings.addEventListener('click',()=>show(true,true));more.addEventListener('click',()=>{detailed=true;render();dismiss.focus();});dismiss.addEventListener('click',()=>{try{localStorage.setItem(NOTICE_KEY,noticeRecord());}catch{}hide();});close.addEventListener('click',hide);panel.addEventListener('keydown',e=>{if(e.key==='Escape')hide();});
+ new MutationObserver(render).observe(document.documentElement,{attributes:true,attributeFilter:['lang']});render();let raw=null;try{raw=localStorage.getItem(NOTICE_KEY);}catch{}if(!validNotice(raw))show(false,false);
+}
+if(typeof document!=='undefined'){if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init,{once:true});else init();}
