@@ -1,3 +1,4 @@
+import {PACKS,PURPOSE,uuid,validPrice,stripeSandbox,checkoutParams,paidSession} from './stripe_payments.mjs';
 import {legalSettings,legalCopy,validateConsent,consentEvidence,sendLegalReceipt} from './legal.mjs';
 import {snapshotWithProjectMemory} from './project_memory.mjs';
 import {normalizeProjectLanguage} from './project_language.mjs';
@@ -94,19 +95,27 @@ export class DropLabPlatform{
   if(project.status==='finalized'&&!req.url.startsWith('/api/report/pdf')){send(res,423,{error:'Raport został ukończony. Edycja jest zablokowana.'});return false;}
   return {user,project};
  }
- stripeEnabled(){return !!(this.env.STRIPE_SECRET_KEY&&this.env.STRIPE_PRICE_1_CREDIT&&this.env.STRIPE_WEBHOOK_SECRET);}
+ stripeEnabled(){return stripeSandbox(this.env)&&!!this.adminUserId;}
+ async stripeRequest(path,options={}){const r=await this.fetcher('https://api.stripe.com/v1/'+path,{...options,headers:{Authorization:`Bearer ${this.env.STRIPE_SECRET_KEY}`,'Stripe-Version':'2025-06-30.basil',...options.headers},signal:AbortSignal.timeout(15000)});const result=await r.json();if(!r.ok)throw Error('STRIPE_REQUEST_FAILED');return result;}
+ async getPrices(){const rows=await this.select('dl_credit_prices','select=pack,currency,amount');if(!Array.isArray(rows)||rows.length!==6||rows.some(r=>!validPrice(r.pack,r.currency,r.amount))||new Set(rows.map(r=>r.pack+':'+r.currency)).size!==6)throw Error('PRICE_CATALOG_INVALID');return rows.map(r=>({...r,credits:PACKS[r.pack]}));}
  async handle(req,res,url,publicMode){
-  if(url.pathname==='/api/platform/config'&&req.method==='GET')return send(res,200,{enabled:this.enabled,configured:this.ready,supabaseUrl:this.ready?this.url:null,supabasePublishableKey:this.ready?this.pub:null,creditCost:1,stripeEnabled:this.stripeEnabled()&&this.legal.salesEnabled,localCredit:this.localCredit,legal:{version:this.legal.version,consentVersion:this.legal.consentVersion,preview:this.legal.preview,emailReady:this.legal.emailReady,copy:legalCopy}});
+  if(url.pathname==='/api/platform/config'&&req.method==='GET')return send(res,200,{enabled:this.enabled,configured:this.ready,supabaseUrl:this.ready?this.url:null,supabasePublishableKey:this.ready?this.pub:null,creditCost:1,stripeEnabled:false,localCredit:this.localCredit,legal:{version:this.legal.version,consentVersion:this.legal.consentVersion,preview:this.legal.preview,emailReady:this.legal.emailReady,copy:legalCopy}});
   if(!this.ready)return send(res,503,{error:'Platforma wymaga konfiguracji Supabase (SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, SUPABASE_SECRET_KEY).'});
+  if(url.pathname==='/api/platform/prices'&&req.method==='GET'){
+   try{return send(res,200,{prices:await this.getPrices()});}catch{return send(res,503,{error:'PRICE_CATALOG_UNAVAILABLE'});}
+  }
   if(url.pathname==='/api/platform/stripe/webhook'&&req.method==='POST'){
-   if(!this.stripeEnabled())return send(res,503,{error:'Stripe nie został skonfigurowany.'});
+   if(!this.stripeEnabled())return send(res,503,{error:'Stripe sandbox not configured.'});
    const raw=await reqBody(req,400000);
-   if(!verifyStripeSignature(raw,req.headers['stripe-signature'],this.env.STRIPE_WEBHOOK_SECRET))return send(res,400,{error:'Nieprawidłowy podpis webhooka.'});
-   let event;try{event=JSON.parse(raw.toString('utf8'));}catch{return send(res,400,{error:'Błędne dane webhooka.'});}
+   if(!verifyStripeSignature(raw,req.headers['stripe-signature'],this.env.STRIPE_WEBHOOK_SECRET))return send(res,400,{error:'Invalid webhook signature.'});
+   let event;try{event=JSON.parse(raw.toString('utf8'));}catch{return send(res,400,{error:'Invalid webhook JSON.'});}
+   if(event.livemode!==false)return send(res,400,{error:'Live payments disabled.'});
    if(['checkout.session.completed','checkout.session.async_payment_succeeded'].includes(event.type)){
-    const s=event.data?.object;
-    if(s?.mode==='payment'&&s.payment_status==='paid'&&s.client_reference_id&&s.metadata?.purpose==='drop_lab_1_credit'){
-     await this.rpc('dl_credit_grant',{p_user:s.client_reference_id,p_amount:1,p_reference:`stripe:${s.id}`});
+    const notice=event.data?.object;
+    if(notice?.metadata?.purpose===PURPOSE){
+     if(!/^cs_test_[A-Za-z0-9_]+$/.test(notice.id||''))return send(res,400,{error:'Invalid session.'});
+     try{const session=await this.stripeRequest('checkout/sessions/'+encodeURIComponent(notice.id));if(session.id!==notice.id)throw Error('SESSION_ID_MISMATCH');const booking=paidSession(session,this.adminUserId);if(booking)await this.rpc('dl_stripe_book_sandbox',booking);}
+     catch(e){console.error('[DROP LAB STRIPE SANDBOX] fulfillment failed',notice.id,e.message);return send(res,503,{error:'Fulfillment not confirmed; retry required.'});}
     }
    }
    return send(res,200,{received:true});
@@ -142,10 +151,21 @@ export class DropLabPlatform{
    catch(e){return send(res,503,{error:'Nie można połączyć się z listą użytkowników Supabase. Sprawdź klucz secret i połączenie.'});}
   }
   const segments=url.pathname.split('/').filter(Boolean);
+  if(url.pathname==='/api/platform/admin/prices'&&req.method==='POST'){
+   if(!this.isAdmin(user))return send(res,403,{error:'Admin only.'});
+   let body;try{body=JSON.parse((await reqBody(req,2000)).toString());}catch{return send(res,400,{error:'Invalid JSON.'});}
+   if(!validPrice(body?.pack,body?.currency,body?.amount))return send(res,400,{error:'Invalid price.'});
+   const rows=await this.http('PATCH',`/rest/v1/dl_credit_prices?pack=eq.${body.pack}&currency=eq.${body.currency}`,{secret:true,prefer:'return=representation',body:{amount:body.amount}});
+   if(rows?.length!==1)return send(res,503,{error:'Price not saved.'});return send(res,200,{prices:await this.getPrices()});
+  }
+  if(url.pathname==='/api/platform/purchases'&&req.method==='GET'){
+   const rows=await this.select('dl_stripe_purchases',`select=pack,credits,currency,list_amount,paid_amount,created_at,livemode&user_id=eq.${encodeURIComponent(user.id)}&order=created_at.desc&limit=100`);
+   return send(res,200,{purchases:rows||[]});
+  }
   if(url.pathname==='/api/platform/me'&&req.method==='GET'){
    const w=await this.select('dl_wallets',`select=balance&user_id=eq.${user.id}`);
    const l=await this.select('dl_wallet_ledger',`select=credits,kind,reference,created_at&user_id=eq.${user.id}&order=created_at.desc&limit=20`);
-   return send(res,200,{user:{id:user.id,email:user.email},isAdmin:this.isAdmin(user),balance:w?.[0]?.balance||0,history:l||[]});
+   return send(res,200,{user:{id:user.id,email:user.email},isAdmin:this.isAdmin(user),stripeTestEnabled:this.isAdmin(user)&&this.stripeEnabled(),balance:w?.[0]?.balance||0,history:l||[]});
   }
   if(url.pathname==='/api/platform/projects'&&req.method==='GET'){
    const p=await this.select('dl_projects',`select=id,title,status,stage,revision,created_at,updated_at,finalized_at,legal_receipt_pending&user_id=eq.${user.id}&order=updated_at.desc&limit=100`);
@@ -226,14 +246,18 @@ export class DropLabPlatform{
    }
   }
   if(url.pathname==='/api/platform/checkout'&&req.method==='POST'){
-   if(!this.legal.salesEnabled)return send(res,503,{error:'Sprzedaż nie została uruchomiona. / Sales are not open yet.',code:'SALES_NOT_OPEN'});
-   if(!this.stripeEnabled())return send(res,503,{error:'Płatności nie są jeszcze skonfigurowane. Możesz testować lokalnie kredyty testowe.'});
-   if(!this.env.DROP_LAB_APP_URL)return send(res,503,{error:'Dodaj DROP_LAB_APP_URL, aby bezpiecznie uruchomić płatności.'});
-   const base=this.env.DROP_LAB_APP_URL.replace(/\/$/,'');
-   const args=new URLSearchParams({mode:'payment','line_items[0][price]':this.env.STRIPE_PRICE_1_CREDIT,'line_items[0][quantity]':'1',client_reference_id:user.id,'metadata[purpose]':'drop_lab_1_credit',success_url:`${base}/?payment=success`,cancel_url:`${base}/?payment=cancel`,'payment_method_types[0]':'card'});
-   const r=await this.fetcher('https://api.stripe.com/v1/checkout/sessions',{method:'POST',headers:{Authorization:`Bearer ${this.env.STRIPE_SECRET_KEY}`,'Content-Type':'application/x-www-form-urlencoded'},body:args,signal:AbortSignal.timeout(15000)});
-   const result=await r.json();if(!r.ok||!result.url)return send(res,502,{error:result?.error?.message||'Nie udało się utworzyć płatności.'});
-   return send(res,200,{url:result.url});
+   if(!this.stripeEnabled())return send(res,503,{error:'Sales closed. Sandbox not configured.',code:'SALES_NOT_OPEN'});
+   if(!this.isAdmin(user))return send(res,403,{error:'Sandbox is administrator only.'});
+   let body;try{body=JSON.parse((await reqBody(req,3000)).toString());}catch{return send(res,400,{error:'Invalid JSON.'});}
+   if(!uuid(body?.requestId)||!validPrice(body?.pack,body?.currency,body?.amount)||!user.email)return send(res,400,{error:'Invalid package, currency, amount or request.'});
+   const prices=await this.getPrices();const price=prices.find(x=>x.pack===body.pack&&x.currency===body.currency);
+   if(price.amount!==body.amount)return send(res,409,{error:'Price changed. Refresh pricing.'});
+   try{
+    const args=checkoutParams({user,pack:price.pack,currency:price.currency,amount:price.amount,requestId:body.requestId,base:this.env.DROP_LAB_APP_URL||'https://droplabai.com'});
+    const result=await this.stripeRequest('checkout/sessions',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded','Idempotency-Key':`dl-test-${user.id}-${body.requestId}`},body:args});
+    if(result.livemode!==false||!/^cs_test_[A-Za-z0-9_]+$/.test(result.id||'')||new URL(result.url).origin!=='https://checkout.stripe.com')throw Error('INVALID_STRIPE_RESPONSE');
+    return send(res,200,{url:result.url});
+   }catch{return send(res,502,{error:'Could not create sandbox checkout. Retry the same request.'});}
   }
   if(url.pathname==='/api/platform/dev-credit'&&req.method==='POST'){
    if(!this.localCredit||!['127.0.0.1','::1','::ffff:127.0.0.1'].includes(req.socket?.remoteAddress))return send(res,403,{error:'Kredyty testowe są dostępne wyłącznie na lokalnym serwerze deweloperskim.'});

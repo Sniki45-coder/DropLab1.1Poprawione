@@ -302,3 +302,12 @@ footer { margin-top:auto; }
  .landing-section-heading .eyebrow { margin-bottom:16px; }
  .landing-section-heading h2 { font-size:clamp(31px,8vw,42px); max-width:100%; margin:0 0 29px; }
 }
+/* v5.26.71 sandbox price catalog */
+.credit-currency-row {display:flex;align-items:center;gap:12px;margin:32px 0 16px;}
+.credit-pack-grid {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin-bottom:20px;}
+.credit-pack {padding:24px;min-width:0;}
+.credit-pack h2 {font-size:clamp(23px,3vw,34px);overflow-wrap:anywhere;}
+.credit-currency-row select,#sandboxBuyOptions select,#priceAdminForm select {background:#151615;color:#eee;border:1px solid #625541;border-radius:8px;padding:9px;max-width:100%;}
+#sandboxBuyOptions select,#priceAdminForm select {display:block;width:100%;margin-bottom:12px;}
+#purchaseHistory .ledger-row {flex-wrap:wrap;gap:6px;}
+@media(max-width:760px){.credit-pack-grid{grid-template-columns:1fr;}}

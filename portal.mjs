@@ -53,11 +53,7 @@ const EN_STATIC={
  "#pricing .landing-page-head .eyebrow": "SIMPLE TERMS / NO SUBSCRIPTION",
  "#pricing .landing-page-head h1": "Pay for <em>your plan.</em><br>Not another month.",
  "#pricing .landing-page-head p": "One credit lets you start one DROP LAB project. Once started, you can return to your saved work without spending another credit.",
- ".pricing-card-head span:first-child": "DROP LAB / 1 PROJECT",
- ".pricing-card h2": "1 credit",
- ".pricing-card .pricing-big": "1 complete business guide",
- ".pricing-card > p:not(.pricing-big)": "11 stages, market research, financial scenarios, marketing strategy, risk assessment, and an implementation roadmap.",
- ".pricing-card .price-notice": "Public pricing is being finalized. We are currently running beta tests.",
+ "#pricingCurrencyLabel":"Currency", "#pricingAvailability":"Public sales are not open yet.", "#sandboxLabel":"TEST MODE — no real money", "#buyCurrencyLabel":"Currency", "#buyPackLabel":"Package", "#purchaseTitle":"Purchase history", "#priceAdminTitle":"Package pricing", "#priceAdminHelp":"Test prices. Changes apply only to new checkout sessions.", "#adminPricePackLabel":"Package", "#adminPriceCurrencyLabel":"Currency", "#adminPriceAmountLabel":"Price (e.g. 19.99)", "#adminPriceSave":"Save price",
  "#pricingProfile": "Go to your account <span aria-hidden=\"true\">↗</span>",
  ".pricing-side .eyebrow": "GOOD TO KNOW",
  ".pricing-side h3": "Your project belongs to you.",
@@ -192,6 +188,7 @@ function setLanguage(lang){
  document.title=currentLang==='en'?'DROP LAB — Your Business Roadmap':'DROP LAB — Twoje biznesplany';
  document.querySelectorAll('.language-button').forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.lang===currentLang)));
  localizedStatic();
+ renderPriceCards();
  updateLegalCopy();
  mode(authMode);updateHeaderAuth();
  const result=document.querySelector('#contactResult');if(result)result.textContent='';
@@ -219,7 +216,8 @@ function navActive(){
 }
 async function presentView(){
  navActive();
- if(currentView==='home'||currentView==='pricing'||currentView==='contact')return show(currentView);
+ if(currentView==='pricing'){show(currentView);await loadPrices();return;}
+ if(currentView==='home'||currentView==='contact')return show(currentView);
  if(!connectionChecked)return show('loading');
  if(setupProblem||!supabase){show('setup');$('#setupDetail').textContent=setupProblem||t('Nie można uruchomić logowania.','Sign-in is unavailable.');return;}
  if(!user)return show('authPanel');
@@ -348,18 +346,19 @@ $('#confirmDelete').addEventListener('click',async()=>{
 async function refresh(){
  // Zawsze pokaż kredyty testowe zgodnie z konfiguracją serwera — również gdy odczyt portfela/projektów się nie uda.
  $('#devCredit').hidden=!config.localCredit;
- $('#buyCredit').textContent=config.stripeEnabled?t('Kup kredyt','Buy credit'):t('Płatności w przygotowaniu','Payments coming soon');
- $('#buyCredit').disabled=!config.stripeEnabled;
+ $('#buyCredit').textContent=t('Płatności w przygotowaniu','Payments coming soon');
+ $('#buyCredit').disabled=true;$('#sandboxBuyOptions').hidden=true;$('#priceAdmin').hidden=true;
  $('#projectCount').textContent='…';const projectBox=$('#projects');projectBox.textContent=t('Wczytywanie projektów…','Loading projects…');projectBox.setAttribute('aria-busy','true');
  try{const [w,p]=await Promise.all([api('me'),api('projects')]);projectBox.setAttribute('aria-busy','false');$('#balance').textContent=w.balance;$('#projectCount').textContent=p.projects.length;
  $('#adminPanel').hidden=!w.isAdmin;
+ await refreshPayments(w);
  const box=$('#projects');box.replaceChildren();
  if(!p.projects.length){const empty=document.createElement('div');empty.className='empty';empty.innerHTML=t('<div style="font-size:30px">✧</div><strong>Jeszcze nie masz projektu</strong><p>Utwórz pierwszy biznesplan, aby zacząć pracę z DROP LAB.</p>','<div style="font-size:30px">✧</div><strong>No projects yet</strong><p>Create your first business plan to get started with DROP LAB.</p>');box.append(empty);}
  for(const x of p.projects){const btn=document.createElement('button');btn.className='project';btn.type='button';const div=document.createElement('div');const meta=document.createElement('div');meta.className='project-meta';const tag=document.createElement('span');tag.className='tag'+(x.status==='finalized'?' done':'');tag.textContent=x.legal_receipt_pending?t('Potwierdzenie e-mail','Email confirmation'):x.status==='finalized'?t('Ukończony','Completed'):t('W trakcie','In progress');const date=document.createElement('span');date.className='muted';date.style.fontSize='10px';date.textContent=t('Aktualizacja: ','Updated: ')+fmt(x.updated_at);meta.append(tag,date);const title=document.createElement('h3');title.textContent=x.title;const desc=document.createElement('p');desc.textContent=x.status==='finalized'?t('11 etapów • raport do pobrania','11 stages • report available'):(t('Etap ','Stage ')+String(x.stage).padStart(2,'0')+' / 11');div.append(meta,title,desc);const action=document.createElement('span');action.className='action';action.textContent=x.status==='finalized'?t('Otwórz raport ↗','Open report ↗'):t('Kontynuuj ↗','Continue ↗');btn.append(div,action);btn.addEventListener('click',async()=>{if(x.legal_receipt_pending){btn.disabled=true;try{await api('projects/'+encodeURIComponent(x.id)+'/legal-receipt',{method:'POST',body:'{}'});}catch(e){alert(e.message);btn.disabled=false;return;}}window.location.href='/studio?project='+encodeURIComponent(x.id);});
  const row=document.createElement('div');row.className='project-row';row.append(btn);
  const remove=document.createElement('button');remove.type='button';remove.className='project-delete';remove.textContent=t('Usuń','Delete');remove.title=t('Usuń projekt „','Delete project “')+x.title+'”';remove.setAttribute('aria-label',t('Usuń projekt: ','Delete project: ')+x.title);
  remove.addEventListener('click',()=>showDeleteDialog(x));row.append(remove);box.append(row);}
- const ledger=$('#ledger');ledger.replaceChildren();if(!w.history.length){const p=document.createElement('p');p.className='muted';p.textContent=t('Brak operacji.','No activity yet.');ledger.append(p);}else for(const x of w.history.slice(0,6)){const row=document.createElement('div');row.className='ledger-row';const span=document.createElement('span');span.textContent=x.reference?.startsWith('admin-test:')?t('Kredyt testowy','Test credit'):x.kind==='purchase'?t('Zakup kredytu','Credit purchase'):t('Rozpoczęcie raportu','Report started');const strong=document.createElement('strong');strong.textContent=(x.credits>0?'+':'')+x.credits;row.append(span,strong);ledger.append(row);}
+ const ledger=$('#ledger');ledger.replaceChildren();if(!w.history.length){const p=document.createElement('p');p.className='muted';p.textContent=t('Brak operacji.','No activity yet.');ledger.append(p);}else for(const x of w.history.slice(0,6)){const row=document.createElement('div');row.className='ledger-row';const span=document.createElement('span');span.textContent=(x.reference?.startsWith('admin-test:')||x.reference?.startsWith('stripe-test:'))?t('Kredyt testowy','Test credit'):x.kind==='purchase'?t('Zakup kredytu','Credit purchase'):t('Rozpoczęcie raportu','Report started');const strong=document.createElement('strong');strong.textContent=(x.credits>0?'+':'')+x.credits;row.append(span,strong);ledger.append(row);}
  }catch(e){projectBox.setAttribute('aria-busy','false');projectBox.textContent=t('Nie udało się odczytać projektów. Odśwież panel.','Unable to load projects. Refresh the dashboard.');$('#projectCount').textContent='—';alert(t('Nie udało się odczytać projektów: ','Unable to load projects: ')+e.message);}
 }
 $('#recoverForm').addEventListener('submit',async(e)=>{
@@ -500,6 +499,33 @@ $('#adminGrantForm').addEventListener('submit',async e=>{
  finally{button.disabled=false;}
 });
 $('#devCredit').addEventListener('click',async()=>{try{await api('dev-credit',{method:'POST',body:'{}'});await refresh();}catch(e){alert(e.message);}});
-$('#buyCredit').addEventListener('click',async()=>{try{const result=await api('checkout',{method:'POST',body:'{}'});if(result.url)location.href=result.url;}catch(e){alert(e.message);}});
+// Pricing is rendered with textContent; server validates the selected amount again.
+let priceRows=[],checkoutRetry=null,checkoutBusy=false,sandboxAllowed=false;
+const packOrder=['starter','founder','entrepreneur'];
+const money=(n,c)=>new Intl.NumberFormat(currentLang==='pl'?'pl-PL':'en-US',{style:'currency',currency:c.toUpperCase()}).format(n/100);
+function renderPriceCards(){
+ const box=$('#pricingPacks');if(!box)return;box.replaceChildren();
+ const cur=$('#pricingCurrency').value;
+ for(const name of packOrder){const p=priceRows.find(x=>x.pack===name&&x.currency===cur);const card=document.createElement('article');card.className='pricing-card credit-pack';
+ const label=document.createElement('div');label.className='eyebrow';label.textContent=name.toUpperCase();const title=document.createElement('h2');title.textContent=p?money(p.amount,p.currency):'—';
+ const count=document.createElement('p');count.textContent=p?`${p.credits} ${t(p.credits===1?'kredyt':p.credits===3?'kredyty':'kredytów',p.credits===1?'credit':'credits')}`:'';
+ const desc=document.createElement('p');desc.textContent=t('11 etapów analizy · raport PDF · bez abonamentu','11 planning stages · PDF report · no subscription');card.append(label,title,count,desc);box.append(card);}
+ const prev=$('#buyPack').value;$('#buyPack').replaceChildren();for(const name of packOrder){const p=priceRows.find(x=>x.pack===name&&x.currency===$('#buyCurrency').value);if(p){const opt=document.createElement('option');opt.value=name;opt.textContent=`${name[0].toUpperCase()+name.slice(1)} — ${money(p.amount,p.currency)}`;$('#buyPack').append(opt);}}if(packOrder.includes(prev))$('#buyPack').value=prev;
+ if(!$('#buyPack').value&&$('#buyPack').options.length)$('#buyPack').selectedIndex=0;
+ $('#buyCredit').disabled=!sandboxAllowed||!$('#buyPack').value||checkoutBusy;
+ const a=priceRows.find(x=>x.pack===$('#adminPricePack').value&&x.currency===$('#adminPriceCurrency').value);$('#adminPriceAmount').value=a?(a.amount/100).toFixed(2):'';
+}
+async function loadPrices(){try{const r=await fetch('/api/platform/prices',{cache:'no-store'});if(!r.ok)throw Error('catalog');const result=await r.json();priceRows=Array.isArray(result.prices)?result.prices:[];}catch{priceRows=[];}renderPriceCards();}
+async function refreshPayments(w){
+ sandboxAllowed=!!w.stripeTestEnabled;$('#sandboxBuyOptions').hidden=!sandboxAllowed;$('#priceAdmin').hidden=!w.isAdmin;
+ $('#buyCredit').textContent=sandboxAllowed?t('Kup testowo','Test purchase'):t('Płatności w przygotowaniu','Payments coming soon');
+ await loadPrices();const h=$('#purchaseHistory');h.replaceChildren();
+ try{const r=await api('purchases');for(const p of r.purchases){const row=document.createElement('div');row.className='ledger-row';const l=document.createElement('span');l.textContent=`${p.pack} · ${p.credits} · ${fmt(p.created_at)} · TEST`;const v=document.createElement('strong');v.textContent=money(p.paid_amount,p.currency);row.append(l,v);h.append(row);}if(!r.purchases.length)h.textContent=t('Brak zakupów.','No purchases.');}catch{h.textContent=t('Historia chwilowo niedostępna.','Purchase history unavailable.');}
+ const status=new URLSearchParams(location.search).get('payment');$('#paymentStatus').textContent=status==='success'?t('Powrót ze Stripe. Kredyty pojawią się po potwierdzeniu płatności przez serwer. Odśwież panel, jeśli saldo jeszcze się nie zmieniło.','Returned from Stripe. Credits appear after server confirmation. Refresh if the balance has not changed yet.'):status==='cancel'?t('Przerwano płatność.','Checkout cancelled.'):'';
+}
+for(const id of ['pricingCurrency','buyCurrency','adminPricePack','adminPriceCurrency'])$('#'+id).addEventListener('change',renderPriceCards);
+$('#priceAdminForm').addEventListener('submit',async e=>{e.preventDefault();const button=$('#adminPriceSave');button.disabled=true;try{const raw=$('#adminPriceAmount').value;if(!/^\d+(?:\.\d{1,2})?$/.test(raw))throw Error(t('Podaj cenę z maks. dwoma miejscami po przecinku.','Enter up to two decimal places.'));const amount=Math.round(Number(raw)*100);const r=await api('admin/prices',{method:'POST',body:JSON.stringify({pack:$('#adminPricePack').value,currency:$('#adminPriceCurrency').value,amount})});priceRows=r.prices;renderPriceCards();$('#adminPriceStatus').textContent=t('Zapisano cenę.','Price saved.');}catch(e){$('#adminPriceStatus').textContent=e.message;}finally{button.disabled=false;}});
+$('#buyCredit').addEventListener('click',async()=>{if(checkoutBusy||!sandboxAllowed)return;const p=priceRows.find(x=>x.pack===$('#buyPack').value&&x.currency===$('#buyCurrency').value);if(!p)return;const fingerprint=[p.pack,p.currency,p.amount].join(':');if(!checkoutRetry||checkoutRetry.fingerprint!==fingerprint)checkoutRetry={fingerprint,id:crypto.randomUUID()};checkoutBusy=true;$('#buyCredit').disabled=true;try{const result=await api('checkout',{method:'POST',body:JSON.stringify({pack:p.pack,currency:p.currency,amount:p.amount,requestId:checkoutRetry.id})});if(!result.url)throw Error('Checkout unavailable');location.href=result.url;}catch(e){alert(e.message);await loadPrices();}finally{checkoutBusy=false;renderPriceCards();}});
+$('#pricingCurrency').value=currentLang==='pl'?'pln':'usd';$('#buyCurrency').value=$('#pricingCurrency').value;
 setLanguage(currentLang);
 void setup();
